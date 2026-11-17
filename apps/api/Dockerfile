@@ -8,6 +8,7 @@ COPY apps/api/app ./app
 COPY apps/api/migrations ./migrations
 COPY apps/api/alembic.ini ./
 COPY apps/api/tests ./tests
+COPY spikes /workspace/spikes
 RUN uv sync --frozen && groupadd --gid 10001 talentvector && useradd --uid 10001 --gid 10001 --no-create-home talentvector \
     && mkdir -p /data/documents /data/secrets && chown -R 10001:10001 /data /workspace/apps/api /tmp/uv-cache \
     && chmod 0700 /data/documents /data/secrets

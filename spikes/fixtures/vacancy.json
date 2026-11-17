@@ -1,0 +1,11 @@
+{
+  "synthetic": true,
+  "title": "Synthetic Data Analyst",
+  "criteria": [
+    {"id": "presence", "kind": "skill_presence", "skill": "SQL"},
+    {"id": "context", "kind": "skill_context", "skill": "SQL", "context": "individual invoice reconciliation"},
+    {"id": "team", "kind": "skill_context", "skill": "fraud platform", "context": "individual delivery"},
+    {"id": "duration", "kind": "total_work_experience", "minimum_months": 36}
+  ],
+  "retrieval_query": "SQL invoice reconciliation"
+}

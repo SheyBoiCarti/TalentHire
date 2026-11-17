@@ -1,0 +1,4 @@
+SYNTHETIC CV - invented person, no personal data
+Skills: SQL.
+2020-01 to 2021-12 | Data Analyst | Synthetic Company A | I wrote SQL queries to reconcile invoices.
+2022-01 to 2023-12 | Analytics Engineer | Synthetic Company B | Our team delivered a fraud platform; my individual contribution is unspecified.

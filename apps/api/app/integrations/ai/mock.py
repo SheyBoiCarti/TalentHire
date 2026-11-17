@@ -1,0 +1,131 @@
+"""Explicit synthetic-only providers. No filename-based acceptance or real-data fallback."""
+
+import hashlib
+import json
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, ValidationError
+
+from .embeddings import validate_vector
+from .errors import ProviderError
+from .ports import LLMRequest, Provenance, ProviderConfig, StructuredResult
+
+PROBE_TEXT = "TalentVector synthetic connection probe v1"
+_context: ContextVar[Path | None] = ContextVar("synthetic_ai_fixtures", default=None)
+
+
+@contextmanager
+def synthetic_context(fixtures: Path) -> Iterator[None]:
+    """Call only from explicitly selected synthetic demo/CLI, never normal settings."""
+    token = _context.set(fixtures)
+    try:
+        yield
+    finally:
+        _context.reset(token)
+
+
+def _manifest(config: ProviderConfig) -> dict[str, Any]:
+    root = _context.get()
+    if root is None or config.hosted or config.model != "synthetic-v1":
+        raise ProviderError("missing_config")
+    try:
+        manifest = json.loads((root / "manifest.json").read_bytes())
+        if manifest["synthetic"] is not True:
+            raise ValueError("synthetic")
+        for filename in ("cv.txt", "vacancy.json"):
+            if (
+                hashlib.sha256((root / filename).read_bytes()).hexdigest()
+                != manifest["files"][filename]
+            ):
+                raise ValueError("digest")
+        return manifest  # type: ignore[no-any-return]
+    except (OSError, KeyError, ValueError, TypeError):
+        raise ProviderError("invalid_output") from None
+
+
+class MockLLM:
+    def __init__(self, config: ProviderConfig) -> None:
+        self.config = config
+        _manifest(config)
+
+    def generate_structured_output(
+        self, request: LLMRequest, schema: type[BaseModel]
+    ) -> StructuredResult:
+        manifest = _manifest(self.config)
+        text = "\n".join(b.text for b in request.blocks)
+        probe = text == PROBE_TEXT
+        if not probe and hashlib.sha256(text.encode()).hexdigest() != manifest["llm_blocks_sha256"]:
+            raise ProviderError("invalid_output")
+        value: dict[str, Any]
+        if probe:
+            value = {"ok": True}
+        else:
+            if tuple(b.id for b in request.blocks) != ("line:1", "line:2", "line:3", "line:4"):
+                raise ProviderError("invalid_output")
+            claims = []
+            for block_id, excerpt, kind in [
+                ("line:2", "SQL", "presence"),
+                ("line:3", "I wrote SQL queries to reconcile invoices.", "individual"),
+                (
+                    "line:4",
+                    "Our team delivered a fraud platform; my individual contribution is unspecified.",
+                    "team",
+                ),
+            ]:
+                block = next(b for b in request.blocks if b.id == block_id)
+                start = block.text.index(excerpt)
+                claims.append(
+                    {
+                        "kind": kind,
+                        "block_id": block_id,
+                        "start": start,
+                        "end": start + len(excerpt),
+                        "excerpt": excerpt,
+                    }
+                )
+            value = {"claims": claims}
+        try:
+            parsed = schema.model_validate(value, strict=True, extra="forbid")
+        except ValidationError:
+            raise ProviderError("invalid_output") from None
+        return StructuredResult(
+            parsed,
+            Provenance(
+                "mock",
+                "synthetic://bundled",
+                self.config.model,
+                self.config.adapter_revision,
+                request.prompt_revision,
+            ),
+            {"synthetic_calls": 1},
+        )
+
+
+class MockEmbeddings:
+    def __init__(self, config: ProviderConfig) -> None:
+        self.config = config
+        _manifest(config)
+        self.observed_dimension = 3
+        if config.dimension not in {None, 3}:
+            raise ProviderError("invalid_output")
+        self.usage = {"synthetic_calls": 0}
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        manifest = _manifest(self.config)
+        if not texts or len(texts) > 32:
+            raise ProviderError("invalid_output")
+        vectors = []
+        for text in texts:
+            digest = hashlib.sha256(text.encode()).hexdigest()
+            if text != PROBE_TEXT and digest not in manifest["allowed_text_sha256"]:
+                raise ProviderError("invalid_output")
+            vectors.append(validate_vector([1.0 + b for b in bytes.fromhex(digest)[:3]], 3))
+        self.usage["synthetic_calls"] += 1
+        return vectors
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([text])[0]

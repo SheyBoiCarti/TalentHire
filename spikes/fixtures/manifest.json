@@ -1,0 +1,19 @@
+{
+  "synthetic": true,
+  "files": {
+    "cv.txt": "1c17783daff512006efb987cce08063f09429db2e229f77c4bfdaf8415e368a6",
+    "vacancy.json": "055fdc31674cecb0db4587e635a0b6ba0c3e5ea22a5f08f48d69fabac3e400f4"
+  },
+  "allowed_text_sha256": [
+    "9996c56eb2d51c2c6ded2678d3401aa74b80f23be02f19143685be9aeefcee63",
+    "0718433c82ebbd5359d9b00e4357f69983f0e2bdc07354e388109096a9550a59",
+    "5dabd7352aa811afe1f57d6c3cb585c24e8533379b4184e42fb7989d0ca9e908",
+    "32ddbee0ff6d4a91413700f9dbe5a28fcbecbc99aab99174ee0928188ea4c031"
+  ],
+  "rendered_attributes": [
+    "presence: SQL",
+    "individual: I wrote SQL queries to reconcile invoices.",
+    "team: Our team delivered a fraud platform; my individual contribution is unspecified."
+  ],
+  "llm_blocks_sha256": "6fe7961f230a6ff73f211c1d995f1576838fb801f299312503aff840f5795213"
+}
