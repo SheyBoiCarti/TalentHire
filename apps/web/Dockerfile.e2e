@@ -1,0 +1,8 @@
+FROM mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+WORKDIR /workspace/apps/web
+COPY apps/web/e2e/package.json apps/web/e2e/package-lock.json ./
+RUN npm ci && npm cache clean --force && chown -R pwuser:pwuser /workspace
+COPY --chown=pwuser:pwuser apps/web/playwright.config.ts ./
+COPY --chown=pwuser:pwuser apps/web/tests/e2e ./tests/e2e
+USER pwuser
+CMD ["npm", "run", "test:e2e"]

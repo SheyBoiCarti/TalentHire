@@ -1,0 +1,28 @@
+# Docker Compose >=2.24.4 is required for !reset. Never selected by normal startup.
+services:
+  api:
+    environment:
+      APP_ENV: test
+      APP_DEMO_MODE: synthetic
+  worker:
+    environment:
+      APP_ENV: test
+      APP_DEMO_MODE: synthetic
+  web:
+    ports: !reset []
+    environment:
+      APP_ENV: test
+  e2e:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.e2e
+    working_dir: /workspace/apps/web
+    environment:
+      PLAYWRIGHT_BASE_URL: http://web:3000
+      CI: "1"
+    depends_on:
+      web:
+        condition: service_healthy
+    init: true
+    ipc: host

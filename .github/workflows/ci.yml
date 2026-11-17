@@ -1,0 +1,25 @@
+name: Local stack checks
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: docker/setup-buildx-action@v3
+      - name: Check Compose prerequisite and isolated merge
+        run: |
+          make check-compose
+          docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml config
+      - name: Build tool images
+        run: docker compose build api web
+      - name: Run checks
+        run: make test
+      - name: Tear down disposable test and CI volumes
+        if: always()
+        run: |
+          docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml --profile test down -v --remove-orphans
+          docker compose down -v --remove-orphans

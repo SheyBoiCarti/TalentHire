@@ -108,7 +108,13 @@ class RequestBoundary:
         if proxy:
             if host not in INTERNAL_HOSTS or "x-tv-original-host" not in headers:
                 return False
-            if "origin" in headers or any(name in headers for name in FETCH_HEADERS):
+            # Native Node fetch adds sec-fetch-mode:cors at transport dispatch. It
+            # is not original browser metadata; all browser checks use x-tv-original-*.
+            if (
+                "origin" in headers
+                or headers.get("sec-fetch-mode") not in {None, "cors"}
+                or any(name in headers for name in FETCH_HEADERS if name != "sec-fetch-mode")
+            ):
                 return False
             host = headers["x-tv-original-host"].lower()
             origin = headers.get("x-tv-original-origin")

@@ -62,6 +62,33 @@ services:
     stop_grace_period: 30s
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      APP_ENV: local
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./packages/api-types:/workspace/packages/api-types
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/v1/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    mem_limit: ${TV_WEB_MEMORY:-768m}
+    cpus: ${TV_WEB_CPUS:-1.0}
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
 volumes:
   database:
   documents:

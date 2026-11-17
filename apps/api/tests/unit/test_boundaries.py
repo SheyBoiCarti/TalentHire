@@ -189,3 +189,49 @@ def test_config_rejects_origins_outside_loopback(origin):
 
     with pytest.raises(ValidationError):
         config.Settings(allowed_origins=origin)
+
+
+def test_internal_proxy_tolerates_only_node_transport_mode(boundary_client):
+    headers = {
+        "host": "api:8000",
+        "x-tv-original-host": "localhost:3000",
+        "sec-fetch-mode": "cors",
+    }
+    # Native Node fetch generates this mode even for a non-browser CLI request.
+    response = boundary_client.post("/api/v1/test-boundary", json={"count": 1}, headers=headers)
+    assert response.status_code == 200
+    headers.update(
+        {
+            "x-tv-original-origin": "http://localhost:3000",
+            "x-tv-original-sec-fetch-site": "same-origin",
+            "x-tv-original-sec-fetch-mode": "cors",
+        }
+    )
+    assert boundary_client.post(
+        "/api/v1/test-boundary", json={"count": 1}, headers=headers
+    ).status_code == 200
+    headers.pop("x-tv-original-origin")
+    assert boundary_client.post(
+        "/api/v1/test-boundary", json={"count": 1}, headers=headers
+    ).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "direct",
+    [
+        {"sec-fetch-mode": "navigate"},
+        {"sec-fetch-mode": "same-origin"},
+        {"sec-fetch-mode": ""},
+        {"sec-fetch-site": "same-origin"},
+        {"sec-fetch-dest": "empty"},
+        {"sec-fetch-user": "?1"},
+        {"origin": "http://localhost:3000"},
+    ],
+)
+def test_internal_proxy_rejects_other_direct_browser_headers(boundary_client, direct):
+    response = boundary_client.post(
+        "/api/v1/test-boundary",
+        json={"count": 1},
+        headers={"host": "api:8000", "x-tv-original-host": "localhost:3000", **direct},
+    )
+    assert response.status_code == 403
