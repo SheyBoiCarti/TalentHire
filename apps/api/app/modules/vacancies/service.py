@@ -13,6 +13,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
+from app.modules.applications.invalidation import invalidate_applications
 from app.modules.vacancies.criteria import Criterion, CriterionSet
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.schemas import CriteriaRead, VacancyList, VacancyRead
@@ -244,5 +245,7 @@ class VacancyService:
             version.revision += 1
             vacancy.active_criteria_version_id = version.id
             vacancy.revision += 1
+            # New approved criteria change desired inputs for the whole vacancy.
+            invalidate_applications(session, vacancy_id=vacancy_id)
             session.commit()
             return _criteria_read(version)

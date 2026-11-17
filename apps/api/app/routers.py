@@ -1,5 +1,13 @@
 from app import health
+from app.modules.applications.router import router as applications_router
+from app.modules.candidates.router import router as candidates_router
 from app.modules.settings.router import router as settings_router
 from app.modules.vacancies.router import router as vacancies_router
 
-ROUTERS = (health.router, settings_router, vacancies_router)
+ROUTERS = (
+    health.router,
+    settings_router,
+    vacancies_router,
+    candidates_router,
+    applications_router,
+)

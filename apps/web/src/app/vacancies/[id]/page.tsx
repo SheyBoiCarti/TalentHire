@@ -1,0 +1,384 @@
+'use client';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { components } from '../../../../../../packages/api-types';
+import { Button } from '@/components/ui/button';
+import { CriteriaEditor } from '@/components/criteria-editor';
+import { ApiError, request } from '@/lib/api';
+
+type VacancyRead = components['schemas']['VacancyRead'];
+type CriteriaRead = components['schemas']['CriteriaRead'];
+type CandidateList = components['schemas']['CandidateList'];
+type CandidateRead = components['schemas']['CandidateRead'];
+type ApplicationList = components['schemas']['ApplicationList'];
+type ApplicationRead = components['schemas']['ApplicationRead'];
+type SettingsRead = components['schemas']['SettingsRead'];
+type Criterion = CriteriaRead['criteria'][number];
+
+const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+
+function isConflict(failure: unknown): boolean {
+  return failure instanceof ApiError && failure.code === 'stale_revision';
+}
+
+function VacancyDescriptionForm({
+  vacancy,
+  onConflict,
+}: {
+  vacancy: VacancyRead;
+  onConflict: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [title, setTitle] = useState(vacancy.title);
+  const [description, setDescription] = useState(vacancy.description);
+  const [message, setMessage] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: () =>
+      request<VacancyRead>(`/vacancies/${vacancy.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title, description, expected_revision: vacancy.revision }),
+      }),
+    onSuccess: () => {
+      setMessage('Vacancy saved.');
+      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancy.id] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+    },
+    onError: (failure) => {
+      if (isConflict(failure)) onConflict();
+      setMessage(failure instanceof ApiError ? failure.message : 'Saving the vacancy failed.');
+    },
+  });
+  return (
+    <form
+      className="grid gap-4 p-6"
+      aria-label="Vacancy description"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!save.isPending) save.mutate();
+      }}
+    >
+      <div className="grid gap-1">
+        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-title">Vacancy title</label>
+        <input id="detail-title" className={inputClass} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required />
+      </div>
+      <div className="grid gap-1">
+        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-description">Description</label>
+        <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} onChange={(event) => setDescription(event.target.value)} />
+        <p className="text-xs text-[#68746a]">Editing the description never changes approved criteria or approved evaluations.</p>
+      </div>
+      {message && <p role="status" className="text-sm text-[#345b43]">{message}</p>}
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={save.isPending || title.trim() === ''}>{save.isPending ? 'Saving…' : 'Save vacancy'}</Button>
+        {vacancy.status === 'open' && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={save.isPending}
+            onClick={() =>
+              void request<VacancyRead>(`/vacancies/${vacancy.id}`, {
+                method: 'PATCH',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ status: 'closed', expected_revision: vacancy.revision }),
+              })
+                .then(() => {
+                  void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancy.id] });
+                  void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+                })
+                .catch((failure: unknown) => {
+                  if (isConflict(failure)) onConflict();
+                  setMessage(failure instanceof ApiError ? failure.message : 'Closing the vacancy failed.');
+                })
+            }
+          >
+            Close vacancy
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+function criterionSummary(criterion: Criterion): string {
+  switch (criterion.evaluation_strategy) {
+    case 'skill_presence':
+    case 'skill_context':
+      return criterion.evaluation_config.skill;
+    case 'qualification':
+    case 'certification':
+      return criterion.evaluation_config.accepted_names.join(', ');
+    case 'total_work_experience':
+      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_work_types.join(', ')}`;
+    case 'role_relevant_experience':
+      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_roles.join(', ')}`;
+    case 'industry_specific_experience':
+      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_industries.join(', ')}`;
+    case 'skill_specific_experience':
+      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.skill}`;
+  }
+}
+
+export default function VacancyWorkspacePage() {
+  const params = useParams<{ id: string }>();
+  const vacancyId = params.id;
+  const queryClient = useQueryClient();
+  const [conflict, setConflict] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [selectedCandidate, setSelectedCandidate] = useState('');
+  const [newCandidate, setNewCandidate] = useState('');
+
+  const vacancy = useQuery({
+    queryKey: ['vacancy', vacancyId],
+    queryFn: () => request<VacancyRead>(`/vacancies/${vacancyId}`),
+  });
+  const settings = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => request<SettingsRead>('/settings'),
+  });
+  const candidates = useQuery({
+    queryKey: ['candidates'],
+    queryFn: () => request<CandidateList>('/candidates'),
+  });
+  const applications = useQuery({
+    queryKey: ['applications', vacancyId],
+    queryFn: () => request<ApplicationList>(`/vacancies/${vacancyId}/applications`),
+  });
+
+  const saveDraft = useMutation({
+    mutationFn: ({ criteria, expectedRevision }: { criteria: Criterion[]; expectedRevision: number }) =>
+      request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/draft`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ criteria, expected_revision: expectedRevision }),
+      }),
+    onSuccess: () => {
+      setConflict(false);
+      setMessage('Criteria draft saved.');
+      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+    },
+    onError: (failure) => {
+      if (isConflict(failure)) setConflict(true);
+      setMessage(failure instanceof ApiError ? failure.message : 'Saving the criteria draft failed.');
+    },
+  });
+
+  const approve = useMutation({
+    mutationFn: ({ versionId, expectedRevision }: { versionId: string; expectedRevision: number }) =>
+      request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/${versionId}/approve`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ expected_revision: expectedRevision }),
+      }),
+    onSuccess: () => {
+      setConflict(false);
+      setMessage('Criteria approved and made immutable.');
+      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+    },
+    onError: (failure) => {
+      if (isConflict(failure)) setConflict(true);
+      setMessage(failure instanceof ApiError ? failure.message : 'Approving the criteria failed.');
+    },
+  });
+
+  const attach = useMutation({
+    mutationFn: (candidateId: string) =>
+      request<ApplicationRead>(`/vacancies/${vacancyId}/applications`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ candidate_id: candidateId }),
+      }),
+    onSuccess: () => {
+      setMessage('Candidate attached to this vacancy.');
+      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+    },
+    onError: (failure) =>
+      setMessage(failure instanceof ApiError ? failure.message : 'Attaching the candidate failed.'),
+  });
+
+  const createAndAttach = useMutation({
+    mutationFn: async () => {
+      const candidate = await request<CandidateRead>('/candidates', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ display_name: newCandidate }),
+      });
+      return request<ApplicationRead>(`/vacancies/${vacancyId}/applications`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ candidate_id: candidate.id }),
+      });
+    },
+    onSuccess: (application) => {
+      setNewCandidate('');
+      setSelectedCandidate(application.candidate_id);
+      setMessage('Candidate created and attached to this vacancy.');
+      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+    },
+    onError: (failure) =>
+      setMessage(failure instanceof ApiError ? failure.message : 'Creating and attaching the candidate failed.'),
+  });
+
+  const data = vacancy.data;
+  const unconfigured = settings.data && (!settings.data.llm.ready || !settings.data.embedding.ready);
+  const draftCriteria = data?.latest_draft?.criteria ?? data?.active_criteria?.criteria ?? [];
+  const candidateNames = new Map((candidates.data?.items ?? []).map((candidate) => [candidate.id, candidate.display_name]));
+  const activeCandidate = selectedCandidate || candidates.data?.items[0]?.id || '';
+  const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
+
+  return (
+    <main>
+      <header className="masthead">
+        <Link href="/" aria-label="TalentVector home" className="wordmark"><span className="brand-mark" aria-hidden="true">tv</span>TalentVector</Link>
+        <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
+          <Link href="/vacancies">Vacancies</Link>
+          <Link href="/settings">AI settings</Link>
+          <span className="local-label"><span /> Local workspace</span>
+        </nav>
+      </header>
+      <section className="intro">
+        <p className="eyebrow">VACANCY WORKSPACE</p>
+        <h1>{data?.title ?? 'Vacancy'}</h1>
+        <p className="lede">
+          {data
+            ? `${data.status === 'open' ? 'Open' : 'Closed'} · revision ${data.revision} · ${data.active_criteria ? `approved criteria v${data.active_criteria.ordinal}` : 'no approved criteria'}`
+            : 'Loading the local vacancy record…'}
+        </p>
+      </section>
+      {conflict && (
+        <p role="alert" className="mb-6 rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-4 text-sm text-[#9e4b3e]">
+          This vacancy changed elsewhere. Reload to see the current revision, then retry.
+          <button type="button" className="ml-2 underline" onClick={() => location.reload()}>Reload</button>
+        </p>
+      )}
+      {message && <p role="status" className="mb-6 text-sm text-[#345b43]">{message}</p>}
+      {unconfigured && (
+        <section className="workspace-card mb-6" aria-label="AI settings notice">
+          <div className="p-6 text-sm text-[#68746a]">
+            AI settings are not fully configured. Manual vacancy editing, criteria approval and candidate linking stay available.{' '}
+            <Link href="/settings" className="text-[#245346] underline underline-offset-2">Set up AI settings</Link>.
+          </div>
+        </section>
+      )}
+      {vacancy.isError && (
+        <section className="workspace-card mb-6">
+          <p role="alert" className="p-6 text-sm text-[#9e4b3e]">This vacancy is unavailable. It may not exist or the local services are offline.</p>
+        </section>
+      )}
+      {data && (
+        <>
+          <section className="workspace-card mb-8" aria-labelledby="vacancy-details">
+            <div className="card-heading"><span className="section-index">01 / DESCRIPTION</span><span className="phase-label">Description revision {data.description_revision}</span></div>
+            <VacancyDescriptionForm key={data.revision} vacancy={data} onConflict={() => setConflict(true)} />
+          </section>
+
+          <section className="workspace-card mb-8" aria-labelledby="criteria-title">
+            <div className="card-heading"><span className="section-index">02 / CRITERIA</span><span className="phase-label">{data.latest_draft ? `Draft v${data.latest_draft.ordinal}` : 'New draft'}</span></div>
+            <div className="grid gap-5 p-6">
+              <h2 id="criteria-title" className="text-xl">Typed requirements</h2>
+              <p className="text-sm text-[#68746a]">Weights are integers and active weights must total 100. Optional criteria always weigh zero. Nothing is normalized automatically.</p>
+              <CriteriaEditor
+                key={editorKey}
+                initial={draftCriteria}
+                expectedRevision={data.revision}
+                disabled={data.status !== 'open'}
+                saving={saveDraft.isPending}
+                error={null}
+                onSave={async (criteria, expectedRevision) => {
+                  await saveDraft.mutateAsync({ criteria, expectedRevision });
+                }}
+              />
+              {data.latest_draft && (
+                <div className="flex flex-wrap items-center gap-3 border-t border-[#e9ede5] pt-4">
+                  <Button
+                    type="button"
+                    disabled={approve.isPending || data.status !== 'open'}
+                    onClick={() => approve.mutate({ versionId: data.latest_draft!.id, expectedRevision: data.revision })}
+                  >
+                    {approve.isPending ? 'Approving…' : 'Approve criteria'}
+                  </Button>
+                  <span className="text-xs text-[#68746a]">Approval is immutable; later edits create a new draft.</span>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="workspace-card mb-8" aria-labelledby="active-criteria">
+            <div className="card-heading"><span className="section-index">03 / APPROVED SNAPSHOT</span><span className="phase-label">{data.active_criteria ? `v${data.active_criteria.ordinal} · immutable` : 'None yet'}</span></div>
+            <div className="p-6">
+              {data.active_criteria ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm" aria-label="Approved criteria">
+                    <thead className="text-xs text-[#6e7f71]">
+                      <tr><th className="pb-2">Name</th><th className="pb-2">Strategy</th><th className="pb-2">Scope</th><th className="pb-2">Priority</th><th className="pb-2">Weight</th></tr>
+                    </thead>
+                    <tbody>
+                      {data.active_criteria.criteria.map((criterion) => (
+                        <tr key={criterion.id} className="border-t border-[#e9ede5]">
+                          <td className="py-2">{criterion.name}</td>
+                          <td className="py-2">{criterion.evaluation_strategy.replaceAll('_', ' ')}</td>
+                          <td className="py-2">{criterionSummary(criterion)}</td>
+                          <td className="py-2">{criterion.priority}</td>
+                          <td className="py-2">{criterion.weight}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <p className="text-sm text-[#68746a]" id="active-criteria">No approved criteria version yet.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="workspace-card mb-20" aria-labelledby="candidates-title">
+            <div className="card-heading"><span className="section-index">04 / CANDIDATES</span><span className="phase-label">{applications.data?.items.length ?? 0} attached</span></div>
+            <div className="grid gap-5 p-6">
+              <h2 id="candidates-title" className="text-xl">Explicit applications</h2>
+              <p className="text-sm text-[#68746a]">Candidates are chosen by identity. Names are never matched or merged automatically.</p>
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="grid gap-1">
+                  <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="attach-candidate">Candidate</label>
+                  <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={(candidates.data?.items.length ?? 0) === 0}>
+                    {(candidates.data?.items ?? []).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
+                  </select>
+                  <Button type="button" variant="outline" disabled={attach.isPending || activeCandidate === '' || data.status !== 'open'} onClick={() => attach.mutate(activeCandidate)}>Attach candidate</Button>
+                </div>
+                <form
+                  className="grid gap-1"
+                  aria-label="Create candidate"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (newCandidate.trim() !== '' && !createAndAttach.isPending) createAndAttach.mutate();
+                  }}
+                >
+                  <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="new-candidate-name">New candidate name</label>
+                  <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} onChange={(event) => setNewCandidate(event.target.value)} />
+                  <Button type="submit" disabled={createAndAttach.isPending || newCandidate.trim() === '' || data.status !== 'open'}>Create and attach</Button>
+                </form>
+              </div>
+              {applications.data && applications.data.items.length > 0 ? (
+                <ul className="grid gap-2" aria-label="Attached candidates">
+                  {applications.data.items.map((application) => (
+                    <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ede5] pt-2 text-sm">
+                      <span>{candidateNames.get(application.candidate_id) ?? application.candidate_id}</span>
+                      <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-[#68746a]">No candidates are attached to this vacancy yet.</p>
+              )}
+            </div>
+          </section>
+        </>
+      )}
+      <footer><span>Built around evidence. Guided by people.</span><span>TalentVector / Local-first</span></footer>
+    </main>
+  );
+}
