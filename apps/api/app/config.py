@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     )
     documents_root: Path = Path("/data/documents")
     secrets_root: Path = Path("/data/secrets")
+    app_demo_mode: Literal["off", "synthetic"] = "off"
+    synthetic_fixtures_root: Path = Path("/workspace/spikes/fixtures")
     allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     max_json_bytes: int = Field(default=1024 * 1024, ge=1, le=1024 * 1024)
 

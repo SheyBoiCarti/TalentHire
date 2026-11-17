@@ -11,6 +11,7 @@ test-integration:
 	docker compose run --rm -e APP_ENV=test api uv run --frozen pytest -m "not host" tests/integration $(ARGS)
 test-e2e: check-compose
 	$(COMPOSE_TEST) up --build -d --wait
+	$(COMPOSE_TEST) run --rm --no-deps -v "$(CURDIR)/scripts:/workspace/scripts:ro" api python /workspace/scripts/reset_test_db.py
 	$(COMPOSE_TEST) --profile test run --build --rm e2e npm run test:e2e -- $(ARGS)
 lint:
 	docker compose run --rm --no-deps api uv run --frozen ruff check .

@@ -1,0 +1,318 @@
+"""T005 settings service: probe first, then atomic revisioned activation.
+
+Probes never hold a database transaction; activation compares the expected
+capability revision under a row lock and increments only that capability.
+"""
+
+from collections.abc import Callable
+from dataclasses import replace
+
+from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app import config
+from app.errors import AppError
+from app.integrations.ai.errors import ProviderError
+from app.integrations.ai.factory import build_embeddings, build_llm
+from app.integrations.ai.mock import PROBE_TEXT, synthetic_context
+from app.integrations.ai.ports import (
+    EmbeddingProvider,
+    InputBlock,
+    LLMProvider,
+    LLMRequest,
+    ProviderConfig,
+)
+from app.integrations.ai.transport import FIXED_URLS
+from app.modules.settings.models import AISetting
+from app.modules.settings.schemas import (
+    Capability,
+    CapabilitySettings,
+    ConfigMeta,
+    ProbeResult,
+    ProviderWrite,
+    SettingsRead,
+    StoredCapability,
+)
+from app.modules.settings.secrets import SecretStore
+
+CAPABILITIES = frozenset({"llm", "embedding"})
+
+PROBE_SYSTEM = "Connection check. Reply with the required JSON only."
+PROBE_PROMPT_REVISION = "settings-probe-v1"
+
+
+class ProbeReply(BaseModel):
+    ok: bool
+
+
+def _embedding_identity(provider_config: ProviderConfig) -> str:
+    if provider_config.provider == "mock":
+        return "synthetic://bundled"
+    return provider_config.base_url or FIXED_URLS.get(provider_config.provider, "")
+
+
+def _llm_provider(
+    provider_config: ProviderConfig, key: str | None, transport: object | None = None
+) -> LLMProvider:
+    if transport is not None:
+        from app.integrations.ai.llm import HTTPProvider
+        from app.integrations.ai.transport import Transport
+
+        return HTTPProvider(provider_config, Transport(provider_config, key, transport=transport))  # type: ignore[arg-type]
+    return build_llm(provider_config, key)
+
+
+def _embeddings_provider(
+    provider_config: ProviderConfig, key: str | None, transport: object | None = None
+) -> EmbeddingProvider:
+    if transport is not None:
+        from app.integrations.ai.embeddings import HTTPEmbeddings
+        from app.integrations.ai.transport import Transport
+
+        return HTTPEmbeddings(
+            provider_config, Transport(provider_config, key, transport=transport)  # type: ignore[arg-type]
+        )
+    return build_embeddings(provider_config, key)
+
+
+def probe_llm(
+    provider_config: ProviderConfig, key: str | None, *, transport: object | None = None
+) -> ProbeResult:
+    """Probe the fixed synthetic input; connection errors are safe results."""
+    try:
+        provider = _llm_provider(provider_config, key, transport)
+        result = provider.generate_structured_output(
+            LLMRequest(
+                system=PROBE_SYSTEM,
+                blocks=(InputBlock(id="probe", text=PROBE_TEXT),),
+                prompt_revision=PROBE_PROMPT_REVISION,
+            ),
+            ProbeReply,
+        )
+        reply = result.value
+        return ProbeResult(
+            ok=isinstance(reply, ProbeReply) and bool(reply.ok),
+            identity=result.provenance.endpoint_identity,
+        )
+    except ProviderError as error:
+        return ProbeResult(ok=False, safe_error=error.code)
+
+
+def probe_embeddings(
+    provider_config: ProviderConfig, key: str | None, *, transport: object | None = None
+) -> ProbeResult:
+    try:
+        provider = _embeddings_provider(provider_config, key, transport)
+        document = provider.embed_documents([PROBE_TEXT])[0]
+        query = provider.embed_query(PROBE_TEXT)
+        if len(document) != len(query):
+            raise ProviderError("invalid_output")
+        return ProbeResult(
+            ok=True, dimension=len(document), identity=_embedding_identity(provider_config)
+        )
+    except ProviderError as error:
+        return ProbeResult(ok=False, safe_error=error.code)
+
+
+# Module-level so tests can substitute safe fake probes per capability.
+PROBERS: dict[str, Callable[..., ProbeResult]] = {
+    "llm": probe_llm,
+    "embedding": probe_embeddings,
+}
+
+
+def _run_probe(capability: str, provider_config: ProviderConfig, key: str | None) -> ProbeResult:
+    current = config.settings
+    if current.app_demo_mode == "synthetic":
+        with synthetic_context(current.synthetic_fixtures_root):
+            return PROBERS[capability](provider_config, key)
+    return PROBERS[capability](provider_config, key)
+
+
+class SettingsService:
+    def __init__(
+        self,
+        factory: Callable[[], Session],
+        secret_store: SecretStore,
+        probers: dict[str, Callable[..., ProbeResult]] | None = None,
+    ) -> None:
+        self.factory = factory
+        self.secret_store = secret_store
+        self.probers = PROBERS if probers is None else probers
+
+    # -- stored state helpers ------------------------------------------------
+
+    def _stored(
+        self, capability: Capability, row: AISetting | None
+    ) -> StoredCapability | None:
+        raw = (row.llm if capability == "llm" else row.embedding) if row is not None else None
+        if raw is None:
+            return None
+        try:
+            return StoredCapability.model_validate(raw)
+        except ValueError:
+            raise AppError("settings_corrupt", 500, "Stored settings are unreadable") from None
+
+    @staticmethod
+    def _revision(row: AISetting | None, capability: str) -> int:
+        if row is None:
+            return 0
+        return row.llm_revision if capability == "llm" else row.embedding_revision
+
+    def _capability_read(
+        self, capability: Capability, row: AISetting | None
+    ) -> CapabilitySettings:
+        stored = self._stored(capability, row)
+        return CapabilitySettings(
+            config=stored.config if stored else None,
+            has_key=stored.key_ref is not None if stored else False,
+            revision=self._revision(row, capability),
+            ready=stored is not None,
+        )
+
+    # -- contract API --------------------------------------------------------
+
+    def read(self) -> SettingsRead:
+        with self.factory() as session:
+            row = session.get(AISetting, 1)
+            return SettingsRead(
+                llm=self._capability_read("llm", row),
+                embedding=self._capability_read("embedding", row),
+            )
+
+    def _resolve_key(self, candidate: ProviderWrite, stored: StoredCapability | None) -> str | None:
+        if candidate.clear_key:
+            return None
+        if candidate.api_key is not None and candidate.api_key.get_secret_value().strip():
+            return candidate.api_key.get_secret_value()
+        if stored is not None and stored.key_ref is not None:
+            # Blank key preserves the existing secret reference.
+            return self.secret_store.get(stored.key_ref)
+        return None
+
+    def test(self, capability: Capability, candidate: ProviderWrite) -> ProbeResult:
+        if capability not in CAPABILITIES:
+            raise AppError("not_found", 404, "Unknown settings capability")
+        with self.factory() as session:
+            stored = self._stored(capability, session.get(AISetting, 1))
+        key = self._resolve_key(candidate, stored)
+        return _run_probe(capability, candidate.provider_config(), key)
+
+    def save(
+        self, capability: Capability, candidate: ProviderWrite, expected_revision: int
+    ) -> SettingsRead:
+        if capability not in CAPABILITIES:
+            raise AppError("not_found", 404, "Unknown settings capability")
+        with self.factory() as session:
+            row = session.get(AISetting, 1)
+            stored = self._stored(capability, row)
+            current_revision = self._revision(row, capability)
+        if expected_revision != current_revision:
+            raise AppError("stale_revision", 409, "Settings changed, reload and retry")
+        key = self._resolve_key(candidate, stored)
+        provided = candidate.api_key is not None and candidate.api_key.get_secret_value().strip() != ""
+        provider_config = candidate.provider_config()
+        # The probe runs outside any transaction and never sends user text.
+        result = _run_probe(capability, provider_config, key)
+        if not result.ok:
+            raise AppError(
+                "probe_failed", 422, f"Provider probe failed: {result.safe_error or 'unavailable'}"
+            )
+        if capability == "embedding" and provider_config.dimension is None and result.dimension:
+            provider_config = replace(provider_config, dimension=result.dimension)
+        # Only a newly supplied key writes a new ref; a preserved key keeps its
+        # existing reference so old pinned jobs can still resolve it.
+        new_ref = self.secret_store.put(key) if provided and key is not None else None
+        try:
+            if provided:
+                final_ref: str | None = new_ref
+            elif candidate.clear_key:
+                final_ref = None
+            else:
+                final_ref = stored.key_ref if stored else None
+            self._activate(capability, provider_config, final_ref, expected_revision)
+        except BaseException:
+            self._discard_unreferenced(new_ref)
+            raise
+        return self.read()
+
+    def _activate(
+        self,
+        capability: Capability,
+        provider_config: ProviderConfig,
+        key_ref: str | None,
+        expected_revision: int,
+    ) -> None:
+        with self.factory() as session:
+            row = session.execute(
+                select(AISetting).where(AISetting.id == 1).with_for_update()
+            ).scalar_one_or_none()
+            if row is None:
+                row = AISetting(id=1)
+                session.add(row)
+                session.flush()
+            if expected_revision != self._revision(row, capability):
+                raise AppError("stale_revision", 409, "Settings changed, reload and retry")
+            payload = StoredCapability(
+                config=ConfigMeta(
+                    provider=provider_config.provider,
+                    model=provider_config.model,
+                    base_url=provider_config.base_url,
+                    hosted=provider_config.hosted,
+                    destination_consent=provider_config.destination_consent,
+                    dimension=provider_config.dimension,
+                    document_mode=provider_config.document_mode,
+                    query_mode=provider_config.query_mode,
+                    adapter_revision=provider_config.adapter_revision,
+                ),
+                key_ref=key_ref,
+            )
+            if capability == "llm":
+                row.llm = payload.model_dump(mode="json")
+                row.llm_revision = row.llm_revision + 1
+            else:
+                row.embedding = payload.model_dump(mode="json")
+                row.embedding_revision = row.embedding_revision + 1
+            session.commit()
+
+    def _discard_unreferenced(self, new_ref: str | None) -> None:
+        """Remove only the ref this save wrote, if activation failed; never the old one."""
+        if new_ref is None:
+            return
+        try:
+            with self.factory() as session:
+                row = session.get(AISetting, 1)
+                refs = set()
+                for capability in ("llm", "embedding"):
+                    stored = self._stored(
+                        "llm" if capability == "llm" else "embedding", row
+                    )
+                    if stored is not None and stored.key_ref is not None:
+                        refs.add(stored.key_ref)
+            if new_ref in self.secret_store.unreferenced(refs):
+                self.secret_store.remove(new_ref)
+        except AppError:
+            pass
+
+    def clear(self, capability: Capability, expected_revision: int) -> SettingsRead:
+        if capability not in CAPABILITIES:
+            raise AppError("not_found", 404, "Unknown settings capability")
+        with self.factory() as session:
+            row = session.execute(
+                select(AISetting).where(AISetting.id == 1).with_for_update()
+            ).scalar_one_or_none()
+            if row is None:
+                row = AISetting(id=1)
+                session.add(row)
+                session.flush()
+            if expected_revision != self._revision(row, capability):
+                raise AppError("stale_revision", 409, "Settings changed, reload and retry")
+            if capability == "llm":
+                row.llm = None
+                row.llm_revision = row.llm_revision + 1
+            else:
+                row.embedding = None
+                row.embedding_revision = row.embedding_revision + 1
+            session.commit()
+        return self.read()

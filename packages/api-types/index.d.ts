@@ -21,10 +21,147 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Settings */
+        get: operations["read_settings_api_v1_settings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{capability}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Settings */
+        put: operations["save_settings_api_v1_settings__capability__put"];
+        post?: never;
+        /** Clear Settings */
+        delete: operations["clear_settings_api_v1_settings__capability__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/{capability}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Settings */
+        post: operations["test_settings_api_v1_settings__capability__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CapabilitySettings */
+        CapabilitySettings: {
+            config: components["schemas"]["ConfigMeta"] | null;
+            /** Has Key */
+            has_key: boolean;
+            /** Ready */
+            ready: boolean;
+            /** Revision */
+            revision: number;
+        };
+        /** ClearWrite */
+        ClearWrite: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /**
+         * ConfigMeta
+         * @description Stored nonsecret provider metadata; never includes any credential.
+         */
+        ConfigMeta: {
+            /** Adapter Revision */
+            adapter_revision: string;
+            /** Base Url */
+            base_url?: string | null;
+            /** Destination Consent */
+            destination_consent: boolean;
+            /** Dimension */
+            dimension?: number | null;
+            /** Document Mode */
+            document_mode?: string | null;
+            /** Hosted */
+            hosted: boolean;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Query Mode */
+            query_mode?: string | null;
+        };
+        /** ConfigWrite */
+        ConfigWrite: {
+            /**
+             * Adapter Revision
+             * @default 1
+             */
+            adapter_revision: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /**
+             * Clear Key
+             * @default false
+             */
+            clear_key: boolean;
+            /**
+             * Destination Consent
+             * @default false
+             */
+            destination_consent: boolean;
+            /** Dimension */
+            dimension?: number | null;
+            /** Document Mode */
+            document_mode?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /**
+             * Hosted
+             * @default true
+             */
+            hosted: boolean;
+            /** Hosted Consent Destination */
+            hosted_consent_destination?: string | null;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Query Mode */
+            query_mode?: string | null;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /** HealthRead */
         HealthRead: {
             /**
@@ -39,6 +176,74 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** ProbeResult */
+        ProbeResult: {
+            /** Dimension */
+            dimension?: number | null;
+            /** Identity */
+            identity?: string | null;
+            /** Ok */
+            ok: boolean;
+            /** Safe Error */
+            safe_error?: string | null;
+        };
+        /** SettingsRead */
+        SettingsRead: {
+            embedding: components["schemas"]["CapabilitySettings"];
+            llm: components["schemas"]["CapabilitySettings"];
+        };
+        /** TestWrite */
+        TestWrite: {
+            /**
+             * Adapter Revision
+             * @default 1
+             */
+            adapter_revision: string;
+            /** Api Key */
+            api_key?: string | null;
+            /** Base Url */
+            base_url?: string | null;
+            /**
+             * Clear Key
+             * @default false
+             */
+            clear_key: boolean;
+            /**
+             * Destination Consent
+             * @default false
+             */
+            destination_consent: boolean;
+            /** Dimension */
+            dimension?: number | null;
+            /** Document Mode */
+            document_mode?: string | null;
+            /**
+             * Hosted
+             * @default true
+             */
+            hosted: boolean;
+            /** Hosted Consent Destination */
+            hosted_consent_destination?: string | null;
+            /** Model */
+            model: string;
+            /** Provider */
+            provider: string;
+            /** Query Mode */
+            query_mode?: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Context */
+            ctx?: Record<string, never>;
+            /** Input */
+            input?: unknown;
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
         };
     };
     responses: never;
@@ -65,6 +270,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthRead"];
+                };
+            };
+        };
+    };
+    read_settings_api_v1_settings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+        };
+    };
+    save_settings_api_v1_settings__capability__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: "llm" | "embedding";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfigWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_settings_api_v1_settings__capability__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: "llm" | "embedding";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClearWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_settings_api_v1_settings__capability__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                capability: "llm" | "embedding";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProbeResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

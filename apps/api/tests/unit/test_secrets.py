@@ -1,0 +1,85 @@
+"""T005 secret store: private round trip, atomic replacement, safe errors."""
+
+import os
+import threading
+from pathlib import Path
+
+import pytest
+
+from app.errors import AppError
+from app.modules.settings.secrets import SecretStore
+
+
+def test_secret_write_is_private_and_round_trips(tmp_path: Path) -> None:
+    store = SecretStore(tmp_path / "secrets.json")
+    ref = store.put("synthetic-secret")
+    assert ref != "synthetic-secret"
+    assert store.get(ref) == "synthetic-secret"
+    assert os.stat(tmp_path / "secrets.json").st_mode & 0o777 == 0o600
+    store.remove(ref)
+    assert ref not in store.unreferenced(set())
+
+
+def test_concurrent_writers_preserve_both_refs(tmp_path: Path) -> None:
+    store = SecretStore(tmp_path / "secrets.json")
+    refs: list[str] = []
+    lock = threading.Lock()
+
+    def write(tag: int) -> None:
+        ref = store.put(f"secret-{tag}")
+        with lock:
+            refs.append((ref, f"secret-{tag}"))
+
+    threads = [threading.Thread(target=write, args=(tag,)) for tag in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len({ref for ref, _ in refs}) == 8
+    for ref, key in refs:
+        assert store.get(ref) == key
+    assert store.unreferenced({ref for ref, _ in refs}) == set()
+
+
+def test_unknown_or_malformed_ref_is_safe_missing(tmp_path: Path) -> None:
+    store = SecretStore(tmp_path / "secrets.json")
+    with pytest.raises(AppError) as raised:
+        store.get("../../etc/passwd")
+    assert raised.value.code == "secret_ref_missing"
+    with pytest.raises(AppError) as raised:
+        store.get("00000000-0000-0000-0000-000000000000")
+    assert raised.value.code == "secret_ref_missing"
+
+
+def test_symlink_and_bad_mode_are_rejected(tmp_path: Path) -> None:
+    store = SecretStore(tmp_path / "secrets.json")
+    store.put("synthetic-secret")
+    (tmp_path / "link.json").symlink_to(tmp_path / "secrets.json")
+
+    rogue = SecretStore(tmp_path / "rogue.json")
+    rogue.put("synthetic-secret")
+    os.chmod(tmp_path / "rogue.json", 0o644)
+
+    for path in (tmp_path / "link.json", tmp_path / "rogue.json"):
+        reader = SecretStore(path)
+        with pytest.raises(AppError) as raised:
+            reader.get("00000000-0000-0000-0000-000000000000")
+        assert raised.value.code == "secret_store_unsafe"
+
+
+def test_malformed_json_is_a_safe_error_never_reset(tmp_path: Path) -> None:
+    path = tmp_path / "secrets.json"
+    store = SecretStore(path)
+    ref = store.put("synthetic-secret")
+    path.write_text("{not json")
+    with pytest.raises(AppError) as raised:
+        store.get(ref)
+    assert raised.value.code == "secret_store_corrupt"
+    assert path.read_text() == "{not json"
+
+
+def test_unreferenced_reports_stale_refs(tmp_path: Path) -> None:
+    store = SecretStore(tmp_path / "secrets.json")
+    keep = store.put("synthetic-secret")
+    stale = store.put("synthetic-stale")
+    assert store.unreferenced({keep}) == {stale}

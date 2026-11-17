@@ -1,12 +1,16 @@
 from alembic import context
 from sqlalchemy import create_engine
 
-from app.config import settings
+from app import config as app_config
 from app.db import Base
 
+# Implemented module metadata; each task registers its own models here.
+from app.modules.settings import models as settings_models  # noqa: F401
+
 # Only implemented model metadata is registered; bootstrap uses an explicit table.
-config = context.config
+alembic_config = context.config
 target_metadata = Base.metadata
+settings = app_config.settings
 
 
 def migrate(connection):
@@ -21,8 +25,8 @@ if context.is_offline_mode():
     )
     with context.begin_transaction():
         context.run_migrations()
-elif config.attributes.get("connection") is not None:
-    migrate(config.attributes["connection"])
+elif alembic_config.attributes.get("connection") is not None:
+    migrate(alembic_config.attributes["connection"])
 else:
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     with engine.connect() as connection:
