@@ -507,7 +507,18 @@ def test_cli_mock_and_parser_suitability(monkeypatch):
 
     output = run("mock", None, None, False)
     assert output["label"] == "SYNTHETIC / MOCK"
-    assert output["anchors"] == {"valid": 3, "invalid": 0}
+    assert output["anchors"]["valid"] == 3
+    assert output["anchors"]["invalid"] == 0
+    assert output["anchors"]["offsets_source"] == "computed_from_excerpts"
+    resolved = {
+        (span["kind"], span["block_id"], span["start"], span["end"])
+        for span in output["anchors"]["resolved"]
+    }
+    assert resolved == {
+        ("presence", "line:2", 8, 11),
+        ("individual", "line:3", 58, 100),
+        ("team", "line:4", 64, 143),
+    }
     assert output["embedding_identity"]["dimension"] == 3
     assert output["parser_probe"]["pdf_text_ok"]
     assert output["parser_probe"]["docx_text_ok"]

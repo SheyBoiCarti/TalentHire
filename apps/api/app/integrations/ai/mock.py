@@ -76,17 +76,9 @@ class MockLLM:
                     "team",
                 ),
             ]:
-                block = next(b for b in request.blocks if b.id == block_id)
-                start = block.text.index(excerpt)
-                claims.append(
-                    {
-                        "kind": kind,
-                        "block_id": block_id,
-                        "start": start,
-                        "end": start + len(excerpt),
-                        "excerpt": excerpt,
-                    }
-                )
+                # Offsets are computed by the caller from the verbatim excerpt;
+                # the mock, like a real provider, only returns excerpt text.
+                claims.append({"kind": kind, "block_id": block_id, "excerpt": excerpt})
             value = {"claims": claims}
         try:
             parsed = schema.model_validate(value, strict=True, extra="forbid")
