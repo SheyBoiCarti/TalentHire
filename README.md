@@ -1,23 +1,84 @@
 # TalentVector
 
-TalentVector is a planned single-user, local-first recruitment assistant. Recruiters approve vacancy requirements, review claims extracted from CVs, and compare evidence-backed evaluations. AI helps extract and retrieve evidence; deterministic rules calculate scores. Hiring decisions, shortlists and notes remain under recruiter control.
+TalentVector is a single-user, local-first recruitment assistant under development. Recruiters will approve vacancy requirements, review claims extracted from CVs and compare evidence-backed evaluations. AI extracts and retrieves evidence; deterministic rules calculate scores. Hiring decisions, shortlists and notes remain under recruiter control.
 
-## Current status
+## Phase 1 foundation
 
-Phase 0 (T001: inventory and approve baseline) is complete. There is no runnable application, Compose stack, dependency manifest or test harness yet. Architecture documents, implementation plans and phase reports are maintained locally under `docs/` and intentionally excluded from Git. Only this root README is committed at this stage.
+The foundation includes a Next.js dashboard, same-origin streaming API proxy, FastAPI health endpoint, PostgreSQL/pgvector migrations and a worker heartbeat. Recruitment workflows and provider settings UI belong to later phases. Phase acceptance also requires a real synthetic LLM-and-embedding spike; mock tests do not satisfy that gate. See the local phase report for actual evidence and outstanding gates.
 
-Phase 1 will create the runnable foundation. Its intended startup is `docker compose up --build`, then `http://localhost:3000`; this command is **not available yet**. Normal startup and manual vacancy work will require no TalentVector account, API key, downloaded model, GPU, paid service or `.env` edits. Initial image/dependency downloads require internet access.
+## Run locally
 
-## Frozen MVP baseline
+Install Docker Engine/Desktop with Docker Compose **2.24.4 or later** (the test override uses `!reset`). Initial image and dependency downloads need internet access.
 
-- Single user on localhost, dashboard opens directly, no authentication, sessions, workspaces or tenant IDs. Publish only the web port on `127.0.0.1`; apply Host/Origin and content-type checks. This trust boundary assumes control of the local machine; shared or public deployment is outside the MVP.
-- Next.js/React/TypeScript web UI and FastAPI backend, one worker, PostgreSQL with pgvector, and private local document/secrets volumes. No S3, MinIO, Redis, Celery, broker or separate vector service.
-- Independent LLM and embedding settings, initially unconfigured. Local Ollama is optional; hosted inference requires explicit consent for each capability and may require external accounts, keys and payment. Persistent candidate data and vectors stay local; minimized text may leave the machine for configured hosted inference. No silent fallback or automatic model download.
-- Manual vacancy criteria, PDF/DOCX uploads, reviewed profiles and evidence, attribute-level retrieval, deterministic evaluation, four experience scopes (general work, role-relevant, industry-specific and skill-specific), and manual shortlist/notes. Cosine similarity retrieves evidence; it is never a hiring score.
-- Explicitly labelled synthetic demo and synthetic fixtures for tests, CI and benchmarks. Mock output must never silently score real uploaded CVs. No provider compatibility or quality results have been measured yet.
+```sh
+docker compose up --build
+```
 
-## Implementation guide
+Open **http://localhost:3000**. No TalentVector account, API key, model, GPU, paid service or `.env` edit is required. Both AI capabilities start unconfigured; startup makes no inference requests or model downloads. The dashboard shows API/database readiness and lets you retry a failed check.
 
-The local design specification at `docs/architecture/TalentVector_Design_Specification.md` is authoritative. Local architecture decisions record the inventory, dependencies, constraints, deferred scope and unresolved implementation choices. Local implementation plans define sequential tasks and acceptance gates: phases 0–7 are required; Phase 8 needs separate approval after the MVP. These files are not included in a clone.
+Only the web port is published, on `127.0.0.1:3000`. The API, database and worker stay on the Compose network. Documents and secrets use private local volumes shared only by API and worker. This boundary assumes control of the local machine; public, LAN and tunnel deployments are outside the MVP.
 
-Continue with the local Phase 1 plan, starting at T002. Reuse the supplied documentation; there are no existing runtime equivalents to migrate or duplicate. Pin and verify dependencies in Phase 1, add only implemented routes/handlers, generate contracts when APIs exist, and record actual checks and blockers in each local phase report. Keep `docs/` untracked. Runtime, security, platform and model-quality claims require implementation evidence in later phases.
+```sh
+docker compose ps
+# Stop services while retaining data:
+docker compose down
+# Start again using the same volumes:
+docker compose up -d --wait
+```
+
+`.env.example` lists optional local database/resource overrides. Keep real credentials and provider configurations out of Git. Normal startup does not need them.
+
+## Checks
+
+The tooling runs in the pinned application images, so host Python/Node are unnecessary for normal startup. Contract checking additionally uses host Python 3 and Make.
+
+```sh
+docker compose build
+make test-unit
+make test-integration
+make test-e2e ARGS=tests/e2e/bootstrap.spec.ts
+make lint
+make contracts
+make contracts-check
+# Or run all gates:
+make test
+```
+
+Integration tests create a random disposable database and never truncate the application database. Browser tests use the separate `talentvector-tests` Compose project, unpublished web port and independent volumes. Remove that disposable project explicitly after testing:
+
+```sh
+docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml --profile test down -v
+```
+
+Python/npm locks and immutable base-image digests are committed. The web production command uses a small Node ingress before Next's handler so forged forwarding headers can be rejected before Next adds its own headers. The API route streams multipart uploads and binary responses without buffering or re-encoding them. No upload feature is exposed until its owning phase implements it.
+
+## Synthetic AI spike
+
+After building the API image, run the explicitly labelled mock slice without a provider:
+
+```sh
+docker compose run --rm --no-deps \
+  -v "$PWD/spikes:/workspace/spikes:ro" \
+  api python /workspace/spikes/vertical_slice.py --mode mock
+```
+
+It validates source anchors, embeds validated synthetic claims, retrieves with cosine similarity and reports factual support separately from unresolved team attribution. The parser check is a suitability probe; application parser isolation belongs to a later phase. Mock output never verifies a real provider.
+
+Real mode requires two operator-supplied JSON files and already available models. With local Python 3.12 and uv installed:
+
+```sh
+uv run --project apps/api python spikes/vertical_slice.py --mode real \
+  --llm-config /absolute/path/llm.json \
+  --embedding-config /absolute/path/embedding.json
+```
+
+Each file contains `provider`, `model`, optional `base_url`, `hosted`, `destination_consent`, optional expected `dimension`, optional `document_mode`/`query_mode`, and `adapter_revision` (`"1"`). For a hosted key, `key_env` names the environment variable to read; keep the key itself out of JSON. Hosted mode additionally requires **`--allow-hosted` and `destination_consent: true` independently in each hosted config**. Local Ollama uses `hosted: false`; its endpoint must be local. Container `localhost` refers to the container, so use explicit host-gateway networking when running local inference from Docker. No model IDs or credentials are inferred from the environment. No real provider has been live-verified yet.
+
+## Architecture and scope
+
+- Next.js/React/TypeScript, FastAPI/Pydantic, SQLAlchemy/Alembic and PostgreSQL/pgvector; one worker and private local volumes. No Redis, Celery, object store or separate vector service.
+- Independent LLM and embedding ports. Hosted inference needs explicit consent for each capability/destination and may require external accounts, keys and payment. No silent fallback to another provider.
+- Synthetic fixtures and explicitly labelled mock output only. Cosine similarity retrieves evidence; it is never a hiring score. No automatic hiring, rejection or shortlisting.
+- No accounts, authentication, sessions, workspaces or tenant IDs.
+
+The local authoritative specification is `docs/architecture/TalentVector_Design_Specification.md`. Plans, architecture decisions and phase reports under `docs/` intentionally remain untracked and are absent from a clone. Phases 0–7 are required; Phase 8 needs separate approval. Runtime claims require actual implementation and test evidence; no production-readiness or model-quality claim is made.
