@@ -17,7 +17,11 @@ def check(root: Path, seeds: list[Path]) -> list[str]:
         if path in seen or not path.exists():
             return
         seen.add(path)
-        package = ["app", *path.relative_to(root).parts[:-1]]
+        relative = path.relative_to(root)
+        # Python executes every package initializer before the imported leaf module.
+        for depth in range(len(relative.parts)):
+            visit(root.joinpath(*relative.parts[:depth]) / "__init__.py")
+        package = ["app", *relative.parts[:-1]]
         for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
             names: list[str] = []
             if isinstance(node, ast.Import):
@@ -47,6 +51,14 @@ def self_test() -> None:
         assert check(root, [root / "rules.py"]), "Transitive forbidden import was missed"
         (root / "helper.py").write_text("from pydantic import BaseModel\nimport math\n")
         assert not check(root, [root / "rules.py"]), "Pure imports rejected"
+        package = root / "domain" / "nested"
+        package.mkdir(parents=True)
+        (package / "types.py").write_text("from pydantic import BaseModel\n")
+        (root / "domain" / "__init__.py").write_text("import httpx\n")
+        (root / "rules.py").write_text("from app.domain.nested.types import Result\n")
+        assert any("domain/__init__.py" in failure for failure in check(root, [root / "rules.py"])), (
+            "Intermediate package initializer forbidden import was missed"
+        )
 
 
 if __name__ == "__main__":

@@ -8,7 +8,24 @@ const app = next({ dev: process.env.NODE_ENV !== 'production', hostname: '0.0.0.
 await app.prepare();
 const handler = app.getRequestHandler();
 const guarded = new Set(['host', 'origin', 'content-type', 'content-length', 'transfer-encoding', 'sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user']);
+function validRawPath(target) {
+  // Do not URL-parse request input: WHATWG/Next normalize traversal before routing.
+  const pathname = (target ?? '').split('?', 1)[0];
+  if (!pathname.startsWith('/') || /[\\#\u0000-\u001f\u007f]/.test(pathname)) return false;
+  const segments = pathname.slice(1).split('/');
+  return segments.every((segment, index) => {
+    if (!segment) return index === segments.length - 1; // Root/trailing slash only.
+    let decoded;
+    try { decoded = decodeURIComponent(segment); } catch { return false; }
+    return decoded !== '.' && decoded !== '..' && !/[/%\\\u0000-\u001f\u007f]/.test(decoded);
+  });
+}
 const server = createServer((req, res) => {
+  if (!validRawPath(req.url)) {
+    res.writeHead(400, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: { code: 'invalid_path', message: 'Invalid request path' } }));
+    return;
+  }
   const origins = ['http://localhost:3000', 'http://127.0.0.1:3000'];
   if (process.env.APP_ENV === 'test') origins.push('http://web:3000');
   const seen = new Set();

@@ -7,7 +7,9 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 let echo: Server; let web: ChildProcess; let base: string; let calls = 0;
 function httpFetch(url: string, init: RequestInit = {}): Promise<Response> {
   return new Promise((resolve, reject) => {
-    const outgoing = httpRequest(url, { method:init.method ?? 'GET', headers:Object.fromEntries(new Headers(init.headers)) }, incoming => {
+    // Parse only the trusted base; preserve the literal HTTP request path.
+    const origin = new URL(base);
+    const outgoing = httpRequest({ hostname:origin.hostname, port:origin.port, path:url.slice(base.length), method:init.method ?? 'GET', headers:Object.fromEntries(new Headers(init.headers)) }, incoming => {
       const headers = new Headers(); for (const [name,value] of Object.entries(incoming.headers)) if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value);
       resolve(new Response(Readable.toWeb(incoming) as ReadableStream, { status:incoming.statusCode, headers }));
     });
@@ -68,4 +70,31 @@ test('production ingress rejects hostile page Host and Origin', async () => {
   for (const headers of [{host:'evil.test:3000'}, {host:'localhost:3000',origin:'https://evil.test'}] as Record<string,string>[]) {
     const response = await httpFetch(base+'/',{headers}); expect(response.status).toBe(403); await response.arrayBuffer();
   }
+});
+
+
+test.each([
+  '/api/v1/a/../health', '/api/v1/a/./../health', '/api/v1/./health', '/api/v1/%2e/health',
+  '/api/v1/a/%2e%2e/health', '/api/v1/a/%2E./health', '/api/v1/a/.%2e/health',
+  '/outside/../api/v1/health', '/outside/%2e%2e/api/v1/health',
+  '/api/v1/a%2f..%2fhealth', '/api/v1/a%5c..%5chealth',
+  '/api/v1/a/..\\health', '/api/v1/%252e%252e/health', '/api/v1/%252fhealth',
+  '/api/v1/%00/health', '/api/v1/%1f/health', '/api/v1/%7f/health',
+  '/api/v1/%not-hex/health', '//outside/../api/v1/health',
+])('raw ingress rejects literal unsafe request target %s before upstream', async path => {
+  const before = calls;
+  const response = await httpFetch(base+path, { headers:{host:'localhost:3000'} });
+  expect(response.status, path).toBe(400);
+  expect(await response.json()).toEqual({error:{code:'invalid_path',message:'Invalid request path'}});
+  expect(calls, path).toBe(before);
+});
+test('raw ingress preserves root, actual asset paths and query delimiters', async () => {
+  const response = await httpFetch(base+'/',{headers:{host:'localhost:3000'}});
+  expect(response.status).toBe(200); const html = await response.text();
+  const asset = html.match(/(?:src|href)="([^" ]+\/_next\/static\/[^" ]+)"/)?.[1] ?? html.match(/(?:src|href)="(\/_next\/static\/[^" ]+)"/)?.[1];
+  expect(asset).toBeDefined();
+  const staticResponse = await httpFetch(base+asset, {headers:{host:'localhost:3000'}});
+  expect(staticResponse.status).toBe(200); await staticResponse.arrayBuffer();
+  const query = await httpFetch(base+'/api/v1/health?return=../%2e%2e%2f%252f', {headers:{host:'localhost:3000'}});
+  expect(query.status).toBe(200); await query.arrayBuffer();
 });
