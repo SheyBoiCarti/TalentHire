@@ -73,10 +73,85 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vacancies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Vacancies */
+        get: operations["list_vacancies_api_v1_vacancies_get"];
+        put?: never;
+        /** Create Vacancy */
+        post: operations["create_vacancy_api_v1_vacancies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Vacancy */
+        get: operations["read_vacancy_api_v1_vacancies__vacancy_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Vacancy */
+        patch: operations["update_vacancy_api_v1_vacancies__vacancy_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/criteria/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Draft */
+        put: operations["save_draft_api_v1_vacancies__vacancy_id__criteria_draft_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/criteria/{version_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Criteria */
+        post: operations["approve_criteria_api_v1_vacancies__vacancy_id__criteria__version_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApproveWrite */
+        ApproveWrite: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
         /** CapabilitySettings */
         CapabilitySettings: {
             config: components["schemas"]["ConfigMeta"] | null;
@@ -86,6 +161,29 @@ export interface components {
             ready: boolean;
             /** Revision */
             revision: number;
+        };
+        /** CertificationCriterion */
+        CertificationCriterion: {
+            evaluation_config: components["schemas"]["CredentialConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "certification";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
         };
         /** ClearWrite */
         ClearWrite: {
@@ -157,6 +255,61 @@ export interface components {
             /** Query Mode */
             query_mode?: string | null;
         };
+        /** CredentialConfig */
+        CredentialConfig: {
+            /** Accepted Names */
+            accepted_names: string[];
+        };
+        /** CriteriaDraftWrite */
+        CriteriaDraftWrite: {
+            /** Criteria */
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** CriteriaRead */
+        CriteriaRead: {
+            /** Approved At */
+            approved_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Criteria */
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "approved";
+            /**
+             * Vacancy Id
+             * Format: uuid
+             */
+            vacancy_id: string;
+        };
+        /** DurationConfig */
+        DurationConfig: {
+            /** Accepted Work Types */
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            /**
+             * Duration Policy Version
+             * @constant
+             */
+            duration_policy_version: "calendar_month_union_v1";
+            /** Minimum Months */
+            minimum_months: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -177,6 +330,43 @@ export interface components {
              */
             status: "ok";
         };
+        /** IndustryConfig */
+        IndustryConfig: {
+            /** Accepted Industries */
+            accepted_industries: string[];
+            /** Accepted Work Types */
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            /**
+             * Duration Policy Version
+             * @constant
+             */
+            duration_policy_version: "calendar_month_union_v1";
+            /** Minimum Months */
+            minimum_months: number;
+        };
+        /** IndustrySpecificExperienceCriterion */
+        IndustrySpecificExperienceCriterion: {
+            evaluation_config: components["schemas"]["IndustryConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "industry_specific_experience";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
         /** ProbeResult */
         ProbeResult: {
             /** Dimension */
@@ -188,10 +378,158 @@ export interface components {
             /** Safe Error */
             safe_error?: string | null;
         };
+        /** QualificationCriterion */
+        QualificationCriterion: {
+            evaluation_config: components["schemas"]["CredentialConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "qualification";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
+        /** RoleConfig */
+        RoleConfig: {
+            /** Accepted Roles */
+            accepted_roles: string[];
+            /** Accepted Work Types */
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            /**
+             * Duration Policy Version
+             * @constant
+             */
+            duration_policy_version: "calendar_month_union_v1";
+            /** Minimum Months */
+            minimum_months: number;
+        };
+        /** RoleRelevantExperienceCriterion */
+        RoleRelevantExperienceCriterion: {
+            evaluation_config: components["schemas"]["RoleConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "role_relevant_experience";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
+        /** ScopedSkillConfig */
+        ScopedSkillConfig: {
+            /** Accepted Work Types */
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            /**
+             * Duration Policy Version
+             * @constant
+             */
+            duration_policy_version: "calendar_month_union_v1";
+            /** Minimum Months */
+            minimum_months: number;
+            /** Skill */
+            skill: string;
+        };
         /** SettingsRead */
         SettingsRead: {
             embedding: components["schemas"]["CapabilitySettings"];
             llm: components["schemas"]["CapabilitySettings"];
+        };
+        /** SkillConfig */
+        SkillConfig: {
+            /** Skill */
+            skill: string;
+        };
+        /** SkillContextCriterion */
+        SkillContextCriterion: {
+            evaluation_config: components["schemas"]["SkillConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "skill_context";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
+        /** SkillPresenceCriterion */
+        SkillPresenceCriterion: {
+            evaluation_config: components["schemas"]["SkillConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "skill_presence";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
+        /** SkillSpecificExperienceCriterion */
+        SkillSpecificExperienceCriterion: {
+            evaluation_config: components["schemas"]["ScopedSkillConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "skill_specific_experience";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
         };
         /** TestWrite */
         TestWrite: {
@@ -231,6 +569,87 @@ export interface components {
             provider: string;
             /** Query Mode */
             query_mode?: string | null;
+        };
+        /** TotalWorkExperienceCriterion */
+        TotalWorkExperienceCriterion: {
+            evaluation_config: components["schemas"]["DurationConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "total_work_experience";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
+        /** VacancyCreate */
+        VacancyCreate: {
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Title */
+            title: string;
+        };
+        /** VacancyList */
+        VacancyList: {
+            /** Items */
+            items: components["schemas"]["VacancyRead"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
+        /** VacancyRead */
+        VacancyRead: {
+            active_criteria: components["schemas"]["CriteriaRead"] | null;
+            /** Active Criteria Version Id */
+            active_criteria_version_id: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /** Description Revision */
+            description_revision: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            latest_draft: components["schemas"]["CriteriaRead"] | null;
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /** Title */
+            title: string;
+        };
+        /** VacancyUpdate */
+        VacancyUpdate: {
+            /** Description */
+            description?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Status */
+            status?: ("open" | "closed") | null;
+            /** Title */
+            title?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -386,6 +805,208 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProbeResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_vacancies_api_v1_vacancies_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacancyList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_vacancy_api_v1_vacancies_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VacancyCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacancyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_vacancy_api_v1_vacancies__vacancy_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacancyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_vacancy_api_v1_vacancies__vacancy_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VacancyUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VacancyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_draft_api_v1_vacancies__vacancy_id__criteria_draft_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CriteriaDraftWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriteriaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_criteria_api_v1_vacancies__vacancy_id__criteria__version_id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CriteriaRead"];
                 };
             };
             /** @description Validation Error */

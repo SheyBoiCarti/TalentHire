@@ -6,6 +6,7 @@ from app.db import Base
 
 # Implemented module metadata; each task registers its own models here.
 from app.modules.settings import models as settings_models  # noqa: F401
+from app.modules.vacancies import models as vacancies_models  # noqa: F401
 
 # Only implemented model metadata is registered; bootstrap uses an explicit table.
 alembic_config = context.config
