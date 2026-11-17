@@ -1,0 +1,23 @@
+from collections.abc import Callable
+from typing import Any
+
+Handler = Callable[..., Any]
+
+
+class HandlerRegistry:
+    def __init__(self) -> None:
+        self._handlers: dict[str, Handler] = {}
+
+    def register(self, kind: str, handler: Handler) -> None:
+        if kind in self._handlers:
+            raise ValueError(f"duplicate job kind: {kind}")
+        self._handlers[kind] = handler
+
+    def resolve(self, kind: str) -> Handler:
+        return self._handlers[kind]
+
+    def kinds(self) -> tuple[str, ...]:
+        return tuple(sorted(self._handlers))
+
+
+registry = HandlerRegistry()

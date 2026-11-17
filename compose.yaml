@@ -1,0 +1,68 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17@sha256:b513c48566e4777cd3370451400000c78eda6a08131d68f4c31d4a76f27bd8fd
+    environment:
+      POSTGRES_DB: talentvector
+      POSTGRES_USER: talentvector
+      POSTGRES_PASSWORD: ${TV_DB_PASSWORD:-talentvector_local}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U talentvector -d talentvector"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: ${TV_DB_MEMORY:-512m}
+    cpus: ${TV_DB_CPUS:-1.0}
+    stop_grace_period: 30s
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: &backend-environment
+      DATABASE_URL: postgresql+psycopg://talentvector:${TV_DB_PASSWORD:-talentvector_local}@db:5432/talentvector
+      DOCUMENTS_ROOT: /data/documents
+      SECRETS_ROOT: /data/secrets
+    command: ["/bin/sh", "-c", "python -m app.migrate && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --no-proxy-headers"]
+    volumes: &private-volumes
+      - documents:/data/documents
+      - secrets:/data/secrets
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/api/v1/health', headers={'Host':'api:8000'}),timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    mem_limit: ${TV_API_MEMORY:-512m}
+    cpus: ${TV_API_CPUS:-1.0}
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment: *backend-environment
+    command: ["python", "-m", "app.workers.main"]
+    volumes: *private-volumes
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from app.db import engine; from sqlalchemy import text; c=engine.connect(); assert c.scalar(text(\"SELECT last_seen_at > clock_timestamp() - interval '60 seconds' FROM worker_heartbeat WHERE singleton\")); c.close()"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    mem_limit: ${TV_WORKER_MEMORY:-512m}
+    cpus: ${TV_WORKER_CPUS:-1.0}
+    stop_grace_period: 30s
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  database:
+  documents:
+  secrets:

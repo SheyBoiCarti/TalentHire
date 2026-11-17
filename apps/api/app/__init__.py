@@ -1,0 +1,1 @@
+"""TalentVector synchronous backend."""
