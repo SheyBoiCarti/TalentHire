@@ -72,7 +72,7 @@ uv run --project apps/api python spikes/vertical_slice.py --mode real \
   --embedding-config /absolute/path/embedding.json
 ```
 
-Each file contains `provider`, `model`, optional `base_url`, `hosted`, `destination_consent`, optional expected `dimension`, optional `document_mode`/`query_mode`, and `adapter_revision` (`"1"`). For a hosted key, `key_env` names the environment variable to read; keep the key itself out of JSON. Hosted mode additionally requires **`--allow-hosted` and `destination_consent: true` independently in each hosted config**. Local Ollama uses `hosted: false`; its endpoint must be local. Container `localhost` refers to the container, so use explicit host-gateway networking when running local inference from Docker. No model IDs or credentials are inferred from the environment. No real provider has been live-verified yet.
+Each file contains `provider`, `model`, optional `base_url`, `hosted`, `destination_consent`, optional expected `dimension`, optional `document_mode`/`query_mode`, and `adapter_revision` (`"1"`). For a hosted key, `key_env` names the environment variable to read; keep the key itself out of JSON. Hosted mode additionally requires **`--allow-hosted` and `destination_consent: true` independently in each hosted config**. Local Ollama uses `hosted: false`; its endpoint must be local. Container `localhost` refers to the container, so use explicit host-gateway networking when running local inference from Docker. No model IDs or credentials are inferred from the environment. Live-verified on 2026-11-17 with OpenRouter (`anthropic/claude-haiku-5.5`) and NVIDIA (`nvidia/nemotron-3.5-embed-8b`); see the local phase report for actual evidence.
 
 ## Architecture and scope
 
