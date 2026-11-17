@@ -83,3 +83,37 @@ def test_unreferenced_reports_stale_refs(tmp_path: Path) -> None:
     keep = store.put("synthetic-secret")
     stale = store.put("synthetic-stale")
     assert store.unreferenced({keep}) == {stale}
+
+
+def test_parent_directory_must_be_private_and_owned(tmp_path: Path) -> None:
+    shared = tmp_path / "shared"
+    shared.mkdir()
+    os.chmod(shared, 0o755)
+    with pytest.raises(AppError) as raised:
+        SecretStore(shared / "secrets.json")
+    assert raised.value.code == "secret_store_unsafe"
+
+    linked = tmp_path / "linked"
+    linked.symlink_to(shared, target_is_directory=True)
+    with pytest.raises(AppError) as raised:
+        SecretStore(linked / "secrets.json")
+    assert raised.value.code == "secret_store_unsafe"
+
+
+def test_lock_file_must_be_private_regular_and_owned(tmp_path: Path) -> None:
+    path = tmp_path / "secrets.json"
+    store = SecretStore(path)
+    ref = store.put("synthetic-secret")
+
+    lock = path.with_suffix(".lock")
+    os.chmod(lock, 0o644)
+    with pytest.raises(AppError) as raised:
+        store.get(ref)
+    assert raised.value.code == "secret_store_unsafe"
+
+    lock.unlink()
+    lock.symlink_to(path)
+    with pytest.raises(AppError) as raised:
+        store.put("synthetic-other")
+    assert raised.value.code == "secret_store_unsafe"
+

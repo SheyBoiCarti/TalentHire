@@ -34,6 +34,39 @@ class SecretStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._validate_parent()
+
+    def _validate_parent(self) -> None:
+        try:
+            info = os.stat(self.path.parent, follow_symlinks=False)
+        except FileNotFoundError:
+            raise UNSAFE from None
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_mode & 0o077 != 0
+            or info.st_uid != os.getuid()
+        ):
+            raise UNSAFE
+
+    def _open_lock(self, flags: int) -> int:
+        lock_path = self.path.with_suffix(".lock")
+        try:
+            info = os.stat(lock_path, follow_symlinks=False)
+        except FileNotFoundError:
+            pass
+        except OSError:
+            raise UNSAFE from None
+        else:
+            if (
+                not stat.S_ISREG(info.st_mode)
+                or info.st_mode & 0o777 != 0o600
+                or info.st_uid != os.getuid()
+            ):
+                raise UNSAFE
+        try:
+            return os.open(lock_path, flags | os.O_NOFOLLOW, 0o600)
+        except OSError:
+            raise UNSAFE from None
 
     def _validate_existing(self) -> None:
         try:
@@ -66,8 +99,7 @@ class SecretStore:
         return values
 
     def _mutate(self, update: Callable[[dict[str, str]], object]) -> object:
-        lock_path = self.path.with_suffix(".lock")
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        lock_fd = self._open_lock(os.O_CREAT | os.O_RDWR)
         temp = self.path.with_name("." + uuid.uuid4().hex + ".tmp")
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_EX)
@@ -105,8 +137,7 @@ class SecretStore:
 
     def get(self, ref: str) -> str:
         validated = _validated_ref(ref)
-        lock_path = self.path.with_suffix(".lock")
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        lock_fd = self._open_lock(os.O_CREAT | os.O_RDWR)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_SH)
             values = self._read()
@@ -126,8 +157,7 @@ class SecretStore:
         self._mutate(drop)
 
     def unreferenced(self, active_refs: set[str]) -> set[str]:
-        lock_path = self.path.with_suffix(".lock")
-        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+        lock_fd = self._open_lock(os.O_CREAT | os.O_RDWR)
         try:
             fcntl.flock(lock_fd, fcntl.LOCK_SH)
             values = self._read()
