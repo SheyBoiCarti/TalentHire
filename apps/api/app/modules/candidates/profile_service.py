@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal, cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -24,6 +24,9 @@ from app.modules.documents.evidence import validate_evidence
 from app.modules.documents.extraction import _is_facts_valid
 from app.modules.documents.models import SourceBlock
 from app.modules.documents.schema import ClaimContext, EvidenceSpan
+from app.modules.retrieval.index import enqueue_index
+from app.modules.retrieval.models import ProfileIndex
+from app.modules.settings.models import AISetting
 
 
 class ProfileService:
@@ -100,6 +103,21 @@ class ProfileService:
                     )
                 )
 
+            setting = session.get(AISetting, 1)
+            active_gen_id = setting.active_generation_id if setting is not None else None
+            index_state: Literal["not_configured", "pending", "ready", "failed"] = "not_configured"
+            if active_gen_id is not None:
+                idx = session.scalar(
+                    select(ProfileIndex).where(
+                        ProfileIndex.profile_version_id == pv.id,
+                        ProfileIndex.generation_id == active_gen_id,
+                    )
+                )
+                if idx is not None and idx.state in ("pending", "ready", "failed"):
+                    index_state = cast(Literal["not_configured", "pending", "ready", "failed"], idx.state)
+                else:
+                    index_state = "pending"
+
             return ProfileRead(
                 id=pv.id,
                 candidate_id=pv.candidate_id,
@@ -107,7 +125,7 @@ class ProfileService:
                 ordinal=pv.ordinal,
                 revision=pv.revision,
                 status=pv.status,
-                index_state="not_configured",
+                index_state=index_state,
                 base_candidate_revision=pv.base_candidate_revision,
                 base_approved_profile_id=pv.base_approved_profile_id,
                 pending_display_name=pv.pending_display_name,
@@ -251,6 +269,11 @@ class ProfileService:
 
     def approve(self, profile_id: UUID, *, expected_revision: int) -> ProfileRead:
         with self.factory.begin() as session:
+            # Lock order: settings singleton -> candidate -> applications -> profile/index -> jobs
+            setting = session.execute(
+                select(AISetting).where(AISetting.id == 1).with_for_update()
+            ).scalar_one_or_none()
+
             cid = session.scalar(
                 select(ProfileVersion.candidate_id).where(ProfileVersion.id == profile_id)
             )
@@ -319,5 +342,8 @@ class ProfileService:
                 candidate.display_name = draft.pending_display_name
             candidate.revision += 1
             invalidate_applications(session, candidate_id=cid)
+
+            if setting is not None and setting.active_generation_id is not None:
+                enqueue_index(session, draft.id, setting.active_generation_id)
 
         return self.get(profile_id)

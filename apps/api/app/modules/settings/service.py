@@ -290,6 +290,30 @@ class SettingsService:
             else:
                 row.embedding = payload.model_dump(mode="json")
                 row.embedding_revision = row.embedding_revision + 1
+                if provider_config.dimension and provider_config.dimension > 0:
+                    import uuid
+
+                    from app.modules.retrieval.index import compute_embedding_identity
+                    from app.modules.retrieval.models import EmbeddingGeneration
+
+                    ident, ident_hash = compute_embedding_identity(provider_config)
+                    gen = session.scalar(
+                        select(EmbeddingGeneration).where(
+                            EmbeddingGeneration.identity_hash == ident_hash,
+                            EmbeddingGeneration.regeneration_nonce == 0,
+                        )
+                    )
+                    if gen is None:
+                        gen = EmbeddingGeneration(
+                            id=uuid.uuid4(),
+                            identity_hash=ident_hash,
+                            regeneration_nonce=0,
+                            identity=ident,
+                            dimension=provider_config.dimension,
+                        )
+                        session.add(gen)
+                        session.flush()
+                    row.active_generation_id = gen.id
             session.commit()
 
     def _discard_unreferenced(self, new_ref: str | None) -> None:
@@ -330,5 +354,6 @@ class SettingsService:
             else:
                 row.embedding = None
                 row.embedding_revision = row.embedding_revision + 1
+                row.active_generation_id = None
             session.commit()
         return self.read()

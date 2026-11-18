@@ -81,6 +81,7 @@ class ProfileAttribute(Base):
             "kind IN ('skill', 'employment', 'education', 'certification', 'project', 'achievement')",
             name="ck_attributes_kind",
         ),
+        UniqueConstraint("id", "profile_version_id", name="uq_attributes_id_profile_version_id"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

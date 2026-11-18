@@ -257,7 +257,19 @@ def test_snapshot_returns_revisions_active_generation_and_metadata_without_secre
         == 200
     )
 
+    from app.modules.retrieval.models import EmbeddingGeneration
+
     gen_id = uuid.uuid4()
+    db.add(
+        EmbeddingGeneration(
+            id=gen_id,
+            identity_hash="synthetic-test-hash",
+            regeneration_nonce=0,
+            identity={"provider": "synthetic", "dimension": 3},
+            dimension=3,
+        )
+    )
+    db.flush()
     row = db.get(AISetting, 1)
     assert row is not None
     row.active_generation_id = gen_id
