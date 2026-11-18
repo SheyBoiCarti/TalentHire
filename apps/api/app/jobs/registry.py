@@ -5,6 +5,9 @@ Handler = Callable[..., Any]
 
 DEFINED_KINDS: set[str] = set()
 
+# Populate defined kinds from handlers
+from app.jobs.handlers.documents import KIND_DOCUMENT_EXTRACT  # noqa: F401
+
 
 class HandlerRegistry:
     def __init__(self) -> None:

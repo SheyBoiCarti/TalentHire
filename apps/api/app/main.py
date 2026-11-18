@@ -43,21 +43,38 @@ class RequestBoundary:
         except ValueError:
             await error_response("invalid_request", 400, "Invalid request")(scope, receive, send)
             return
-        maximum = self.settings.max_json_bytes
+
+        path = scope.get("path", "")
+        is_upload = (
+            scope["method"] == "POST"
+            and path.startswith(API_PREFIX + "/vacancies/")
+            and path.endswith("/uploads")
+        )
+
+        maximum = (201 * 1024 * 1024) if is_upload else self.settings.max_json_bytes
         if length > maximum:
             await error_response("request_too_large", 413, "Request body exceeds the size limit")(
                 scope, receive, send
             )
             return
+
         mutation = scope["method"] not in {"GET", "HEAD", "OPTIONS"}
-        json_content = (
-            headers.get("content-type", "").split(";", 1)[0].strip().lower() == "application/json"
-        )
-        if mutation and (length or "transfer-encoding" in headers) and not json_content:
+        content_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        json_content = content_type == "application/json"
+        multipart_content = content_type == "multipart/form-data"
+
+        if is_upload:
+            if not multipart_content:
+                await error_response("invalid_request", 422, "Multipart form data required")(
+                    scope, receive, send
+                )
+                return
+        elif mutation and (length or "transfer-encoding" in headers) and not json_content:
             await error_response("unsupported_media_type", 415, "A JSON body is required")(
                 scope, receive, send
             )
             return
+
         consumed = 0
         started = False
 
@@ -69,7 +86,7 @@ class RequestBoundary:
                 consumed += len(body)
                 if consumed > maximum:
                     raise HTTPException(413)
-                if body and mutation and not json_content:
+                if not is_upload and body and mutation and not json_content:
                     raise HTTPException(415)
             return message
 
@@ -81,6 +98,16 @@ class RequestBoundary:
 
         try:
             await self.app(scope, bounded_receive, tracked_send)
+        except HTTPException as exc:
+            if started:
+                raise
+            codes = {
+                413: ("request_too_large", "Request body exceeds the size limit"),
+                415: ("unsupported_media_type", "A JSON body is required"),
+                422: ("invalid_request", "Invalid request"),
+            }
+            code, msg = codes.get(exc.status_code, ("http_error", "Request failed"))
+            await error_response(code, exc.status_code, msg)(scope, receive, send)
         except Exception:
             if started:
                 raise

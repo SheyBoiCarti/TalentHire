@@ -39,6 +39,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/documents/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Document Content */
+        get: operations["get_document_content_api_v1_documents__document_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -224,6 +241,23 @@ export interface paths {
         put?: never;
         /** Approve Criteria */
         post: operations["approve_criteria_api_v1_vacancies__vacancy_id__criteria__version_id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Documents */
+        post: operations["upload_documents_api_v1_vacancies__vacancy_id__uploads_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -788,6 +822,33 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** UploadBatch */
+        UploadBatch: {
+            /** Receipts */
+            receipts: components["schemas"]["UploadReceipt"][];
+        };
+        /** UploadReceipt */
+        UploadReceipt: {
+            /** Application Id */
+            application_id?: string | null;
+            /** Candidate Id */
+            candidate_id?: string | null;
+            /** Document Id */
+            document_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Filename */
+            filename: string;
+            /** Job Id */
+            job_id?: string | null;
+            /** Ordinal */
+            ordinal: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected";
+        };
         /** VacancyCreate */
         VacancyCreate: {
             /**
@@ -951,6 +1012,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_document_content_api_v1_documents__document_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -1429,6 +1521,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CriteriaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_documents_api_v1_vacancies__vacancy_id__uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadBatch"];
                 };
             };
             /** @description Validation Error */
