@@ -1,4 +1,4 @@
-"""Deterministic evidence-backed criterion rules (T015).
+"""Deterministic evidence-backed criterion rules (T015 & T016).
 
 Pure module: consumes approved typed facts and returns immutable RuleResults.
 Imports only standard library, Pydantic, and pure project types.
@@ -7,8 +7,11 @@ Imports only standard library, Pydantic, and pure project types.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from datetime import date
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
+from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
+from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.types import (
     RuleResult,
     canonical_skill,
@@ -17,9 +20,13 @@ from app.modules.evaluation.types import (
 from app.modules.vacancies.criteria import (
     CertificationCriterion,
     Criterion,
+    IndustrySpecificExperienceCriterion,
     QualificationCriterion,
+    RoleRelevantExperienceCriterion,
     SkillContextCriterion,
     SkillPresenceCriterion,
+    SkillSpecificExperienceCriterion,
+    TotalWorkExperienceCriterion,
 )
 
 
@@ -51,23 +58,38 @@ def _matches_certification(accepted_names: list[str], attr: ReviewedAttributeRea
     return bool(name and name in accepted)
 
 
-def assess_fact(criterion: Criterion, attributes: Sequence[ReviewedAttributeRead]) -> RuleResult:
+def assess_fact(
+    criterion: Criterion,
+    attributes: Sequence[ReviewedAttributeRead],
+    as_of_date: date | None = None,
+) -> RuleResult:
     """Assess a single criterion against candidate attributes with deterministic precedence.
 
-    Evaluates: skill_presence, skill_context, qualification, certification.
-    Duration strategies dispatch to T016 duration module.
+    Evaluates: skill_presence, skill_context, qualification, certification,
+    and duration strategies (total_work_experience, role_relevant_experience,
+    industry_specific_experience, skill_specific_experience).
     """
     strategy = criterion.evaluation_strategy
 
-    if strategy in (
-        "total_work_experience",
-        "role_relevant_experience",
-        "industry_specific_experience",
-        "skill_specific_experience",
+    if isinstance(
+        criterion,
+        (
+            TotalWorkExperienceCriterion,
+            RoleRelevantExperienceCriterion,
+            IndustrySpecificExperienceCriterion,
+            SkillSpecificExperienceCriterion,
+        ),
     ):
-        raise NotImplementedError(
-            f"Duration strategy '{strategy}' is implemented in evaluation.experience"
+        as_of = as_of_date or date.today()
+        cfg = criterion.evaluation_config
+        dur_cfg = DurationConfig(
+            minimum_months=cfg.minimum_months,
+            accepted_work_types=tuple(cfg.accepted_work_types),
+            duration_policy_version=cfg.duration_policy_version,
         )
+        records = select_records(attributes, criterion)
+        dur_res = calculate_duration(records, dur_cfg, as_of)
+        return assess_duration(dur_res, cfg.minimum_months)
 
     # 1. Collect all matching structured facts
     matching: list[ReviewedAttributeRead] = []
@@ -201,7 +223,6 @@ def assess_fact(criterion: Criterion, attributes: Sequence[ReviewedAttributeRead
                 facts={"ambiguous_count": len(ambiguous)},
             )
 
-        # Fallback for other positives
         return result(
             "needs_review",
             "ambiguous_responsibility",
