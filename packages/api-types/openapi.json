@@ -345,6 +345,44 @@
         "title": "ClearWrite",
         "type": "object"
       },
+      "CompatibilityKey": {
+        "additionalProperties": false,
+        "description": "Immutable evaluation comparability key.",
+        "properties": {
+          "criteria_version_id": {
+            "format": "uuid",
+            "title": "Criteria Version Id",
+            "type": "string"
+          },
+          "embedding_generation_id": {
+            "format": "uuid",
+            "title": "Embedding Generation Id",
+            "type": "string"
+          },
+          "rule_version": {
+            "title": "Rule Version",
+            "type": "string"
+          },
+          "scoring_version": {
+            "title": "Scoring Version",
+            "type": "string"
+          },
+          "vacancy_id": {
+            "format": "uuid",
+            "title": "Vacancy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vacancy_id",
+          "criteria_version_id",
+          "embedding_generation_id",
+          "rule_version",
+          "scoring_version"
+        ],
+        "title": "CompatibilityKey",
+        "type": "object"
+      },
       "ConfigMeta": {
         "additionalProperties": false,
         "description": "Stored nonsecret provider metadata; never includes any credential.",
@@ -780,6 +818,238 @@
           "duration_policy_version"
         ],
         "title": "DurationConfig",
+        "type": "object"
+      },
+      "EvaluateBatchRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "application_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Application Ids",
+            "type": "array"
+          },
+          "as_of_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          }
+        },
+        "required": [
+          "application_ids"
+        ],
+        "title": "EvaluateBatchRequest",
+        "type": "object"
+      },
+      "EvaluateReceipt": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "evaluation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evaluation Id"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "completed",
+              "rejected"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "status"
+        ],
+        "title": "EvaluateReceipt",
+        "type": "object"
+      },
+      "EvaluateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          }
+        },
+        "title": "EvaluateRequest",
+        "type": "object"
+      },
+      "EvaluationMetricsRead": {
+        "additionalProperties": false,
+        "properties": {
+          "assessed_match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assessed Match"
+          },
+          "coverage": {
+            "title": "Coverage",
+            "type": "integer"
+          },
+          "coverage_review": {
+            "title": "Coverage Review",
+            "type": "boolean"
+          },
+          "demonstrated_match": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demonstrated Match"
+          },
+          "mandatory_unresolved": {
+            "title": "Mandatory Unresolved",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "coverage",
+          "mandatory_unresolved",
+          "coverage_review"
+        ],
+        "title": "EvaluationMetricsRead",
+        "type": "object"
+      },
+      "EvaluationRead": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "as_of_date": {
+            "format": "date",
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "compatibility_key": {
+            "$ref": "#/components/schemas/CompatibilityKey"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "criteria_version_id": {
+            "format": "uuid",
+            "title": "Criteria Version Id",
+            "type": "string"
+          },
+          "current": {
+            "title": "Current",
+            "type": "boolean"
+          },
+          "embedding_generation_id": {
+            "format": "uuid",
+            "title": "Embedding Generation Id",
+            "type": "string"
+          },
+          "fingerprint": {
+            "title": "Fingerprint",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "metrics": {
+            "$ref": "#/components/schemas/EvaluationMetricsRead"
+          },
+          "profile_version_id": {
+            "format": "uuid",
+            "title": "Profile Version Id",
+            "type": "string"
+          },
+          "results": {
+            "additionalProperties": true,
+            "title": "Results",
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "profile_version_id",
+          "criteria_version_id",
+          "embedding_generation_id",
+          "fingerprint",
+          "compatibility_key",
+          "as_of_date",
+          "current",
+          "results",
+          "metrics",
+          "created_at"
+        ],
+        "title": "EvaluationRead",
         "type": "object"
       },
       "EvidenceSpan": {
@@ -2484,6 +2754,85 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/applications/{id}/evaluate": {
+      "post": {
+        "operationId": "evaluate_application_api_v1_applications__id__evaluate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EvaluateRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRead",
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/EvaluationRead"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JobRead"
+                    }
+                  ],
+                  "title": "Response Evaluate Application Api V1 Applications  Id  Evaluate Post"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Accepted"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate Application",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
     "/api/v1/candidates": {
       "get": {
         "operationId": "list_candidates_api_v1_candidates_get",
@@ -2666,6 +3015,49 @@
         "summary": "Get Document Content",
         "tags": [
           "documents"
+        ]
+      }
+    },
+    "/api/v1/evaluations/{id}": {
+      "get": {
+        "operationId": "get_evaluation_api_v1_evaluations__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Evaluation",
+        "tags": [
+          "evaluations"
         ]
       }
     },
@@ -3303,6 +3695,63 @@
         "summary": "Create Vacancy",
         "tags": [
           "vacancies"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{id}/evaluate": {
+      "post": {
+        "operationId": "evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EvaluateBatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EvaluateReceipt"
+                  },
+                  "title": "Response Evaluate Vacancy Batch Api V1 Vacancies  Id  Evaluate Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evaluate Vacancy Batch",
+        "tags": [
+          "evaluations"
         ]
       }
     },

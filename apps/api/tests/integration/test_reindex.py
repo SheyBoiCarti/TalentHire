@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime
 import uuid
 from typing import Any
 
@@ -15,6 +16,7 @@ from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.documents.models import Document, SourceBlock
+from app.modules.evaluation.models import Evaluation
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.retrieval.reindex import KIND_GENERATION_RECONCILE, ReindexService
 from app.modules.settings import service as settings_service
@@ -22,7 +24,7 @@ from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import ConfigWrite, ProbeResult
 from app.modules.settings.secrets import SecretStore
 from app.modules.settings.service import SettingsService
-from app.modules.vacancies.models import Vacancy
+from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 
 @pytest.fixture
@@ -329,20 +331,52 @@ def test_identity_change_invalidates_current_evaluations(db_factory: Any, tmp_pa
     )
 
     with db_factory.begin() as session:
-        cand, _pv = _create_approved_candidate(session, "Charlie Candidate")
+        cand, pv = _create_approved_candidate(session, "Charlie Candidate")
         vac = Vacancy(id=uuid.uuid4(), title="Test Vacancy", description="Job", revision=1)
         session.add(vac)
         session.flush()
+
+        crit_ver = CriteriaVersion(
+            id=uuid.uuid4(),
+            vacancy_id=vac.id,
+            ordinal=1,
+            status="approved",
+            revision=1,
+            criteria=[],
+        )
+        session.add(crit_ver)
+        vac.active_criteria_version_id = crit_ver.id
+        session.flush()
+
+        gen = session.scalar(select(EmbeddingGeneration))
+        assert gen is not None
 
         app = Application(
             id=uuid.uuid4(),
             vacancy_id=vac.id,
             candidate_id=cand.id,
             revision=1,
-            current_evaluation_id=uuid.uuid4(),
+            current_evaluation_id=None,
             desired_input_revision=1,
         )
         session.add(app)
+        session.flush()
+
+        eval_row = Evaluation(
+            id=uuid.uuid4(),
+            application_id=app.id,
+            profile_version_id=pv.id,
+            criteria_version_id=crit_ver.id,
+            embedding_generation_id=gen.id,
+            fingerprint="fp1",
+            compatibility_key={"embedding": {"model": "initial-model"}},
+            as_of_date=datetime.date(2026, 11, 1),
+            inputs={},
+            results={},
+            metrics={"overall_score": 100, "passed": True},
+        )
+        session.add(eval_row)
+        app.current_evaluation_id = eval_row.id
         app_id = app.id
 
     # Now change embedding identity with confirm_reindex=True

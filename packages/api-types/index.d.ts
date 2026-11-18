@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/applications/{id}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate Application */
+        post: operations["evaluate_application_api_v1_applications__id__evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/candidates": {
         parameters: {
             query?: never;
@@ -48,6 +65,23 @@ export interface paths {
         };
         /** Get Document Content */
         get: operations["get_document_content_api_v1_documents__document_id__content_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/evaluations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Evaluation */
+        get: operations["get_evaluation_api_v1_evaluations__id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -273,6 +307,23 @@ export interface paths {
         put?: never;
         /** Create Vacancy */
         post: operations["create_vacancy_api_v1_vacancies_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{id}/evaluate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Evaluate Vacancy Batch */
+        post: operations["evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -532,6 +583,31 @@ export interface components {
             expected_revision: number;
         };
         /**
+         * CompatibilityKey
+         * @description Immutable evaluation comparability key.
+         */
+        CompatibilityKey: {
+            /**
+             * Criteria Version Id
+             * Format: uuid
+             */
+            criteria_version_id: string;
+            /**
+             * Embedding Generation Id
+             * Format: uuid
+             */
+            embedding_generation_id: string;
+            /** Rule Version */
+            rule_version: string;
+            /** Scoring Version */
+            scoring_version: string;
+            /**
+             * Vacancy Id
+             * Format: uuid
+             */
+            vacancy_id: string;
+        };
+        /**
          * ConfigMeta
          * @description Stored nonsecret provider metadata; never includes any credential.
          */
@@ -655,6 +731,98 @@ export interface components {
             duration_policy_version: "calendar_month_union_v1";
             /** Minimum Months */
             minimum_months: number;
+        };
+        /** EvaluateBatchRequest */
+        EvaluateBatchRequest: {
+            /** Application Ids */
+            application_ids: string[];
+            /** As Of Date */
+            as_of_date?: string | null;
+        };
+        /** EvaluateReceipt */
+        EvaluateReceipt: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** Error */
+            error?: string | null;
+            /** Evaluation Id */
+            evaluation_id?: string | null;
+            /** Job Id */
+            job_id?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "completed" | "rejected";
+        };
+        /** EvaluateRequest */
+        EvaluateRequest: {
+            /** As Of Date */
+            as_of_date?: string | null;
+        };
+        /** EvaluationMetricsRead */
+        EvaluationMetricsRead: {
+            /** Assessed Match */
+            assessed_match?: string | null;
+            /** Coverage */
+            coverage: number;
+            /** Coverage Review */
+            coverage_review: boolean;
+            /** Demonstrated Match */
+            demonstrated_match?: string | null;
+            /** Mandatory Unresolved */
+            mandatory_unresolved: boolean;
+        };
+        /** EvaluationRead */
+        EvaluationRead: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * As Of Date
+             * Format: date
+             */
+            as_of_date: string;
+            compatibility_key: components["schemas"]["CompatibilityKey"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Criteria Version Id
+             * Format: uuid
+             */
+            criteria_version_id: string;
+            /** Current */
+            current: boolean;
+            /**
+             * Embedding Generation Id
+             * Format: uuid
+             */
+            embedding_generation_id: string;
+            /** Fingerprint */
+            fingerprint: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            metrics: components["schemas"]["EvaluationMetricsRead"];
+            /**
+             * Profile Version Id
+             * Format: uuid
+             */
+            profile_version_id: string;
+            /** Results */
+            results: {
+                [key: string]: unknown;
+            };
         };
         /** EvidenceSpan */
         EvidenceSpan: {
@@ -1305,6 +1473,50 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    evaluate_application_api_v1_applications__id__evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EvaluateRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationRead"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_candidates_api_v1_candidates_get: {
         parameters: {
             query?: {
@@ -1419,6 +1631,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_evaluation_api_v1_evaluations__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationRead"];
                 };
             };
             /** @description Validation Error */
@@ -1867,6 +2110,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VacancyRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluateBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluateReceipt"][];
                 };
             };
             /** @description Validation Error */

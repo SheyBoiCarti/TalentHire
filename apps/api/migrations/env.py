@@ -10,6 +10,7 @@ from app.modules.applications import models as applications_models  # noqa: F401
 from app.modules.candidates import models as candidates_models  # noqa: F401
 from app.modules.candidates import profile_models as candidates_profile_models  # noqa: F401
 from app.modules.documents import models as documents_models  # noqa: F401
+from app.modules.evaluation import models as evaluations_models  # noqa: F401
 from app.modules.retrieval import models as retrieval_models  # noqa: F401
 from app.modules.settings import models as settings_models  # noqa: F401
 from app.modules.vacancies import models as vacancies_models  # noqa: F401

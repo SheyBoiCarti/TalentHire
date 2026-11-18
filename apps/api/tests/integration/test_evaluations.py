@@ -1,0 +1,537 @@
+"""T017 integration tests for immutable evaluation snapshots, lifecycle, and API endpoints."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from datetime import UTC, date, datetime
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.orm import Session
+
+from app.db import get_session
+from app.jobs.handlers.evaluate import handle_application_evaluate
+from app.jobs.queue import Queue
+from app.jobs.registry import registry
+from app.jobs.schemas import JobRead
+from app.main import create_app
+from app.modules.applications.models import Application
+from app.modules.candidates.models import Candidate
+from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
+from app.modules.documents.models import Document, SourceBlock
+from app.modules.evaluation.models import Evaluation
+from app.modules.evaluation.schemas import EvaluationRead
+from app.modules.evaluation.service import EvaluationService
+from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
+from app.modules.settings.models import AISetting
+from app.modules.vacancies.criteria import (
+    SkillConfig,
+    SkillContextCriterion,
+    SkillPresenceCriterion,
+)
+from app.modules.vacancies.models import CriteriaVersion, Vacancy
+from app.modules.vacancies.service import VacancyService
+
+
+def _utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class MockEmbeddingProvider:
+    def __init__(self, vec: list[float] | None = None) -> None:
+        self.vec = vec or [1.0, 0.0]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self.vec for _ in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.vec
+
+
+class MockWorkerContext:
+    def __init__(self, factory: Callable[[], Session], queue: Queue) -> None:
+        self.factory = factory
+        self.queue = queue
+        self.provider_factory = lambda config, key: MockEmbeddingProvider()
+        self.settings_service = None
+        self.document_store = None
+
+
+def _setup_test_environment(session: Session) -> dict[str, Any]:
+    """Create configured setting, generation, vacancy with approved criteria, and candidate with approved profile."""
+    # 1. AI Setting and Embedding Generation
+    gen = EmbeddingGeneration(
+        id=uuid.uuid4(),
+        identity_hash="test_identity_hash_123",
+        dimension=2,
+        identity={"provider": "mock", "model": "mock-emb"},
+        regeneration_nonce=0,
+    )
+    session.add(gen)
+    session.flush()
+
+    setting = session.get(AISetting, 1)
+    if setting is None:
+        setting = AISetting(id=1)
+        session.add(setting)
+    setting.active_generation_id = gen.id
+    setting.embedding = {
+        "key_ref": None,
+        "config": {
+            "provider": "mock",
+            "model": "mock-emb",
+            "base_url": "http://127.0.0.1:11434",
+            "hosted": False,
+            "destination_consent": True,
+            "dimension": 2,
+            "document_mode": "document",
+            "query_mode": "query",
+            "adapter_revision": "mock_v1",
+        },
+    }
+    setting.embedding_revision = 1
+    session.flush()
+
+    # 2. Vacancy with Approved Criteria
+    vac = Vacancy(
+        id=uuid.uuid4(),
+        title="Senior SQL Engineer",
+        description="SQL expert needed",
+        status="open",
+        revision=1,
+    )
+    session.add(vac)
+    session.flush()
+
+    crit_pres = SkillPresenceCriterion(
+        id=uuid.uuid4(),
+        name="SQL Presence",
+        priority="mandatory",
+        weight=50,
+        evaluation_strategy="skill_presence",
+        evaluation_config=SkillConfig(skill="SQL"),
+    )
+    crit_ctx = SkillContextCriterion(
+        id=uuid.uuid4(),
+        name="SQL Context",
+        priority="preferred",
+        weight=50,
+        evaluation_strategy="skill_context",
+        evaluation_config=SkillConfig(skill="SQL"),
+    )
+
+    crit_ver = CriteriaVersion(
+        id=uuid.uuid4(),
+        vacancy_id=vac.id,
+        ordinal=1,
+        status="approved",
+        revision=1,
+        criteria=[crit_pres.model_dump(mode="json"), crit_ctx.model_dump(mode="json")],
+    )
+    session.add(crit_ver)
+    session.flush()
+
+    vac.active_criteria_version_id = crit_ver.id
+    session.flush()
+
+    # 3. Candidate with Document and Approved Profile
+    cand = Candidate(id=uuid.uuid4(), display_name="Jane Doe", status="active", revision=1)
+    session.add(cand)
+    session.flush()
+
+    doc = Document(
+        id=uuid.uuid4(),
+        candidate_id=cand.id,
+        storage_key=uuid.uuid4(),
+        safe_filename="resume.pdf",
+        media_type="application/pdf",
+        sha256="testsha256",
+        size_bytes=1000,
+        status="parsed",
+    )
+    session.add(doc)
+    session.flush()
+
+    sb = SourceBlock(
+        id=uuid.uuid4(),
+        document_id=doc.id,
+        anchor="block-0",
+        text="Demonstrated SQL query optimization in high-volume database.",
+        ordinal=0,
+    )
+    session.add(sb)
+    session.flush()
+
+    pv = ProfileVersion(
+        id=uuid.uuid4(),
+        candidate_id=cand.id,
+        document_id=doc.id,
+        ordinal=1,
+        revision=1,
+        base_candidate_revision=1,
+        status="draft",
+        provenance={"provider": "mock", "model": "mock-llm"},
+    )
+    session.add(pv)
+    session.flush()
+
+    pa = ProfileAttribute(
+        id=uuid.uuid4(),
+        profile_version_id=pv.id,
+        kind="skill",
+        facts={"name": "SQL"},
+        evidence=[{"block_id": "block-0", "start": 0, "end": 20, "excerpt": "Demonstrated SQL"}],
+        claim_context={"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
+        confirmed=True,
+        scoreable=True,
+    )
+    session.add(pa)
+    session.flush()
+
+    pv.status = "approved"
+    cand.approved_profile_version_id = pv.id
+    session.flush()
+
+    # 4. Profile Index in ready state
+    idx = ProfileIndex(
+        profile_version_id=pv.id,
+        generation_id=gen.id,
+        state="ready",
+        expected_count=1,
+        created_at=_utcnow(),
+        updated_at=_utcnow(),
+    )
+    session.add(idx)
+
+    emb = AttributeEmbedding(
+        id=uuid.uuid4(),
+        attribute_id=pa.id,
+        profile_version_id=pv.id,
+        embedding_generation_id=gen.id,
+        embedding=[1.0, 0.0],
+        created_at=_utcnow(),
+    )
+    session.add(emb)
+    session.flush()
+
+    # 5. Application linking Vacancy and Candidate
+    app = Application(
+        id=uuid.uuid4(),
+        vacancy_id=vac.id,
+        candidate_id=cand.id,
+        revision=1,
+        desired_input_revision=1,
+    )
+    session.add(app)
+    session.flush()
+
+    return {
+        "setting": setting,
+        "generation": gen,
+        "vacancy": vac,
+        "criteria_version": crit_ver,
+        "candidate": cand,
+        "profile_version": pv,
+        "attribute": pa,
+        "application_id": app.id,
+    }
+
+
+def test_evaluations_immutability_triggers(db: Session, db_factory: Any):
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app_id = env["application_id"]
+        pv_id = env["profile_version"].id
+        crit_id = env["criteria_version"].id
+        gen_id = env["generation"].id
+        cand_id = env["candidate"].id
+
+        eval_row = Evaluation(
+            id=uuid.uuid4(),
+            application_id=app_id,
+            profile_version_id=pv_id,
+            criteria_version_id=crit_id,
+            embedding_generation_id=gen_id,
+            fingerprint="test_fp_immutable_1",
+            compatibility_key={"rule_version": "rules_v1"},
+            as_of_date=date(2025, 1, 1),
+            inputs={},
+            results={},
+            metrics={"coverage": 100},
+        )
+        session.add(eval_row)
+        session.flush()
+        eval_id = eval_row.id
+
+    # 1. UPDATE prohibited on evaluations
+    with pytest.raises(DBAPIError) as exc_update, db_factory.begin() as session:
+        session.execute(
+            text("UPDATE evaluations SET fingerprint = 'tampered' WHERE id = :id"),
+            {"id": eval_id},
+        )
+    assert "Evaluations are immutable" in str(exc_update.value)
+
+    # 2. Direct DELETE prohibited on evaluations without tombstone verification
+    with pytest.raises(DBAPIError) as exc_del, db_factory.begin() as session:
+        session.execute(
+            text("DELETE FROM evaluations WHERE id = :id"),
+            {"id": eval_id},
+        )
+    assert "Evaluations are immutable" in str(exc_del.value)
+
+    # 3. Setting app.cleanup_candidate_id without candidate.status='deleting' cannot bypass
+    with pytest.raises(DBAPIError) as exc_fake, db_factory.begin() as session:
+        session.execute(
+            text("SELECT set_config('app.cleanup_candidate_id', :cand_id, true)"),
+            {"cand_id": str(cand_id)},
+        )
+        session.execute(
+            text("DELETE FROM evaluations WHERE id = :id"),
+            {"id": eval_id},
+        )
+    assert "Evaluations are immutable" in str(exc_fake.value)
+
+    # 4. Verified deleting candidate cleanup permits cascade deletion
+    with db_factory.begin() as session:
+        # Mark candidate status = 'deleting'
+        session.execute(
+            text("UPDATE candidates SET status = 'deleting' WHERE id = :id"),
+            {"id": cand_id},
+        )
+        session.execute(
+            text("SELECT set_config('app.cleanup_candidate_id', :id, true)"),
+            {"id": str(cand_id)},
+        )
+        # Delete candidate triggers check_candidate_cleanup, setting app.deleting_candidate_verified
+        session.execute(
+            text("DELETE FROM candidates WHERE id = :id"),
+            {"id": cand_id},
+        )
+        # Application and Evaluation cascade deleted successfully
+        count = session.scalar(select(text("COUNT(*)")).select_from(text("evaluations")))
+        assert count == 0
+
+
+def test_cyclic_deferred_foreign_key(db_factory: Any):
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app_id = env["application_id"]
+        pv_id = env["profile_version"].id
+        crit_id = env["criteria_version"].id
+        gen_id = env["generation"].id
+
+        eval_row = Evaluation(
+            id=uuid.uuid4(),
+            application_id=app_id,
+            profile_version_id=pv_id,
+            criteria_version_id=crit_id,
+            embedding_generation_id=gen_id,
+            fingerprint="test_fp_cyclic_1",
+            compatibility_key={"rule_version": "rules_v1"},
+            as_of_date=date(2025, 1, 1),
+            inputs={},
+            results={},
+            metrics={"coverage": 100},
+        )
+        session.add(eval_row)
+        session.flush()
+
+        # Update application pointer to point to this evaluation
+        app = session.get(Application, app_id)
+        assert app is not None
+        app.current_evaluation_id = eval_row.id
+        session.flush()
+
+    # Verify foreign key constraint fails if pointing to an evaluation of another application
+    with pytest.raises(DBAPIError), db_factory.begin() as session:
+        # Create a second application
+        cand2 = Candidate(id=uuid.uuid4(), display_name="Other", status="active", revision=1)
+        session.add(cand2)
+        session.flush()
+        app2 = Application(id=uuid.uuid4(), vacancy_id=env["vacancy"].id, candidate_id=cand2.id)
+        session.add(app2)
+        session.flush()
+
+        # Attempt to set app2.current_evaluation_id to eval_row.id (which belongs to app1)
+        app2.current_evaluation_id = eval_row.id
+        session.flush()
+
+
+def test_full_evaluation_lifecycle_and_caching(db_factory: Any):
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app_id = env["application_id"]
+
+    # 1. First evaluation request: returns 202 JobRead
+    req_res = service.request(app_id, as_of_date=date(2025, 1, 1))
+    assert isinstance(req_res, JobRead)
+    job_id = req_res.id
+
+    # 2. Worker claims job and executes handle_application_evaluate
+    now = _utcnow()
+    lease = queue.claim(now=now)
+    assert lease is not None
+    assert lease.job_id == job_id
+
+    ctx = MockWorkerContext(db_factory, queue)
+    handle_application_evaluate(lease, ctx)
+
+    # 3. Read evaluation snapshot via service
+    with db_factory() as session:
+        app = session.get(Application, app_id)
+        assert app is not None
+        assert app.current_evaluation_id is not None
+        eval_id = app.current_evaluation_id
+
+    eval_read = service.get(eval_id)
+    assert isinstance(eval_read, EvaluationRead)
+    assert eval_read.current is True
+    assert eval_read.metrics.coverage == 100
+    assert eval_read.metrics.assessed_match == "100"
+    assert eval_read.metrics.demonstrated_match == "100"
+    assert len(eval_read.results) == 2
+
+    # 4. Duplicate request with identical inputs returns 200 EvaluationRead without enqueuing new job
+    cached_res = service.request(app_id, as_of_date=date(2025, 1, 1))
+    assert isinstance(cached_res, EvaluationRead)
+    assert cached_res.id == eval_id
+
+
+def test_batch_evaluation_and_partial_failures(db_factory: Any):
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app1_id = env["application_id"]
+        vac_id = env["vacancy"].id
+
+        # Application 2: candidate with no approved profile (invalid sibling)
+        cand2 = Candidate(id=uuid.uuid4(), display_name="No Profile", status="active", revision=1)
+        session.add(cand2)
+        session.flush()
+        app2 = Application(id=uuid.uuid4(), vacancy_id=vac_id, candidate_id=cand2.id)
+        session.add(app2)
+        session.flush()
+        app2_id = app2.id
+
+    # Batch evaluate
+    receipts = service.request_batch(vac_id, [app1_id, app2_id])
+    assert len(receipts) == 2
+
+    # Sibling 1 accepted
+    assert receipts[0].application_id == app1_id
+    assert receipts[0].status == "queued"
+    assert receipts[0].job_id is not None
+
+    # Sibling 2 rejected with safe error code, does not cancel valid sibling 1
+    assert receipts[1].application_id == app2_id
+    assert receipts[1].status == "rejected"
+    assert receipts[1].error == "no_approved_profile"
+
+
+def test_invalidation_clears_current_pointer(db_factory: Any):
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app_id = env["application_id"]
+        vac_id = env["vacancy"].id
+
+    # Run evaluation to completion
+    req = service.request(app_id, as_of_date=date(2025, 1, 1))
+    assert isinstance(req, JobRead)
+    lease = queue.claim(now=_utcnow())
+    assert lease is not None
+    ctx = MockWorkerContext(db_factory, queue)
+    handle_application_evaluate(lease, ctx)
+
+    with db_factory() as session:
+        app = session.get(Application, app_id)
+        assert app is not None
+        eval_id = app.current_evaluation_id
+        assert eval_id is not None
+
+    eval_before = service.get(eval_id)
+    assert eval_before.current is True
+
+    # Approve new criteria on vacancy -> invalidates applications
+    vac_service = VacancyService(db_factory)
+    crit_new = SkillPresenceCriterion(
+        id=uuid.uuid4(),
+        name="New SQL",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="skill_presence",
+        evaluation_config=SkillConfig(skill="SQL"),
+    )
+    draft_read = vac_service.save_draft(vac_id, criteria=[crit_new], expected_revision=1)
+    vac_service.approve(vac_id, draft_read.id, expected_revision=2)
+
+    # Historical evaluation snapshot remains readable, but current is now False
+    eval_after = service.get(eval_id)
+    assert eval_after.current is False
+
+
+def test_http_routes(db_factory: Any):
+    app = create_app()
+    app.dependency_overrides[get_session] = lambda: db_factory()
+
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        app_id = env["application_id"]
+        vac_id = env["vacancy"].id
+
+    client = TestClient(app, base_url="http://testserver")
+
+    # POST /api/v1/applications/{id}/evaluate -> 202
+    res_eval = client.post(
+        f"/api/v1/applications/{app_id}/evaluate",
+        json={"as_of_date": "2025-01-01"},
+    )
+    assert res_eval.status_code == 202
+    assert "id" in res_eval.json()
+
+    # Execute worker
+    queue = Queue(db_factory, registry)
+    lease = queue.claim(now=_utcnow())
+    assert lease is not None
+    ctx = MockWorkerContext(db_factory, queue)
+    handle_application_evaluate(lease, ctx)
+
+    with db_factory() as session:
+        eval_id = session.get(Application, app_id).current_evaluation_id
+        assert eval_id is not None
+
+    # GET /api/v1/evaluations/{id} -> 200
+    res_get = client.get(f"/api/v1/evaluations/{eval_id}")
+    assert res_get.status_code == 200
+    data = res_get.json()
+    assert data["current"] is True
+    assert data["metrics"]["coverage"] == 100
+
+    # POST /api/v1/applications/{id}/evaluate again -> 200 existing evaluation
+    res_cached = client.post(
+        f"/api/v1/applications/{app_id}/evaluate",
+        json={"as_of_date": "2025-01-01"},
+    )
+    assert res_cached.status_code == 200
+    assert res_cached.json()["id"] == str(eval_id)
+
+    # POST /api/v1/vacancies/{id}/evaluate batch
+    res_batch = client.post(
+        f"/api/v1/vacancies/{vac_id}/evaluate",
+        json={"application_ids": [str(app_id)]},
+    )
+    assert res_batch.status_code == 202
+    receipts = res_batch.json()
+    assert len(receipts) == 1
+    assert receipts[0]["application_id"] == str(app_id)
