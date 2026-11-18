@@ -49,6 +49,7 @@ class SecretStore:
             raise UNSAFE
 
     def _open_lock(self, flags: int) -> int:
+        self._validate_parent()
         lock_path = self.path.with_suffix(".lock")
         try:
             info = os.stat(lock_path, follow_symlinks=False)

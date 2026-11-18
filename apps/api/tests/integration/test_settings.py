@@ -238,3 +238,59 @@ def test_reads_and_manual_routes_never_call_providers(client, ok_probes):
     """no_network fails any real dispatch; provider-free reads stay green."""
     assert client.get("/api/v1/settings").status_code == 200
     assert client.get("/api/v1/health").status_code == 200
+
+
+def test_snapshot_returns_revisions_active_generation_and_metadata_without_secrets(
+    client, ok_probes, db_factory, db, tmp_path
+):
+    import uuid
+
+    from app.modules.settings.models import AISetting
+    from app.modules.settings.service import SettingsService
+
+    assert (
+        put_settings(client, "llm", model="meta-llama", api_key="secret-llm-key").status_code
+        == 200
+    )
+    assert (
+        put_settings(client, "embedding", model="nv-embed", api_key="secret-emb-key").status_code
+        == 200
+    )
+
+    gen_id = uuid.uuid4()
+    row = db.get(AISetting, 1)
+    assert row is not None
+    row.active_generation_id = gen_id
+    db.commit()
+
+    service = SettingsService(db_factory, SecretStore(tmp_path / "secrets.json"))
+    full_snapshot = service.snapshot()
+    assert full_snapshot.llm_revision == 1
+    assert full_snapshot.embedding_revision == 1
+    assert full_snapshot.generation_id == gen_id
+    assert full_snapshot.llm is not None
+    assert full_snapshot.llm.model == "meta-llama"
+    assert full_snapshot.embedding is not None
+    assert full_snapshot.embedding.model == "nv-embed"
+
+    # Verify no secret keys or refs are present in snapshot
+    snap_json = json.dumps(full_snapshot.model_dump(mode="json"))
+    assert "secret-llm-key" not in snap_json
+    assert "secret-emb-key" not in snap_json
+    assert "api_key" not in snap_json
+    assert "key_ref" not in snap_json
+
+    # Verify capability filtering
+    llm_only = service.snapshot(capabilities={"llm"})
+    assert llm_only.llm is not None
+    assert llm_only.embedding is None
+    assert llm_only.generation_id == gen_id
+    assert llm_only.llm_revision == 1
+    assert llm_only.embedding_revision == 1
+
+    emb_only = service.snapshot(capabilities={"embedding"})
+    assert emb_only.llm is None
+    assert emb_only.embedding is not None
+    assert emb_only.generation_id == gen_id
+    assert emb_only.llm_revision == 1
+    assert emb_only.embedding_revision == 1

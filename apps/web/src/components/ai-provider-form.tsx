@@ -94,13 +94,19 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ expected_revision: state.revision }),
       }),
-    onSuccess: () => setMessages({ kind: 'ok', text: 'Stored key removed.' }),
-    onError: (error) =>
+    onSuccess: () => {
+      setApiKey('');
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      setMessages({ kind: 'ok', text: 'Configuration cleared.' });
+    },
+    onError: (error) => {
+      setApiKey('');
       setMessages(
         conflict(error)
           ? { kind: 'conflict', text: 'Settings changed elsewhere. Reload to continue.' }
           : { kind: 'error', text: error instanceof ApiError ? error.message : 'Clearing failed.' },
-      ),
+      );
+    },
   });
 
   const busy = save.isPending || test.isPending || clearKey.isPending;
@@ -152,7 +158,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       <div className="flex flex-wrap items-center gap-3">
         <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>Test connection</Button>
         <Button type="submit" disabled={busy}>Save and activate</Button>
-        {state.has_key && (
+        {(state.ready || state.has_key) && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => clearKey.mutate()}>Clear key</Button>
         )}
       </div>

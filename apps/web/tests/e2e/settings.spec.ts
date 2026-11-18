@@ -30,14 +30,15 @@ test.describe('settings', () => {
     await llm.locator('#llm-model').fill('synthetic-v1');
     await llm.locator('#llm-hosted').uncheck();
     await llm.getByRole('button', { name: 'Save and activate' }).click();
-    await expect(page.getByText('Settings saved and active.')).toBeVisible();
+    await expect(llm.getByText('Settings saved and active.')).toBeVisible();
 
     const embedding = page.getByRole('form', { name: 'Embedding model settings' });
     await embedding.locator('#embedding-provider').selectOption('mock');
     await embedding.locator('#embedding-model').fill('synthetic-v1');
     await embedding.locator('#embedding-hosted').uncheck();
     await embedding.getByRole('button', { name: 'Save and activate' }).click();
-    await expect(page.getByText('Settings saved and active.')).toBeVisible();
+    await expect(embedding.getByText('Settings saved and active.')).toBeVisible();
+    await expect(page.getByText('Settings saved and active.')).toHaveCount(2);
 
     await expect(page.getByText(/Active · revision \d+/)).toHaveCount(2);
     await expect(page.getByText('· key stored', { exact: false })).toHaveCount(0);

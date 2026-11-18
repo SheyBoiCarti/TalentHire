@@ -1,6 +1,7 @@
 """T005 settings wire DTOs. Credentials are SecretStr and never serialized."""
 
 from typing import TYPE_CHECKING, Annotated, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 
@@ -50,6 +51,15 @@ class SettingsRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
     llm: CapabilitySettings
     embedding: CapabilitySettings
+
+
+class AISnapshot(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    llm_revision: int
+    embedding_revision: int
+    generation_id: UUID | None = None
+    llm: ConfigMeta | None = None
+    embedding: ConfigMeta | None = None
 
 
 class ProbeResult(BaseModel):

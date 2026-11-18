@@ -117,3 +117,22 @@ def test_lock_file_must_be_private_regular_and_owned(tmp_path: Path) -> None:
         store.put("synthetic-other")
     assert raised.value.code == "secret_store_unsafe"
 
+
+def test_parent_directory_runtime_permission_tampering_is_rejected(tmp_path: Path) -> None:
+    secret_dir = tmp_path / "private_dir"
+    store = SecretStore(secret_dir / "secrets.json")
+    ref = store.put("synthetic-secret")
+    assert store.get(ref) == "synthetic-secret"
+
+    os.chmod(secret_dir, 0o755)
+    with pytest.raises(AppError) as raised:
+        store.get(ref)
+    assert raised.value.code == "secret_store_unsafe"
+
+    with pytest.raises(AppError) as raised:
+        store.put("another-secret")
+    assert raised.value.code == "secret_store_unsafe"
+
+    os.chmod(secret_dir, 0o700)
+    assert store.get(ref) == "synthetic-secret"
+

@@ -26,6 +26,7 @@ from app.integrations.ai.ports import (
 from app.integrations.ai.transport import FIXED_URLS
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import (
+    AISnapshot,
     Capability,
     CapabilitySettings,
     ConfigMeta,
@@ -179,6 +180,21 @@ class SettingsService:
             return SettingsRead(
                 llm=self._capability_read("llm", row),
                 embedding=self._capability_read("embedding", row),
+            )
+
+    def snapshot(self, capabilities: set[str] | None = None) -> AISnapshot:
+        with self.factory() as session:
+            row = session.get(AISetting, 1)
+            include_llm = capabilities is None or "llm" in capabilities
+            include_embedding = capabilities is None or "embedding" in capabilities
+            llm_stored = self._stored("llm", row) if include_llm else None
+            emb_stored = self._stored("embedding", row) if include_embedding else None
+            return AISnapshot(
+                llm_revision=self._revision(row, "llm"),
+                embedding_revision=self._revision(row, "embedding"),
+                generation_id=row.active_generation_id if row is not None else None,
+                llm=llm_stored.config if llm_stored is not None else None,
+                embedding=emb_stored.config if emb_stored is not None else None,
             )
 
     def _resolve_key(self, candidate: ProviderWrite, stored: StoredCapability | None) -> str | None:
