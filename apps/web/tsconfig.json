@@ -19,7 +19,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@api-types": ["../../packages/api-types"],
+      "@api-types/*": ["../../packages/api-types/*"]
     }
   },
   "include": [

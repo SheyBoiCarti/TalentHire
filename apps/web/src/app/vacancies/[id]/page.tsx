@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
+import { ApplicantTable } from '@/components/applicant-table';
 import { ApiError, request } from '@/lib/api';
 
 type VacancyRead = components['schemas']['VacancyRead'];
@@ -406,6 +407,10 @@ export default function VacancyWorkspacePage() {
               ) : (
                 <p className="text-sm text-[#68746a]">No candidates are attached to this vacancy yet.</p>
               )}
+
+              <div className="border-t border-[#e9ede5] pt-6">
+                <ApplicantTable vacancy={data} applications={applications.data?.items ?? []} />
+              </div>
             </div>
           </section>
         </>

@@ -48,6 +48,10 @@
       "ApplicationRead": {
         "additionalProperties": false,
         "properties": {
+          "candidate_display_name": {
+            "title": "Candidate Display Name",
+            "type": "string"
+          },
           "candidate_id": {
             "format": "uuid",
             "title": "Candidate Id",
@@ -57,6 +61,16 @@
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "current_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "current_evaluation_id": {
             "anyOf": [
@@ -79,6 +93,46 @@
             "title": "Id",
             "type": "string"
           },
+          "index_status": {
+            "title": "Index Status",
+            "type": "string"
+          },
+          "latest_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/JobRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "profile_status": {
+            "title": "Profile Status",
+            "type": "string"
+          },
+          "review_summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "revision": {
             "title": "Revision",
             "type": "integer"
@@ -96,6 +150,9 @@
           "revision",
           "desired_input_revision",
           "current_evaluation_id",
+          "candidate_display_name",
+          "profile_status",
+          "index_status",
           "created_at"
         ],
         "title": "ApplicationRead",
@@ -1700,6 +1757,58 @@
           "generation_id"
         ],
         "title": "ReindexStatusRead",
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "latest_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Note"
+          },
+          "latest_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Reason"
+          },
+          "shortlisted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortlisted"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "title": "ReviewSummary",
         "type": "object"
       },
       "ReviewedAttributeInput": {

@@ -456,6 +456,8 @@ export interface components {
         };
         /** ApplicationRead */
         ApplicationRead: {
+            /** Candidate Display Name */
+            candidate_display_name: string;
             /**
              * Candidate Id
              * Format: uuid
@@ -466,6 +468,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            current_evaluation?: components["schemas"]["EvaluationRead"] | null;
             /** Current Evaluation Id */
             current_evaluation_id: string | null;
             /** Desired Input Revision */
@@ -475,6 +478,14 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Index Status */
+            index_status: string;
+            latest_job?: components["schemas"]["JobRead"] | null;
+            /** Profile Id */
+            profile_id?: string | null;
+            /** Profile Status */
+            profile_status: string;
+            review_summary?: components["schemas"]["ReviewSummary"] | null;
             /** Revision */
             revision: number;
             /**
@@ -1071,6 +1082,17 @@ export interface components {
             running: number;
             /** Total */
             total: number;
+        };
+        /** ReviewSummary */
+        ReviewSummary: {
+            /** Latest Note */
+            latest_note?: string | null;
+            /** Latest Reason */
+            latest_reason?: string | null;
+            /** Shortlisted */
+            shortlisted?: boolean | null;
+            /** Updated At */
+            updated_at?: string | null;
         };
         /** ReviewedAttributeInput */
         ReviewedAttributeInput: {

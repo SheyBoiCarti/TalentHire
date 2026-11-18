@@ -1,0 +1,108 @@
+import type { components } from '@api-types';
+
+export type Evaluation = components['schemas']['EvaluationRead'];
+export type CompatibilityKey = components['schemas']['CompatibilityKey'];
+
+export interface EvaluationItem {
+  id: string;
+  application_id?: string;
+  current_evaluation?: Evaluation | null;
+  compatibility_key?: CompatibilityKey;
+  current?: boolean;
+  metrics?: components['schemas']['EvaluationMetricsRead'];
+}
+
+export function isKeyEqual(a: CompatibilityKey, b: CompatibilityKey): boolean {
+  return (
+    a.vacancy_id === b.vacancy_id &&
+    a.criteria_version_id === b.criteria_version_id &&
+    a.embedding_generation_id === b.embedding_generation_id &&
+    a.rule_version === b.rule_version &&
+    a.scoring_version === b.scoring_version
+  );
+}
+
+export function sameCompatibility(a: Evaluation, b: Evaluation): boolean {
+  const x = a.compatibility_key;
+  const y = b.compatibility_key;
+  return (
+    Boolean(a.current) &&
+    Boolean(b.current) &&
+    x.vacancy_id === y.vacancy_id &&
+    x.criteria_version_id === y.criteria_version_id &&
+    x.embedding_generation_id === y.embedding_generation_id &&
+    x.rule_version === y.rule_version &&
+    x.scoring_version === y.scoring_version
+  );
+}
+
+function getEvaluation(row: EvaluationItem): Evaluation | null {
+  if (row.current_evaluation !== undefined) {
+    return row.current_evaluation;
+  }
+  if (row.compatibility_key !== undefined) {
+    return row as Evaluation;
+  }
+  return null;
+}
+
+function getApplicationId(row: EvaluationItem, evaluation: Evaluation | null): string {
+  if (row.application_id) {
+    return row.application_id;
+  }
+  if (evaluation?.application_id) {
+    return evaluation.application_id;
+  }
+  return row.id;
+}
+
+function parseDemonstratedMatch(ev: Evaluation): number | null {
+  const matchStr = ev.metrics?.demonstrated_match;
+  if (matchStr == null || matchStr.trim() === '') {
+    return null;
+  }
+  const num = Number(matchStr);
+  if (Number.isNaN(num)) {
+    return null;
+  }
+  return Math.min(100, Math.max(0, num));
+}
+
+export function rankCurrent<T extends EvaluationItem>(
+  rows: T[],
+  selectedKey?: CompatibilityKey | null
+): T[] {
+  const eligible = rows.filter((row) => {
+    const ev = getEvaluation(row);
+    if (!ev || !ev.current) {
+      return false;
+    }
+    if (selectedKey && !isKeyEqual(ev.compatibility_key, selectedKey)) {
+      return false;
+    }
+    return true;
+  });
+
+  return [...eligible].sort((rowA, rowB) => {
+    const evA = getEvaluation(rowA)!;
+    const evB = getEvaluation(rowB)!;
+    const valA = parseDemonstratedMatch(evA);
+    const valB = parseDemonstratedMatch(evB);
+    const idA = getApplicationId(rowA, evA);
+    const idB = getApplicationId(rowB, evB);
+
+    if (valA !== null && valB !== null) {
+      if (valA !== valB) {
+        return valB - valA;
+      }
+      return idA.localeCompare(idB);
+    }
+    if (valA !== null && valB === null) {
+      return -1;
+    }
+    if (valA === null && valB !== null) {
+      return 1;
+    }
+    return idA.localeCompare(idB);
+  });
+}
