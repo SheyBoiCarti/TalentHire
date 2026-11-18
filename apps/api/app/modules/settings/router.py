@@ -2,16 +2,19 @@
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app import config
 from app.db import get_session
+from app.jobs.schemas import JobRead
+from app.modules.retrieval.reindex import ReindexService, ReindexStatusRead
 from app.modules.settings.schemas import (
     Capability,
     ClearWrite,
     ConfigWrite,
     ProbeResult,
+    RegenerateWrite,
     SettingsRead,
     TestWrite,
 )
@@ -34,6 +37,33 @@ def read_settings(
     return service.read()
 
 
+@router.get("/settings/reindex", response_model=ReindexStatusRead)
+def read_reindex_status(
+    service: Annotated[SettingsService, Depends(get_settings_service)],
+) -> ReindexStatusRead:
+    reindex_service = ReindexService(service.factory)
+    return reindex_service.status()
+
+
+@router.post("/settings/reindex/retry", response_model=JobRead, status_code=202)
+def retry_reindex(
+    service: Annotated[SettingsService, Depends(get_settings_service)],
+) -> JobRead:
+    reindex_service = ReindexService(service.factory)
+    return reindex_service.retry()
+
+
+@router.post("/settings/embedding/regenerate", response_model=SettingsRead)
+def regenerate_embedding_settings(
+    payload: RegenerateWrite,
+    service: Annotated[SettingsService, Depends(get_settings_service)],
+) -> SettingsRead:
+    return service.regenerate_embeddings(
+        expected_revision=payload.expected_revision,
+        confirm_reindex=payload.confirm_reindex,
+    )
+
+
 @router.post("/settings/{capability}/test", response_model=ProbeResult)
 def test_settings(
     capability: Capability,
@@ -48,8 +78,12 @@ def save_settings(
     capability: Capability,
     candidate: ConfigWrite,
     service: Annotated[SettingsService, Depends(get_settings_service)],
+    confirm_reindex: bool = Query(default=False),
 ) -> SettingsRead:
-    return service.save(capability, candidate, candidate.expected_revision)
+    confirm = confirm_reindex or candidate.confirm_reindex
+    return service.save(
+        capability, candidate, candidate.expected_revision, confirm_reindex=confirm
+    )
 
 
 @router.delete("/settings/{capability}", response_model=SettingsRead)

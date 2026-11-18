@@ -464,6 +464,11 @@
             "title": "Clear Key",
             "type": "boolean"
           },
+          "confirm_reindex": {
+            "default": false,
+            "title": "Confirm Reindex",
+            "type": "boolean"
+          },
           "destination_consent": {
             "default": false,
             "title": "Destination Consent",
@@ -1357,6 +1362,74 @@
           "evaluation_config"
         ],
         "title": "QualificationCriterion",
+        "type": "object"
+      },
+      "RegenerateWrite": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_reindex": {
+            "default": false,
+            "title": "Confirm Reindex",
+            "type": "boolean"
+          },
+          "expected_revision": {
+            "minimum": 0.0,
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "RegenerateWrite",
+        "type": "object"
+      },
+      "ReindexStatusRead": {
+        "additionalProperties": false,
+        "description": "Aggregate index status across all approved active profiles for the current generation.",
+        "properties": {
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "generation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Id"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "ready": {
+            "title": "Ready",
+            "type": "integer"
+          },
+          "running": {
+            "title": "Running",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pending",
+          "running",
+          "ready",
+          "failed",
+          "total",
+          "generation_id"
+        ],
+        "title": "ReindexStatusRead",
         "type": "object"
       },
       "ReviewedAttributeInput": {
@@ -2873,6 +2946,89 @@
         ]
       }
     },
+    "/api/v1/settings/embedding/regenerate": {
+      "post": {
+        "operationId": "regenerate_embedding_settings_api_v1_settings_embedding_regenerate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegenerateWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Regenerate Embedding Settings",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/reindex": {
+      "get": {
+        "operationId": "read_reindex_status_api_v1_settings_reindex_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReindexStatusRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Reindex Status",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/reindex/retry": {
+      "post": {
+        "operationId": "retry_reindex_api_v1_settings_reindex_retry_post",
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Retry Reindex",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
     "/api/v1/settings/{capability}": {
       "delete": {
         "operationId": "clear_settings_api_v1_settings__capability__delete",
@@ -2942,6 +3098,16 @@
               ],
               "title": "Capability",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "confirm_reindex",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Confirm Reindex",
+              "type": "boolean"
             }
           }
         ],

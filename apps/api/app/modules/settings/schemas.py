@@ -143,6 +143,13 @@ class TestWrite(ProviderWrite):
 
 class ConfigWrite(ProviderWrite):
     expected_revision: int = Field(ge=0)
+    confirm_reindex: bool = False
+
+
+class RegenerateWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    expected_revision: int = Field(ge=0)
+    confirm_reindex: bool = False
 
 
 class ClearWrite(BaseModel):

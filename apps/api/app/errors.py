@@ -1,3 +1,5 @@
+from typing import Any
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -5,21 +7,33 @@ from starlette.exceptions import HTTPException
 
 
 class AppError(Exception):
-    def __init__(self, code: str, status: int, message: str) -> None:
+    def __init__(
+        self,
+        code: str,
+        status: int,
+        message: str,
+        details: dict[str, Any] | None = None,
+    ) -> None:
         self.code = code
         self.status = status
         self.message = message
+        self.details = details
         super().__init__(message)
 
 
-def error_response(code: str, status: int, message: str) -> JSONResponse:
-    return JSONResponse(status_code=status, content={"error": {"code": code, "message": message}})
+def error_response(
+    code: str, status: int, message: str, details: dict[str, Any] | None = None
+) -> JSONResponse:
+    content: dict[str, Any] = {"error": {"code": code, "message": message}}
+    if details:
+        content["error"]["details"] = details
+    return JSONResponse(status_code=status, content=content)
 
 
 def install_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(AppError)
     async def application_error(request: Request, exc: AppError) -> JSONResponse:
-        return error_response(exc.code, exc.status, exc.message)
+        return error_response(exc.code, exc.status, exc.message, exc.details)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:

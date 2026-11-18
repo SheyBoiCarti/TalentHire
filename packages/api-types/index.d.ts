@@ -175,6 +175,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/embedding/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Regenerate Embedding Settings */
+        post: operations["regenerate_embedding_settings_api_v1_settings_embedding_regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Reindex Status */
+        get: operations["read_reindex_status_api_v1_settings_reindex_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/reindex/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Reindex */
+        post: operations["retry_reindex_api_v1_settings_reindex_retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/{capability}": {
         parameters: {
             query?: never;
@@ -521,6 +572,11 @@ export interface components {
              */
             clear_key: boolean;
             /**
+             * Confirm Reindex
+             * @default false
+             */
+            confirm_reindex: boolean;
+            /**
              * Destination Consent
              * @default false
              */
@@ -819,6 +875,34 @@ export interface components {
             priority: "mandatory" | "preferred" | "optional";
             /** Weight */
             weight: number;
+        };
+        /** RegenerateWrite */
+        RegenerateWrite: {
+            /**
+             * Confirm Reindex
+             * @default false
+             */
+            confirm_reindex: boolean;
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /**
+         * ReindexStatusRead
+         * @description Aggregate index status across all approved active profiles for the current generation.
+         */
+        ReindexStatusRead: {
+            /** Failed */
+            failed: number;
+            /** Generation Id */
+            generation_id: string | null;
+            /** Pending */
+            pending: number;
+            /** Ready */
+            ready: number;
+            /** Running */
+            running: number;
+            /** Total */
+            total: number;
         };
         /** ReviewedAttributeInput */
         ReviewedAttributeInput: {
@@ -1551,9 +1635,84 @@ export interface operations {
             };
         };
     };
-    save_settings_api_v1_settings__capability__put: {
+    regenerate_embedding_settings_api_v1_settings_embedding_regenerate_post: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_reindex_status_api_v1_settings_reindex_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReindexStatusRead"];
+                };
+            };
+        };
+    };
+    retry_reindex_api_v1_settings_reindex_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+        };
+    };
+    save_settings_api_v1_settings__capability__put: {
+        parameters: {
+            query?: {
+                confirm_reindex?: boolean;
+            };
             header?: never;
             path: {
                 capability: "llm" | "embedding";

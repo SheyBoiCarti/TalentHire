@@ -1,0 +1,164 @@
+"""T014 exact pgvector search with materialized scope and readiness enforcement."""
+
+from __future__ import annotations
+
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import func, select, text
+from sqlalchemy.orm import Session
+
+from app.errors import AppError
+from app.integrations.ai.embeddings import validate_vector
+from app.modules.candidates.models import Candidate
+from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
+from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
+
+
+class SearchHit(BaseModel):
+    """Semantic search hit with attribute ID and cosine distance metadata."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    attribute_id: UUID
+    distance: float
+
+
+def require_ready(session: Session, profile_id: UUID, generation_id: UUID) -> None:
+    """Verify that the profile index is valid, complete, and uncorrupted.
+
+    Integrity checks:
+    - Owning candidate is active (not deleting or missing).
+    - Profile is approved and matches candidate.approved_profile_version_id.
+    - Profile index exists and has state == 'ready'.
+    - Expected count matches actual count of scoreable attributes.
+    - Actual attribute_embeddings count matches expected_count.
+    - All vector dimensions match the active generation dimension.
+
+    On corruption, updates profile index state to 'failed' and raises 409 index_integrity.
+    Never silently returns fewer or corrupt results.
+    """
+    profile = session.scalar(select(ProfileVersion).where(ProfileVersion.id == profile_id))
+    if profile is None:
+        raise AppError("not_found", 404, "Profile not found")
+
+    candidate = session.scalar(select(Candidate).where(Candidate.id == profile.candidate_id))
+    if candidate is None or candidate.status != "active":
+        raise AppError("candidate_inactive", 404, "Candidate inactive or not found")
+
+    if profile.status != "approved" or candidate.approved_profile_version_id != profile_id:
+        raise AppError("profile_not_approved", 409, "Profile is not the current approved profile")
+
+    idx = session.scalar(
+        select(ProfileIndex).where(
+            ProfileIndex.profile_version_id == profile_id,
+            ProfileIndex.generation_id == generation_id,
+        )
+    )
+    if idx is None or idx.state != "ready":
+        if idx is not None and idx.state == "failed":
+            raise AppError("index_integrity", 409, "Index integrity failure")
+        raise AppError("index_not_ready", 409, "Profile index is not ready")
+
+    gen = session.get(EmbeddingGeneration, generation_id)
+    if gen is None:
+        raise AppError("generation_not_found", 404, "Generation not found")
+
+    scoreable_count = (
+        session.scalar(
+            select(func.count(ProfileAttribute.id)).where(
+                ProfileAttribute.profile_version_id == profile_id,
+                ProfileAttribute.scoreable.is_(True),
+            )
+        )
+        or 0
+    )
+
+    if idx.expected_count != scoreable_count:
+        idx.state = "failed"
+        session.commit()
+        raise AppError("index_integrity", 409, "Index integrity failure")
+
+    actual_count = (
+        session.scalar(
+            select(func.count(AttributeEmbedding.id)).where(
+                AttributeEmbedding.profile_version_id == profile_id,
+                AttributeEmbedding.embedding_generation_id == generation_id,
+            )
+        )
+        or 0
+    )
+
+    if actual_count != idx.expected_count:
+        idx.state = "failed"
+        session.commit()
+        raise AppError("index_integrity", 409, "Index integrity failure")
+
+    if actual_count > 0:
+        mismatched_dims = (
+            session.scalar(
+                select(func.count(AttributeEmbedding.id)).where(
+                    AttributeEmbedding.profile_version_id == profile_id,
+                    AttributeEmbedding.embedding_generation_id == generation_id,
+                    func.vector_dims(AttributeEmbedding.embedding) != gen.dimension,
+                )
+            )
+            or 0
+        )
+        if mismatched_dims > 0:
+            idx.state = "failed"
+            session.commit()
+            raise AppError("index_integrity", 409, "Index integrity failure")
+
+
+def search(
+    session: Session,
+    profile_id: UUID,
+    generation_id: UUID,
+    query: list[float],
+    top_k: int = 5,
+) -> list[SearchHit]:
+    """Execute exact cosine search over the materialized profile and generation scope.
+
+    Requires validate_vector(query, dimension) before query.
+    Dimension is taken strictly from the active generation record in the DB, never the caller.
+    Parameter top_k is validated between 1 and 50.
+    """
+    if not (1 <= top_k <= 50):
+        raise AppError("invalid_parameter", 422, "top_k must be between 1 and 50")
+
+    gen = session.get(EmbeddingGeneration, generation_id)
+    if gen is None:
+        raise AppError("generation_not_found", 404, "Generation not found")
+
+    # Strict application-side vector validation (dimension, finite, nonzero, unit-scaled)
+    validate_vector(query, gen.dimension)
+
+    # Materialized scope query preceding cosine distance
+    stmt = text("""
+        WITH scoped_embeddings AS MATERIALIZED (
+            SELECT attribute_id, embedding
+            FROM attribute_embeddings
+            WHERE profile_version_id = :pid
+              AND embedding_generation_id = :gid
+              AND vector_dims(embedding) = :dim
+        )
+        SELECT attribute_id, embedding <=> CAST(:query_vec AS vector) AS distance
+        FROM scoped_embeddings
+        ORDER BY distance ASC, attribute_id ASC
+        LIMIT :top_k;
+    """)
+
+    vec_str = f"[{','.join(str(float(x)) for x in query)}]"
+    rows = session.execute(
+        stmt,
+        {
+            "pid": profile_id,
+            "gid": generation_id,
+            "dim": gen.dimension,
+            "query_vec": vec_str,
+            "top_k": top_k,
+        },
+    ).fetchall()
+
+    return [SearchHit(attribute_id=row[0], distance=float(row[1])) for row in rows]

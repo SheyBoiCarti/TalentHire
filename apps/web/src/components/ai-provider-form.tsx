@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../../packages/api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
+import { ReindexConfirmationModal } from '@/components/embedding-status';
 
 type CapabilitySettings = components['schemas']['CapabilitySettings'];
 type ProbeResult = components['schemas']['ProbeResult'];
@@ -30,15 +31,17 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [consent, setConsent] = useState(state.config?.destination_consent ?? false);
   const [apiKey, setApiKey] = useState('');
   const [messages, setMessages] = useState<{ kind: 'ok' | 'error' | 'conflict'; text: string } | null>(null);
+  const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
   const destination = hosted ? (PRESET_DESTINATIONS[provider] ?? baseUrl) : '';
 
-  const body = () => ({
+  const body = (confirmReindex: boolean = false) => ({
     provider,
     model,
     base_url: baseUrl === '' ? null : baseUrl,
     hosted,
     destination_consent: hosted && consent,
     hosted_consent_destination: hosted && consent && destination !== '' ? destination : null,
+    confirm_reindex: confirmReindex,
     // A blank key preserves the stored secret; it is never prefilled.
     ...(apiKey === '' ? {} : { api_key: apiKey }),
   });
@@ -47,19 +50,27 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     error instanceof ApiError && error.code === 'stale_revision';
 
   const save = useMutation({
-    mutationFn: async () =>
+    mutationFn: async (confirmReindex: boolean = false) =>
       request<SettingsRead>(`/settings/${capability}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...body(), expected_revision: state.revision }),
+        body: JSON.stringify({ ...body(confirmReindex), expected_revision: state.revision }),
       }),
     onSuccess: () => {
       setApiKey('');
+      setConfirmModalCount(null);
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
       setMessages({ kind: 'ok', text: 'Settings saved and active.' });
     },
     onError: (error) => {
+      if (error instanceof ApiError && error.code === 'reindex_confirmation_required') {
+        const count = typeof error.details?.affected_count === 'number' ? error.details.affected_count : 1;
+        setConfirmModalCount(count);
+        return;
+      }
       setApiKey('');
+      setConfirmModalCount(null);
       if (conflict(error)) setMessages({ kind: 'conflict', text: 'Settings changed elsewhere. Reload to see the current version, then retry.' });
       else if (error instanceof ApiError) setMessages({ kind: 'error', text: error.message });
       else setMessages({ kind: 'error', text: 'Saving failed. Try again.' });
@@ -167,6 +178,14 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           {messages.text}
           {messages.kind === 'conflict' && <button type="button" className="ml-2 underline" onClick={() => location.reload()}>Reload</button>}
         </p>
+      )}
+      {confirmModalCount !== null && (
+        <ReindexConfirmationModal
+          affectedCount={confirmModalCount}
+          onConfirm={() => save.mutate(true)}
+          onCancel={() => setConfirmModalCount(null)}
+          isPending={save.isPending}
+        />
       )}
     </form>
   );

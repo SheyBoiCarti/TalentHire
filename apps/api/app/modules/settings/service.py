@@ -216,7 +216,11 @@ class SettingsService:
         return _run_probe(capability, candidate.provider_config(), key)
 
     def save(
-        self, capability: Capability, candidate: ProviderWrite, expected_revision: int
+        self,
+        capability: Capability,
+        candidate: ProviderWrite,
+        expected_revision: int,
+        confirm_reindex: bool = False,
     ) -> SettingsRead:
         if capability not in CAPABILITIES:
             raise AppError("not_found", 404, "Unknown settings capability")
@@ -247,7 +251,13 @@ class SettingsService:
                 final_ref = None
             else:
                 final_ref = stored.key_ref if stored else None
-            self._activate(capability, provider_config, final_ref, expected_revision)
+            self._activate(
+                capability,
+                provider_config,
+                final_ref,
+                expected_revision,
+                confirm_reindex=confirm_reindex,
+            )
         except BaseException:
             self._discard_unreferenced(new_ref)
             raise
@@ -259,7 +269,20 @@ class SettingsService:
         provider_config: ProviderConfig,
         key_ref: str | None,
         expected_revision: int,
+        confirm_reindex: bool = False,
     ) -> None:
+        import uuid
+        from datetime import UTC, datetime
+
+        from sqlalchemy import func
+
+        from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
+        from app.jobs.models import Job
+        from app.modules.applications.invalidation import invalidate_applications
+        from app.modules.candidates.profile_models import ProfileVersion
+        from app.modules.retrieval.index import compute_embedding_identity
+        from app.modules.retrieval.models import EmbeddingGeneration
+
         with self.factory() as session:
             row = session.execute(
                 select(AISetting).where(AISetting.id == 1).with_for_update()
@@ -288,33 +311,209 @@ class SettingsService:
                 row.llm = payload.model_dump(mode="json")
                 row.llm_revision = row.llm_revision + 1
             else:
-                row.embedding = payload.model_dump(mode="json")
-                row.embedding_revision = row.embedding_revision + 1
+                now = datetime.now(UTC)
                 if provider_config.dimension and provider_config.dimension > 0:
-                    import uuid
-
-                    from app.modules.retrieval.index import compute_embedding_identity
-                    from app.modules.retrieval.models import EmbeddingGeneration
-
                     ident, ident_hash = compute_embedding_identity(provider_config)
-                    gen = session.scalar(
-                        select(EmbeddingGeneration).where(
-                            EmbeddingGeneration.identity_hash == ident_hash,
-                            EmbeddingGeneration.regeneration_nonce == 0,
-                        )
+                    current_gen = (
+                        session.get(EmbeddingGeneration, row.active_generation_id)
+                        if row.active_generation_id
+                        else None
                     )
-                    if gen is None:
-                        gen = EmbeddingGeneration(
-                            id=uuid.uuid4(),
-                            identity_hash=ident_hash,
-                            regeneration_nonce=0,
-                            identity=ident,
-                            dimension=provider_config.dimension,
+                    current_hash = current_gen.identity_hash if current_gen else None
+
+                    is_new_identity = (
+                        current_hash != ident_hash
+                        if current_gen is not None
+                        else False
+                    )
+
+                    if is_new_identity:
+                        # Count approved profiles that will be affected by identity switch
+                        approved_count = (
+                            session.scalar(
+                                select(func.count(ProfileVersion.id)).where(
+                                    ProfileVersion.status == "approved"
+                                )
+                            )
+                            or 0
                         )
-                        session.add(gen)
-                        session.flush()
-                    row.active_generation_id = gen.id
+                        if approved_count > 0 and not confirm_reindex:
+                            raise AppError(
+                                "reindex_confirmation_required",
+                                409,
+                                "Reindexing required for active profiles",
+                                details={"affected_count": approved_count},
+                            )
+
+                        gen = session.scalar(
+                            select(EmbeddingGeneration).where(
+                                EmbeddingGeneration.identity_hash == ident_hash,
+                                EmbeddingGeneration.regeneration_nonce == 0,
+                            )
+                        )
+                        if gen is None:
+                            gen = EmbeddingGeneration(
+                                id=uuid.uuid4(),
+                                identity_hash=ident_hash,
+                                regeneration_nonce=0,
+                                identity=ident,
+                                dimension=provider_config.dimension,
+                            )
+                            session.add(gen)
+                            session.flush()
+
+                        row.active_generation_id = gen.id
+                        row.embedding = payload.model_dump(mode="json")
+                        row.embedding_revision = row.embedding_revision + 1
+
+                        # Invalidate all current evaluations
+                        invalidate_applications(session, all_current=True)
+
+                        # Enqueue durable reconciliation job
+                        reconcile_key = f"{gen.id}:{row.embedding_revision}:start"
+                        job = Job(
+                            kind=KIND_GENERATION_RECONCILE,
+                            payload={"generation_id": str(gen.id), "after_profile_id": None},
+                            candidate_id=None,
+                            idempotency_key=reconcile_key,
+                            status="queued",
+                            attempt=0,
+                            available_at=now,
+                            embedding_revision=row.embedding_revision,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                        session.add(job)
+                    else:
+                        # Initial configuration or key rotation with same identity
+                        gen = current_gen
+                        if gen is None:
+                            gen = session.scalar(
+                                select(EmbeddingGeneration).where(
+                                    EmbeddingGeneration.identity_hash == ident_hash,
+                                    EmbeddingGeneration.regeneration_nonce == 0,
+                                )
+                            )
+                            if gen is None:
+                                gen = EmbeddingGeneration(
+                                    id=uuid.uuid4(),
+                                    identity_hash=ident_hash,
+                                    regeneration_nonce=0,
+                                    identity=ident,
+                                    dimension=provider_config.dimension,
+                                )
+                                session.add(gen)
+                                session.flush()
+                            row.active_generation_id = gen.id
+
+                        row.embedding = payload.model_dump(mode="json")
+                        row.embedding_revision = row.embedding_revision + 1
+
+                        # For existing generation with key rotation, enqueue reconciliation
+                        # at new revision for unfinished profiles
+                        reconcile_key = f"{gen.id}:{row.embedding_revision}:start"
+                        job = Job(
+                            kind=KIND_GENERATION_RECONCILE,
+                            payload={"generation_id": str(gen.id), "after_profile_id": None},
+                            candidate_id=None,
+                            idempotency_key=reconcile_key,
+                            status="queued",
+                            attempt=0,
+                            available_at=now,
+                            embedding_revision=row.embedding_revision,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                        session.add(job)
+                else:
+                    row.embedding = payload.model_dump(mode="json")
+                    row.embedding_revision = row.embedding_revision + 1
             session.commit()
+
+    def regenerate_embeddings(
+        self, expected_revision: int, confirm_reindex: bool = False
+    ) -> SettingsRead:
+        """Explicitly regenerate embeddings by incrementing generation nonce."""
+        import uuid
+        from datetime import UTC, datetime
+
+        from sqlalchemy import func
+
+        from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
+        from app.jobs.models import Job
+        from app.modules.applications.invalidation import invalidate_applications
+        from app.modules.candidates.profile_models import ProfileVersion
+        from app.modules.retrieval.models import EmbeddingGeneration
+
+        with self.factory() as session:
+            row = session.execute(
+                select(AISetting).where(AISetting.id == 1).with_for_update()
+            ).scalar_one_or_none()
+            if row is None or row.embedding is None or row.active_generation_id is None:
+                raise AppError("not_configured", 400, "Embedding capability is not configured")
+            if expected_revision != row.embedding_revision:
+                raise AppError("stale_revision", 409, "Settings changed, reload and retry")
+
+            current_gen = session.get(EmbeddingGeneration, row.active_generation_id)
+            if current_gen is None:
+                raise AppError("generation_not_found", 404, "Active embedding generation not found")
+
+            approved_count = (
+                session.scalar(
+                    select(func.count(ProfileVersion.id)).where(ProfileVersion.status == "approved")
+                )
+                or 0
+            )
+            if approved_count > 0 and not confirm_reindex:
+                raise AppError(
+                    "reindex_confirmation_required",
+                    409,
+                    "Reindexing required for active profiles",
+                    details={"affected_count": approved_count},
+                )
+
+            max_nonce = (
+                session.scalar(
+                    select(func.coalesce(func.max(EmbeddingGeneration.regeneration_nonce), 0)).where(
+                        EmbeddingGeneration.identity_hash == current_gen.identity_hash
+                    )
+                )
+                or 0
+            )
+            new_nonce = max_nonce + 1
+
+            new_gen = EmbeddingGeneration(
+                id=uuid.uuid4(),
+                identity_hash=current_gen.identity_hash,
+                regeneration_nonce=new_nonce,
+                identity=current_gen.identity,
+                dimension=current_gen.dimension,
+            )
+            session.add(new_gen)
+            session.flush()
+
+            row.active_generation_id = new_gen.id
+            row.embedding_revision = row.embedding_revision + 1
+
+            invalidate_applications(session, all_current=True)
+
+            now = datetime.now(UTC)
+            reconcile_key = f"{new_gen.id}:{row.embedding_revision}:start"
+            job = Job(
+                kind=KIND_GENERATION_RECONCILE,
+                payload={"generation_id": str(new_gen.id), "after_profile_id": None},
+                candidate_id=None,
+                idempotency_key=reconcile_key,
+                status="queued",
+                attempt=0,
+                available_at=now,
+                embedding_revision=row.embedding_revision,
+                created_at=now,
+                updated_at=now,
+            )
+            session.add(job)
+            session.commit()
+        return self.read()
 
     def _discard_unreferenced(self, new_ref: str | None) -> None:
         """Remove only the ref this save wrote, if activation failed; never the old one."""

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '../../../../../packages/api-types';
 import { AiProviderForm } from '@/components/ai-provider-form';
+import { EmbeddingStatus } from '@/components/embedding-status';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 
@@ -55,6 +56,11 @@ export default function SettingsPage() {
                       : 'No provider is configured for this capability yet.'}
                   </p>
                   <p className="privacy-note">Keys never appear in responses or exports. A connection check sends only a fixed synthetic phrase, never your documents.</p>
+                  {capability === 'embedding' && settings.data.embedding.ready && (
+                    <div className="mt-4">
+                      <EmbeddingStatus />
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
