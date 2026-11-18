@@ -88,14 +88,17 @@ class EvaluationService:
             if setting is None or setting.active_generation_id is None:
                 raise AppError("not_configured", 400, "Embedding generation is not configured")
 
-            app = session.execute(
-                select(Application).where(Application.id == application_id).with_for_update()
-            ).scalar_one_or_none()
-            if app is None:
+            app_meta = session.execute(
+                select(Application.vacancy_id, Application.candidate_id).where(
+                    Application.id == application_id
+                )
+            ).first()
+            if app_meta is None:
                 raise AppError("application_not_found", 404, "Application not found")
+            vac_id, cand_id = app_meta[0], app_meta[1]
 
             vac = session.execute(
-                select(Vacancy).where(Vacancy.id == app.vacancy_id).with_for_update()
+                select(Vacancy).where(Vacancy.id == vac_id).with_for_update()
             ).scalar_one_or_none()
             if vac is None or vac.status != "open":
                 raise AppError("vacancy_closed", 409, "Vacancy is not open")
@@ -103,7 +106,7 @@ class EvaluationService:
                 raise AppError("no_approved_criteria", 409, "Vacancy has no approved criteria")
 
             cand = session.execute(
-                select(Candidate).where(Candidate.id == app.candidate_id).with_for_update()
+                select(Candidate).where(Candidate.id == cand_id).with_for_update()
             ).scalar_one_or_none()
             if cand is None:
                 raise AppError("candidate_not_found", 404, "Candidate not found")
@@ -111,6 +114,10 @@ class EvaluationService:
                 raise AppError("candidate_deleting", 409, "Candidate is being deleted")
             if cand.approved_profile_version_id is None:
                 raise AppError("no_approved_profile", 409, "Candidate has no approved profile")
+
+            app = session.execute(
+                select(Application).where(Application.id == application_id).with_for_update()
+            ).scalar_one()
 
             require_ready(session, cand.approved_profile_version_id, setting.active_generation_id)
 
