@@ -1212,6 +1212,104 @@
         "title": "ProfileRead",
         "type": "object"
       },
+      "ProposedCriterion": {
+        "additionalProperties": false,
+        "properties": {
+          "clarifications": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Clarifications",
+            "type": "array"
+          },
+          "evaluation_config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RoleConfig"
+              },
+              {
+                "$ref": "#/components/schemas/IndustryConfig"
+              },
+              {
+                "$ref": "#/components/schemas/ScopedSkillConfig"
+              },
+              {
+                "$ref": "#/components/schemas/DurationConfig"
+              },
+              {
+                "$ref": "#/components/schemas/SkillConfig"
+              },
+              {
+                "$ref": "#/components/schemas/CredentialConfig"
+              }
+            ],
+            "title": "Evaluation Config"
+          },
+          "evaluation_strategy": {
+            "enum": [
+              "skill_presence",
+              "skill_context",
+              "qualification",
+              "certification",
+              "total_work_experience",
+              "role_relevant_experience",
+              "industry_specific_experience",
+              "skill_specific_experience"
+            ],
+            "title": "Evaluation Strategy",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mandatory",
+                  "preferred",
+                  "optional"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Priority"
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceSpan"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "required": [
+          "name",
+          "evaluation_strategy",
+          "evaluation_config",
+          "source"
+        ],
+        "title": "ProposedCriterion",
+        "type": "object"
+      },
       "QualificationCriterion": {
         "additionalProperties": false,
         "properties": {
@@ -1697,6 +1795,109 @@
           "evaluation_config"
         ],
         "title": "SkillSpecificExperienceCriterion",
+        "type": "object"
+      },
+      "SourceSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "integer"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block_id",
+          "start",
+          "end",
+          "excerpt"
+        ],
+        "title": "SourceSpan",
+        "type": "object"
+      },
+      "SuggestionDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ProposedCriterion"
+            },
+            "title": "Proposals",
+            "type": "array"
+          }
+        },
+        "title": "SuggestionDraft",
+        "type": "object"
+      },
+      "SuggestionRead": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description_revision": {
+            "title": "Description Revision",
+            "type": "integer"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/SuggestionDraft"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "job_id": {
+            "format": "uuid",
+            "title": "Job Id",
+            "type": "string"
+          },
+          "llm_revision": {
+            "title": "Llm Revision",
+            "type": "integer"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "stale": {
+            "title": "Stale",
+            "type": "boolean"
+          },
+          "vacancy_id": {
+            "format": "uuid",
+            "title": "Vacancy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "vacancy_id",
+          "description_revision",
+          "llm_revision",
+          "provenance",
+          "job_id",
+          "draft",
+          "stale",
+          "created_at"
+        ],
+        "title": "SuggestionRead",
         "type": "object"
       },
       "TestWrite": {
@@ -3267,6 +3468,98 @@
           }
         },
         "summary": "Approve Criteria",
+        "tags": [
+          "vacancies"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{vacancy_id}/suggestions": {
+      "get": {
+        "operationId": "get_latest_suggestion_api_v1_vacancies__vacancy_id__suggestions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/SuggestionRead"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Get Latest Suggestion Api V1 Vacancies  Vacancy Id  Suggestions Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Latest Suggestion",
+        "tags": [
+          "vacancies"
+        ]
+      },
+      "post": {
+        "operationId": "request_suggestions_api_v1_vacancies__vacancy_id__suggestions_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Request Suggestions",
         "tags": [
           "vacancies"
         ]

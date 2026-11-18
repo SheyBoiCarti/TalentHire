@@ -4,6 +4,7 @@ import type { components } from '../../../../packages/api-types';
 import { Button } from '@/components/ui/button';
 
 type Criterion = components['schemas']['CriteriaRead']['criteria'][number];
+type ProposedCriterion = components['schemas']['ProposedCriterion'];
 type Strategy = Criterion['evaluation_strategy'];
 type Priority = Criterion['priority'];
 type WorkType = components['schemas']['DurationConfig']['accepted_work_types'][number];
@@ -55,6 +56,7 @@ type Row = {
   priority: Priority;
   weight: number;
   config: EditorConfig;
+  clarifications?: string[];
 };
 
 function emptyConfig(): EditorConfig {
@@ -195,6 +197,63 @@ function newRow(): Row {
   };
 }
 
+export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Row {
+  const config = emptyConfig();
+  const cfg = (proposal.evaluation_config || {}) as Record<string, unknown>;
+  switch (proposal.evaluation_strategy) {
+    case 'skill_presence':
+    case 'skill_context':
+      config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
+      break;
+    case 'qualification':
+    case 'certification':
+      config.accepted_names = Array.isArray(cfg.accepted_names)
+        ? cfg.accepted_names.join(', ')
+        : typeof cfg.name === 'string'
+        ? cfg.name
+        : '';
+      break;
+    case 'total_work_experience':
+      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
+      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
+        ? [...(cfg.accepted_work_types as WorkType[])]
+        : ['full_time'];
+      break;
+    case 'role_relevant_experience':
+      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
+      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
+        ? [...(cfg.accepted_work_types as WorkType[])]
+        : ['full_time'];
+      config.accepted_roles = Array.isArray(cfg.accepted_roles) ? cfg.accepted_roles.join(', ') : '';
+      break;
+    case 'industry_specific_experience':
+      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
+      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
+        ? [...(cfg.accepted_work_types as WorkType[])]
+        : ['full_time'];
+      config.accepted_industries = Array.isArray(cfg.accepted_industries)
+        ? cfg.accepted_industries.join(', ')
+        : '';
+      break;
+    case 'skill_specific_experience':
+      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
+      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
+        ? [...(cfg.accepted_work_types as WorkType[])]
+        : ['full_time'];
+      config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
+      break;
+  }
+  return {
+    id: proposal.id || newId(),
+    name: proposal.name,
+    strategy: proposal.evaluation_strategy,
+    priority: (proposal.priority as Priority) || 'mandatory',
+    weight: proposal.weight ?? (existingCount === 0 ? 100 : 0),
+    config,
+    clarifications: proposal.clarifications ? [...proposal.clarifications] : [],
+  };
+}
+
 export function CriteriaEditor({
   initial,
   expectedRevision,
@@ -202,6 +261,7 @@ export function CriteriaEditor({
   onSave,
   saving,
   error,
+  populatedProposals,
 }: {
   initial: Criterion[];
   expectedRevision: number;
@@ -209,8 +269,24 @@ export function CriteriaEditor({
   onSave: (criteria: Criterion[], expectedRevision: number) => Promise<void>;
   saving: boolean;
   error: string | null;
+  populatedProposals?: ProposedCriterion[] | null;
 }) {
   const [rows, setRows] = useState<Row[]>(() => (initial.length ? initial.map(fromCriterion) : [newRow()]));
+  const [appliedProposals, setAppliedProposals] = useState<ProposedCriterion[] | null>(null);
+
+  // Copying suggestions is an explicit recruiter action from the sibling panel.
+  // Adjust rows during render (React's prop-change pattern) instead of in an effect,
+  // so the copied proposals appear in the same commit as the click.
+  if (populatedProposals && populatedProposals !== appliedProposals) {
+    setAppliedProposals(populatedProposals);
+    setRows((prev) => {
+      const isBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].config.skill.trim();
+      const newRows = populatedProposals.map((p, idx) =>
+        fromProposal(p, isBlank ? idx : prev.length + idx),
+      );
+      return isBlank ? newRows : [...prev, ...newRows];
+    });
+  }
   const [localError, setLocalError] = useState<string | null>(null);
   const activeTotal = useMemo(
     () => rows.filter((row) => row.priority !== 'optional').reduce((sum, row) => sum + row.weight, 0),
@@ -285,6 +361,16 @@ export function CriteriaEditor({
         return (
           <fieldset key={row.id} className="grid gap-3 rounded-md border border-[#e4e9df] p-4">
             <legend className="px-1 text-xs font-semibold text-[#6e7f71]">{prefix}</legend>
+            {row.clarifications && row.clarifications.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 rounded-md bg-[#fff8e6] p-2 text-xs text-[#8a6100]">
+                <span className="font-semibold">Clarification required:</span>
+                {row.clarifications.map((flag, fi) => (
+                  <span key={fi} className="rounded bg-[#ffeaa7] px-2 py-0.5 font-medium">
+                    {flag}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="grid gap-3 md:grid-cols-2">
               <div className="grid gap-1">
                 <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-name`}>{prefix} name</label>

@@ -298,6 +298,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vacancies/{vacancy_id}/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Latest Suggestion */
+        get: operations["get_latest_suggestion_api_v1_vacancies__vacancy_id__suggestions_get"];
+        put?: never;
+        /** Request Suggestions */
+        post: operations["request_suggestions_api_v1_vacancies__vacancy_id__suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vacancies/{vacancy_id}/uploads": {
         parameters: {
             query?: never;
@@ -755,6 +773,30 @@ export interface components {
              */
             status: "draft" | "approved";
         };
+        /** ProposedCriterion */
+        ProposedCriterion: {
+            /** Clarifications */
+            clarifications?: string[];
+            /** Evaluation Config */
+            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["CredentialConfig"];
+            /**
+             * Evaluation Strategy
+             * @enum {string}
+             */
+            evaluation_strategy: "skill_presence" | "skill_context" | "qualification" | "certification" | "total_work_experience" | "role_relevant_experience" | "industry_specific_experience" | "skill_specific_experience";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id?: string;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority?: ("mandatory" | "preferred" | "optional") | null;
+            source: components["schemas"]["SourceSpan"];
+            /** Weight */
+            weight?: number | null;
+        };
         /** QualificationCriterion */
         QualificationCriterion: {
             evaluation_config: components["schemas"]["CredentialConfig"];
@@ -959,6 +1001,56 @@ export interface components {
             priority: "mandatory" | "preferred" | "optional";
             /** Weight */
             weight: number;
+        };
+        /** SourceSpan */
+        SourceSpan: {
+            /** Block Id */
+            block_id: string;
+            /** End */
+            end: number;
+            /** Excerpt */
+            excerpt: string;
+            /** Start */
+            start: number;
+        };
+        /** SuggestionDraft */
+        SuggestionDraft: {
+            /** Proposals */
+            proposals?: components["schemas"]["ProposedCriterion"][];
+        };
+        /** SuggestionRead */
+        SuggestionRead: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description Revision */
+            description_revision: number;
+            draft: components["schemas"]["SuggestionDraft"];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Job Id
+             * Format: uuid
+             */
+            job_id: string;
+            /** Llm Revision */
+            llm_revision: number;
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Stale */
+            stale: boolean;
+            /**
+             * Vacancy Id
+             * Format: uuid
+             */
+            vacancy_id: string;
         };
         /** TestWrite */
         TestWrite: {
@@ -1822,6 +1914,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CriteriaRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_latest_suggestion_api_v1_vacancies__vacancy_id__suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRead"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_suggestions_api_v1_vacancies__vacancy_id__suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
                 };
             };
             /** @description Validation Error */

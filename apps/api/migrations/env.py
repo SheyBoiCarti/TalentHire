@@ -12,6 +12,7 @@ from app.modules.candidates import profile_models as candidates_profile_models  
 from app.modules.documents import models as documents_models  # noqa: F401
 from app.modules.settings import models as settings_models  # noqa: F401
 from app.modules.vacancies import models as vacancies_models  # noqa: F401
+from app.modules.vacancies import suggestion_models as vacancies_suggestion_models  # noqa: F401
 
 # Only implemented model metadata is registered; bootstrap uses an explicit table.
 alembic_config = context.config

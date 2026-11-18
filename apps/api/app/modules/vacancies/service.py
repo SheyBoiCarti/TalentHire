@@ -9,7 +9,7 @@ from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
@@ -17,6 +17,7 @@ from app.modules.applications.invalidation import invalidate_applications
 from app.modules.vacancies.criteria import Criterion, CriterionSet
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.schemas import CriteriaRead, VacancyList, VacancyRead
+from app.modules.vacancies.suggestion_models import SuggestionRun
 from app.pagination import decode_cursor, encode_cursor
 
 NOT_FOUND = AppError("not_found", 404, "Vacancy not found")
@@ -173,6 +174,11 @@ class VacancyService:
                 vacancy.description = description
                 vacancy.description_revision += 1
                 changed = True
+                session.execute(
+                    update(SuggestionRun)
+                    .where(SuggestionRun.vacancy_id == vacancy_id)
+                    .values(stale=True, updated_at=datetime.now(UTC))
+                )
             if status is not None and status != vacancy.status:
                 vacancy.status = status
                 changed = True

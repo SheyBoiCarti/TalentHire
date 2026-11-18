@@ -4,9 +4,12 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
+from app.jobs.queue import Queue
+from app.jobs.registry import registry
+from app.jobs.schemas import JobRead
 from app.modules.vacancies.schemas import (
     ApproveWrite,
     CriteriaDraftWrite,
@@ -17,12 +20,22 @@ from app.modules.vacancies.schemas import (
     VacancyUpdate,
 )
 from app.modules.vacancies.service import VacancyService
+from app.modules.vacancies.suggestion_schema import SuggestionRead
+from app.modules.vacancies.suggestions import SuggestionService
 
 router = APIRouter(tags=["vacancies"])
 
 
 def get_vacancy_service(session: Annotated[Session, Depends(get_session)]) -> VacancyService:
     return VacancyService(lambda: session)
+
+
+def get_suggestion_service(
+    session: Annotated[Session, Depends(get_session)],
+) -> SuggestionService:
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    queue = Queue(factory, registry)
+    return SuggestionService(factory, queue)
 
 
 @router.get("/vacancies", response_model=VacancyList)
@@ -86,3 +99,26 @@ def approve_criteria(
     return service.approve(
         vacancy_id, version_id, expected_revision=payload.expected_revision
     )
+
+
+@router.post(
+    "/vacancies/{vacancy_id}/suggestions",
+    response_model=JobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def request_suggestions(
+    vacancy_id: UUID,
+    service: Annotated[SuggestionService, Depends(get_suggestion_service)],
+) -> JobRead:
+    return service.request(vacancy_id)
+
+
+@router.get(
+    "/vacancies/{vacancy_id}/suggestions",
+    response_model=SuggestionRead | None,
+)
+def get_latest_suggestion(
+    vacancy_id: UUID,
+    service: Annotated[SuggestionService, Depends(get_suggestion_service)],
+) -> SuggestionRead | None:
+    return service.latest(vacancy_id)

@@ -28,7 +28,12 @@ test.describe('vacancies', () => {
     await page.getByLabel('Vacancy title').fill('Synthetic role');
     await page.getByLabel('Description (optional)').fill('Synthetic vacancy used only for local tests.');
     await page.getByRole('button', { name: 'Create vacancy' }).click();
-    await page.getByRole('link', { name: 'Open workspace' }).click();
+    const syntheticRow = page
+      .getByRole('list', { name: 'Vacancy list' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Synthetic role' });
+    await expect(syntheticRow).toBeVisible();
+    await syntheticRow.getByRole('link', { name: 'Open workspace' }).click();
     await expect(page.getByRole('heading', { name: 'Synthetic role' })).toBeVisible();
     await expect(page.getByText('AI settings are not fully configured')).toBeVisible();
 
@@ -63,5 +68,54 @@ test.describe('vacancies', () => {
     await expect(page.getByRole('table', { name: 'Approved criteria' }).getByRole('cell', { name: 'SQL', exact: true }).first()).toBeVisible();
     await expect(page.getByRole('list', { name: 'Attached candidates' }).getByText('Synthetic One')).toBeVisible();
     await expect(page.getByText(/sign in|log in|register/i)).toHaveCount(0);
+  });
+
+  test('description suggestions stay unapproved until copied, edited and approved', async ({ page }) => {
+    // Activate the synthetic LLM capability through the real API.
+    const settings = await page.request.get('/api/v1/settings');
+    expect(settings.ok()).toBeTruthy();
+    const settingsBody = (await settings.json()) as { llm: { revision: number } };
+    const activated = await page.request.put('/api/v1/settings/llm', {
+      data: {
+        provider: 'mock',
+        model: 'synthetic-v1',
+        hosted: false,
+        expected_revision: settingsBody.llm.revision,
+      },
+    });
+    expect(activated.ok()).toBeTruthy();
+
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Open vacancies' }).click();
+    await page.getByLabel('Vacancy title').fill('Suggested role');
+    await page
+      .getByLabel('Description (optional)')
+      .fill('We need a Backend Developer who knows SQL and PostgreSQL.');
+    await page.getByRole('button', { name: 'Create vacancy' }).click();
+    const row = page
+      .getByRole('list', { name: 'Vacancy list' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Suggested role' });
+    await expect(row).toBeVisible();
+    await row.getByRole('link', { name: 'Open workspace' }).click();
+    await expect(page.getByRole('heading', { name: 'Suggested role' })).toBeVisible();
+    await expect(page.getByText('No approved criteria version yet.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Suggest Criteria from Description' }).click();
+    const suggestions = page.getByRole('list', { name: 'Suggested criteria list' });
+    await expect(suggestions.getByText('SQL', { exact: true })).toBeVisible({ timeout: 20_000 });
+    // A suggestion never activates criteria or creates a draft by itself.
+    await expect(page.getByText('No approved criteria version yet.')).toBeVisible();
+    await expect(page.getByText(/Draft v\d+/)).toHaveCount(0);
+
+    await suggestions.getByRole('button', { name: 'Copy to Editor' }).first().click();
+    await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
+    await expect(page.getByText('ACTIVE WEIGHT TOTAL: 100 / 100')).toBeVisible();
+    await page.getByRole('button', { name: 'Save criteria draft' }).click();
+    await expect(page.getByText('Criteria draft saved.')).toBeVisible();
+    await page.getByRole('button', { name: 'Approve criteria' }).click();
+    await expect(page.getByText('Criteria approved and made immutable.')).toBeVisible();
+    const approved = page.getByRole('table', { name: 'Approved criteria' });
+    await expect(approved.getByRole('cell', { name: 'SQL', exact: true }).first()).toBeVisible();
   });
 });

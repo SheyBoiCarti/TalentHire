@@ -6,11 +6,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../../../../packages/api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaEditor } from '@/components/criteria-editor';
+import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
 import { ApiError, request } from '@/lib/api';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type CriteriaRead = components['schemas']['CriteriaRead'];
+type ProposedCriterion = components['schemas']['ProposedCriterion'];
 type CandidateList = components['schemas']['CandidateList'];
 type CandidateRead = components['schemas']['CandidateRead'];
 type ApplicationList = components['schemas']['ApplicationList'];
@@ -129,6 +131,7 @@ export default function VacancyWorkspacePage() {
   const [message, setMessage] = useState<string | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState('');
   const [newCandidate, setNewCandidate] = useState('');
+  const [populatedProposals, setPopulatedProposals] = useState<ProposedCriterion[] | null>(null);
 
   const vacancy = useQuery({
     queryKey: ['vacancy', vacancyId],
@@ -283,6 +286,15 @@ export default function VacancyWorkspacePage() {
             <div className="grid gap-5 p-6">
               <h2 id="criteria-title" className="text-xl">Typed requirements</h2>
               <p className="text-sm text-[#68746a]">Weights are integers and active weights must total 100. Optional criteria always weigh zero. Nothing is normalized automatically.</p>
+              <CriteriaSuggestions
+                vacancyId={vacancyId}
+                description={data.description}
+                disabled={data.status !== 'open'}
+                unconfigured={!settings.data?.llm.ready}
+                onCopyToEditor={(proposals) => {
+                  setPopulatedProposals(proposals);
+                }}
+              />
               <CriteriaEditor
                 key={editorKey}
                 initial={draftCriteria}
@@ -293,6 +305,7 @@ export default function VacancyWorkspacePage() {
                 onSave={async (criteria, expectedRevision) => {
                   await saveDraft.mutateAsync({ criteria, expectedRevision });
                 }}
+                populatedProposals={populatedProposals}
               />
               {data.latest_draft && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-[#e9ede5] pt-4">

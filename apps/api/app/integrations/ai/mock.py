@@ -63,9 +63,64 @@ class MockLLM:
         text = "\n".join(b.text for b in request.blocks)
         probe = text == PROBE_TEXT
         is_extract = "attributes" in getattr(schema, "model_fields", {})
+        is_suggest = "proposals" in getattr(schema, "model_fields", {})
         value: dict[str, Any]
         if probe:
             value = {"ok": True}
+        elif is_suggest:
+            proposals: list[dict[str, Any]] = []
+            for b in request.blocks:
+                b_text = b.text
+                if "SQL" in b_text:
+                    s = b_text.find("SQL")
+                    e = s + 3
+                    proposals.append({
+                        "name": "SQL",
+                        "evaluation_strategy": "skill_presence",
+                        "evaluation_config": {"skill": "SQL"},
+                        "source": {"block_id": b.id, "start": s, "end": e, "excerpt": "SQL"},
+                        "clarifications": [],
+                        "priority": None,
+                        "weight": None,
+                    })
+                elif "Python" in b_text:
+                    s = b_text.find("Python")
+                    e = s + 6
+                    proposals.append({
+                        "name": "Python",
+                        "evaluation_strategy": "skill_presence",
+                        "evaluation_config": {"skill": "Python"},
+                        "source": {"block_id": b.id, "start": s, "end": e, "excerpt": "Python"},
+                        "clarifications": [],
+                        "priority": None,
+                        "weight": None,
+                    })
+                elif b_text.strip():
+                    words = b_text.strip().split()
+                    word = words[0]
+                    s = b_text.find(word)
+                    e = s + len(word)
+                    proposals.append({
+                        "name": word,
+                        "evaluation_strategy": "skill_presence",
+                        "evaluation_config": {"skill": word},
+                        "source": {"block_id": b.id, "start": s, "end": e, "excerpt": word},
+                        "clarifications": [],
+                        "priority": None,
+                        "weight": None,
+                    })
+            if not proposals and request.blocks:
+                b = request.blocks[0]
+                proposals.append({
+                    "name": "General",
+                    "evaluation_strategy": "skill_presence",
+                    "evaluation_config": {"skill": "General"},
+                    "source": {"block_id": b.id, "start": 0, "end": min(len(b.text), 7), "excerpt": b.text[:7]},
+                    "clarifications": [],
+                    "priority": None,
+                    "weight": None,
+                })
+            value = {"proposals": proposals}
         elif is_extract:
             attrs = []
             for b in request.blocks:
