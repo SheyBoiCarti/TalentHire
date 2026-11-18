@@ -167,4 +167,73 @@ describe('rankCurrent', () => {
     const ranked = rankCurrent([ev1, ev2], defaultKey);
     expect(ranked.map((e) => e.application_id)).toEqual(['b-uuid', 'a-uuid']);
   });
+
+  it('ranks mixed-day same-key results together', () => {
+    const rowDay1 = {
+      id: 'app-day1',
+      current_evaluation: evaluation({
+        date: '2026-01-01',
+        applicationId: 'app-day1',
+        demonstratedMatch: '60.00',
+      }),
+    };
+    const rowDay2 = {
+      id: 'app-day2',
+      current_evaluation: evaluation({
+        date: '2026-02-15',
+        applicationId: 'app-day2',
+        demonstratedMatch: '95.00',
+      }),
+    };
+
+    const ranked = rankCurrent([rowDay1, rowDay2], defaultKey);
+    expect(ranked.map((r) => r.id)).toEqual(['app-day2', 'app-day1']);
+  });
+
+  it('bounds demonstrated match numeric conversion between 0 and 100', () => {
+    const rowOver = {
+      id: 'app-over',
+      current_evaluation: evaluation({ applicationId: 'app-over', demonstratedMatch: '125.00' }),
+    };
+    const row100 = {
+      id: 'app-100',
+      current_evaluation: evaluation({ applicationId: 'app-100', demonstratedMatch: '100.00' }),
+    };
+    const rowUnder = {
+      id: 'app-under',
+      current_evaluation: evaluation({ applicationId: 'app-under', demonstratedMatch: '-15.00' }),
+    };
+    const rowZero = {
+      id: 'app-zero',
+      current_evaluation: evaluation({ applicationId: 'app-zero', demonstratedMatch: '0.00' }),
+    };
+
+    // 'app-100' and 'app-over' both clamp to 100 -> tie break by UUID ('app-100' < 'app-over')
+    // 'app-under' and 'app-zero' both clamp to 0 -> tie break by UUID ('app-under' < 'app-zero')
+    const ranked = rankCurrent([rowOver, row100, rowUnder, rowZero], defaultKey);
+    expect(ranked.map((r) => r.id)).toEqual(['app-100', 'app-over', 'app-under', 'app-zero']);
+  });
+
+  it('infers key from first current row when selectedKey is omitted', () => {
+    const rowA = {
+      id: 'app-a',
+      current_evaluation: evaluation({ applicationId: 'app-a', demonstratedMatch: '70.00' }),
+    };
+    const rowB = {
+      id: 'app-b',
+      current_evaluation: evaluation({
+        applicationId: 'app-b',
+        key: { rule_version: 'rules_v2' },
+        demonstratedMatch: '90.00',
+      }),
+    };
+    const rowC = {
+      id: 'app-c',
+      current_evaluation: evaluation({ applicationId: 'app-c', demonstratedMatch: '80.00' }),
+    };
+
+    // Without selectedKey, key is inferred from rowA (rules_v1), excluding rowB (rules_v2)
+    const ranked = rankCurrent([rowA, rowB, rowC]);
+    expect(ranked.map((r) => r.id)).toEqual(['app-c', 'app-a']);
+  });
 });

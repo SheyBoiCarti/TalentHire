@@ -57,11 +57,14 @@ function getApplicationId(row: EvaluationItem, evaluation: Evaluation | null): s
 }
 
 function parseDemonstratedMatch(ev: Evaluation): number | null {
-  const matchStr = ev.metrics?.demonstrated_match;
-  if (matchStr == null || matchStr.trim() === '') {
+  const matchVal = ev.metrics?.demonstrated_match;
+  if (matchVal == null) {
     return null;
   }
-  const num = Number(matchStr);
+  if (typeof matchVal === 'string' && matchVal.trim() === '') {
+    return null;
+  }
+  const num = Number(matchVal);
   if (Number.isNaN(num)) {
     return null;
   }
@@ -72,15 +75,22 @@ export function rankCurrent<T extends EvaluationItem>(
   rows: T[],
   selectedKey?: CompatibilityKey | null
 ): T[] {
+  const key =
+    selectedKey ??
+    rows
+      .map(getEvaluation)
+      .find((ev) => Boolean(ev?.current))?.compatibility_key;
+
+  if (!key) {
+    return [];
+  }
+
   const eligible = rows.filter((row) => {
     const ev = getEvaluation(row);
     if (!ev || !ev.current) {
       return false;
     }
-    if (selectedKey && !isKeyEqual(ev.compatibility_key, selectedKey)) {
-      return false;
-    }
-    return true;
+    return isKeyEqual(ev.compatibility_key, key);
   });
 
   return [...eligible].sort((rowA, rowB) => {

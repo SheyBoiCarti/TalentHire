@@ -122,28 +122,6 @@ export function ApplicantTable({
   }
 
   // Group applications into sections
-  const currentRanked: ApplicationRead[] = activeKey
-    ? rankCurrent(
-        applications.filter(
-          (app) =>
-            app.current_evaluation &&
-            app.current_evaluation.current &&
-            isKeyEqual(app.current_evaluation.compatibility_key, activeKey) &&
-            app.latest_job?.status !== 'running' &&
-            app.latest_job?.status !== 'queued'
-        ),
-        activeKey
-      )
-    : rankCurrent(
-        applications.filter(
-          (app) =>
-            app.current_evaluation &&
-            app.current_evaluation.current &&
-            app.latest_job?.status !== 'running' &&
-            app.latest_job?.status !== 'queued'
-        )
-      );
-
   const pending: ApplicationRead[] = applications.filter(
     (app) =>
       app.latest_job?.status === 'running' ||
@@ -151,36 +129,51 @@ export function ApplicantTable({
       app.index_status === 'pending' ||
       app.index_status === 'running'
   );
+  const pendingIds = new Set(pending.map((a) => a.id));
 
   const failed: ApplicationRead[] = applications.filter(
     (app) =>
       (app.latest_job?.status === 'failed' || app.index_status === 'failed') &&
-      !pending.includes(app)
+      !pendingIds.has(app.id)
   );
+  const failedIds = new Set(failed.map((a) => a.id));
 
   const historicalStale: ApplicationRead[] = applications.filter(
     (app) =>
       app.current_evaluation &&
       !app.current_evaluation.current &&
-      !pending.includes(app) &&
-      !failed.includes(app)
+      !pendingIds.has(app.id) &&
+      !failedIds.has(app.id)
   );
 
   const incompatible: ApplicationRead[] = applications.filter(
     (app) =>
       app.current_evaluation &&
       app.current_evaluation.current &&
-      activeKey &&
-      !isKeyEqual(app.current_evaluation.compatibility_key, activeKey) &&
-      !pending.includes(app) &&
-      !failed.includes(app)
+      (!activeKey || !isKeyEqual(app.current_evaluation.compatibility_key, activeKey)) &&
+      !pendingIds.has(app.id) &&
+      !failedIds.has(app.id)
   );
+
+  const currentRanked: ApplicationRead[] = activeKey
+    ? rankCurrent(
+        applications.filter(
+          (app) =>
+            app.current_evaluation &&
+            app.current_evaluation.current &&
+            isKeyEqual(app.current_evaluation.compatibility_key, activeKey) &&
+            !pendingIds.has(app.id) &&
+            !failedIds.has(app.id)
+        ),
+        activeKey
+      )
+    : [];
 
   const unassessed: ApplicationRead[] = applications.filter(
     (app) =>
       !app.current_evaluation &&
-      !pending.includes(app) &&
-      !failed.includes(app)
+      !pendingIds.has(app.id) &&
+      !failedIds.has(app.id)
   );
 
   const toggleSelect = (id: string) => {
