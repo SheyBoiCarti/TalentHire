@@ -298,6 +298,38 @@
         "title": "CertificationCriterion",
         "type": "object"
       },
+      "ClaimContext": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_type": {
+            "default": "self_reported_claim",
+            "enum": [
+              "self_reported_claim",
+              "contextual_evidence",
+              "ambiguous"
+            ],
+            "title": "Claim Type",
+            "type": "string"
+          },
+          "negated": {
+            "default": false,
+            "title": "Negated",
+            "type": "boolean"
+          },
+          "responsibility": {
+            "default": "individual",
+            "enum": [
+              "individual",
+              "team",
+              "unknown"
+            ],
+            "title": "Responsibility",
+            "type": "string"
+          }
+        },
+        "title": "ClaimContext",
+        "type": "object"
+      },
       "ClearWrite": {
         "additionalProperties": false,
         "properties": {
@@ -745,6 +777,35 @@
         "title": "DurationConfig",
         "type": "object"
       },
+      "EvidenceSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "block_id": {
+            "title": "Block Id",
+            "type": "string"
+          },
+          "end": {
+            "title": "End",
+            "type": "integer"
+          },
+          "excerpt": {
+            "title": "Excerpt",
+            "type": "string"
+          },
+          "start": {
+            "title": "Start",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "block_id",
+          "start",
+          "end",
+          "excerpt"
+        ],
+        "title": "EvidenceSpan",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -992,6 +1053,165 @@
         "title": "ProbeResult",
         "type": "object"
       },
+      "ProfileApprovalRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "title": "Expected Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "title": "ProfileApprovalRequest",
+        "type": "object"
+      },
+      "ProfileCorrectionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedAttributeInput"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "expected_revision": {
+            "title": "Expected Revision",
+            "type": "integer"
+          },
+          "reason": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_revision",
+          "reason",
+          "attributes"
+        ],
+        "title": "ProfileCorrectionRequest",
+        "type": "object"
+      },
+      "ProfileRead": {
+        "additionalProperties": false,
+        "properties": {
+          "attributes": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewedAttributeRead"
+            },
+            "title": "Attributes",
+            "type": "array"
+          },
+          "base_approved_profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Approved Profile Id"
+          },
+          "base_candidate_revision": {
+            "title": "Base Candidate Revision",
+            "type": "integer"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "document_id": {
+            "format": "uuid",
+            "title": "Document Id",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "index_state": {
+            "default": "not_configured",
+            "enum": [
+              "not_configured",
+              "pending",
+              "ready",
+              "failed"
+            ],
+            "title": "Index State",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "pending_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Display Name"
+          },
+          "provenance": {
+            "additionalProperties": true,
+            "title": "Provenance",
+            "type": "object"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "approved"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "candidate_id",
+          "document_id",
+          "ordinal",
+          "revision",
+          "status",
+          "base_candidate_revision",
+          "provenance",
+          "created_at"
+        ],
+        "title": "ProfileRead",
+        "type": "object"
+      },
       "QualificationCriterion": {
         "additionalProperties": false,
         "properties": {
@@ -1039,6 +1259,114 @@
           "evaluation_config"
         ],
         "title": "QualificationCriterion",
+        "type": "object"
+      },
+      "ReviewedAttributeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_context": {
+            "$ref": "#/components/schemas/ClaimContext"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "employment",
+              "education",
+              "certification",
+              "project",
+              "achievement"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "facts"
+        ],
+        "title": "ReviewedAttributeInput",
+        "type": "object"
+      },
+      "ReviewedAttributeRead": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_context": {
+            "$ref": "#/components/schemas/ClaimContext"
+          },
+          "confirmed": {
+            "default": false,
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "skill",
+              "employment",
+              "education",
+              "certification",
+              "project",
+              "achievement"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "scoreable": {
+            "default": false,
+            "title": "Scoreable",
+            "type": "boolean"
+          },
+          "unscoreable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unscoreable Reason"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "facts"
+        ],
+        "title": "ReviewedAttributeRead",
         "type": "object"
       },
       "RoleConfig": {
@@ -2171,6 +2499,155 @@
         "summary": "Retry Job",
         "tags": [
           "jobs"
+        ]
+      }
+    },
+    "/api/v1/profiles/{id}": {
+      "get": {
+        "operationId": "read_profile_api_v1_profiles__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Profile",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/api/v1/profiles/{id}/approve": {
+      "post": {
+        "operationId": "approve_profile_api_v1_profiles__id__approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileApprovalRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Profile",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
+    "/api/v1/profiles/{id}/correct": {
+      "post": {
+        "operationId": "correct_profile_api_v1_profiles__id__correct_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCorrectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Profile",
+        "tags": [
+          "profiles"
         ]
       }
     },

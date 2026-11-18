@@ -10,6 +10,8 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from app import config as app_config
+
 from .embeddings import validate_vector
 from .errors import ProviderError
 from .ports import LLMRequest, Provenance, ProviderConfig, StructuredResult
@@ -30,6 +32,8 @@ def synthetic_context(fixtures: Path) -> Iterator[None]:
 
 def _manifest(config: ProviderConfig) -> dict[str, Any]:
     root = _context.get()
+    if root is None and app_config.settings.app_demo_mode == "synthetic":
+        root = app_config.settings.synthetic_fixtures_root
     if root is None or config.hosted or config.model != "synthetic-v1":
         raise ProviderError("missing_config")
     try:
@@ -58,12 +62,61 @@ class MockLLM:
         manifest = _manifest(self.config)
         text = "\n".join(b.text for b in request.blocks)
         probe = text == PROBE_TEXT
-        if not probe and hashlib.sha256(text.encode()).hexdigest() != manifest["llm_blocks_sha256"]:
-            raise ProviderError("invalid_output")
+        is_extract = "attributes" in getattr(schema, "model_fields", {})
         value: dict[str, Any]
         if probe:
             value = {"ok": True}
+        elif is_extract:
+            attrs = []
+            for b in request.blocks:
+                b_text = b.text
+                if "SQL" in b_text:
+                    s = b_text.find("SQL")
+                    e = s + 3
+                    attrs.append({
+                        "kind": "skill",
+                        "facts": {"name": "SQL"},
+                        "evidence": [{"block_id": b.id, "start": s, "end": e, "excerpt": "SQL"}],
+                        "claim_context": {
+                            "claim_type": "self_reported_claim",
+                            "responsibility": "individual",
+                            "negated": False,
+                        },
+                    })
+                elif b_text.strip():
+                    words = b_text.strip().split()
+                    word = words[0]
+                    s = b_text.find(word)
+                    e = s + len(word)
+                    attrs.append({
+                        "kind": "skill",
+                        "facts": {"name": word},
+                        "evidence": [{"block_id": b.id, "start": s, "end": e, "excerpt": word}],
+                        "claim_context": {
+                            "claim_type": "self_reported_claim",
+                            "responsibility": "individual",
+                            "negated": False,
+                        },
+                    })
+            if not attrs and request.blocks:
+                b = request.blocks[0]
+                attrs.append({
+                    "kind": "skill",
+                    "facts": {"name": "General"},
+                    "evidence": [{"block_id": b.id, "start": 0, "end": min(len(b.text), 7), "excerpt": b.text[:7]}],
+                    "claim_context": {
+                        "claim_type": "self_reported_claim",
+                        "responsibility": "individual",
+                        "negated": False,
+                    },
+                })
+            value = {
+                "suggested_display_name": "Synthetic Candidate",
+                "attributes": attrs,
+            }
         else:
+            if hashlib.sha256(text.encode()).hexdigest() != manifest["llm_blocks_sha256"]:
+                raise ProviderError("invalid_output")
             if tuple(b.id for b in request.blocks) != ("line:1", "line:2", "line:3", "line:4"):
                 raise ProviderError("invalid_output")
             claims = []

@@ -1,0 +1,92 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const SYNTHETIC_PDF_B64 =
+  'JVBERi0xLjMKJeLjz9MKMSAwIG9iago8PAovUHJvZHVjZXIgKHB5cGRmKQo+PgplbmRvYmoKMiAwIG9iago8PAovVHlwZSAvUGFnZXMKL0NvdW50IDEKL0tpZHMgWyA0IDAgUiBdCj4+CmVuZG9iagozIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKNCAwIG9iago8PAovVHlwZSAvUGFnZQovUmVzb3VyY2VzIDw8Ci9Gb250IDw8Ci9GMSA1IDAgUgo+Pgo+PgovTWVkaWFCb3ggWyAwLjAgMC4wIDIwMCAyMDAgXQovUGFyZW50IDIgMCBSCi9Db250ZW50cyA2IDAgUgo+PgplbmRvYmoKNSAwIG9iago8PAovVHlwZSAvRm9udAovU3VidHlwZSAvVHlwZTEKL0Jhc2VGb250IC9IZWx2ZXRpY2EKPj4KZW5kb2JqCjYgMCBvYmoKPDwKL0xlbmd0aCA0OQo+PgpzdHJlYW0KQlQgL0YxIDEyIFRmIDEwIDEwMCBUZCAoQnVpbHQgU1FMIHJlcG9ydHMuKSBUaiBFVAplbmRzdHJlYW0KZW5kb2JqCnhyZWYKMCA3CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDU0IDAwMDAwIG4gCjAwMDAwMDAxMTMgMDAwMDAgbiAKMDAwMDAwMDE2MiAwMDAwMCBuIAowMDAwMDAwMjk0IDAwMDAwIG4gCjAwMDAwMDAzNjQgMDAwMDAgbiAKdHJhaWxlcgo8PAovU2l6ZSA3Ci9Sb290IDMgMCBSCi9JbmZvIDEgMCBSCj4+CnN0YXJ0eHJlZgo0NjMKJSVFT0YK';
+
+async function clearSettings(page: Page) {
+  const response = await page.request.get('/api/v1/settings');
+  expect(response.ok()).toBeTruthy();
+  const body = (await response.json()) as { llm: { revision: number }; embedding: { revision: number } };
+  for (const capability of ['llm', 'embedding'] as const) {
+    const cleared = await page.request.delete(`/api/v1/settings/${capability}`, {
+      data: { expected_revision: body[capability].revision },
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(cleared.ok()).toBeTruthy();
+  }
+}
+
+test.describe('profile review and approval flow', () => {
+  test.beforeEach(async ({ page }) => {
+    await clearSettings(page);
+  });
+
+  test('upload CV, inspect source excerpt, correct draft with reason, and approve immutable profile', async ({
+    page,
+  }) => {
+    // 1. Activate synthetic AI mock in settings
+    await page.goto('/settings');
+    const llm = page.getByRole('form', { name: 'Language model settings' });
+    await llm.locator('#llm-provider').selectOption('mock');
+    await llm.locator('#llm-model').fill('synthetic-v1');
+    await llm.locator('#llm-hosted').uncheck();
+    await llm.getByRole('button', { name: 'Save and activate' }).click();
+    await expect(llm.getByText('Settings saved and active.')).toBeVisible();
+
+    // 2. Create a vacancy
+    await page.goto('/vacancies');
+    await page.getByLabel('Vacancy title').fill('Staff Data Engineer');
+    await page.getByLabel('Description (optional)').fill('Role for testing CV ingestion and review.');
+    await page.getByRole('button', { name: 'Create vacancy' }).click();
+    await page.getByRole('link', { name: 'Open workspace' }).click();
+    await expect(page.getByRole('heading', { name: 'Staff Data Engineer' })).toBeVisible();
+
+    // 3. Upload synthetic PDF CV
+    const pdfBuffer = Buffer.from(SYNTHETIC_PDF_B64, 'base64');
+    await page.locator('#cv-upload-input').setInputFiles({
+      name: 'alice_resume.pdf',
+      mimeType: 'application/pdf',
+      buffer: pdfBuffer,
+    });
+    await page.getByRole('button', { name: 'Upload CVs' }).click();
+
+    // 4. Wait for receipt and extraction job completion
+    await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Extract: succeeded')).toBeVisible({ timeout: 20000 });
+
+    // 5. Navigate to candidate profile page
+    await page.getByRole('link', { name: 'View candidate' }).click();
+    await expect(page.getByText('CANDIDATE PROFILE')).toBeVisible();
+
+    // 6. Verify draft profile, status badge, and source evidence excerpt
+    const statusBadge = page.getByTestId('profile-status-badge');
+    await expect(statusBadge).toContainText('Draft v1');
+    await expect(page.getByText('SQL').first()).toBeVisible();
+    await expect(page.getByText(/“SQL”|‘SQL’|SQL/).first()).toBeVisible();
+    await expect(page.getByText(/\[.* \d+:\d+\]/).first()).toBeVisible();
+
+    // 7. Submit a draft correction with required reason
+    await page.locator('#display-name-input').fill('Alice Verified Engineer');
+    await page
+      .locator('#correction-reason')
+      .fill('Verified SQL skill against primary CV source excerpt.');
+    await page.getByTestId('submit-correction-button').click();
+
+    // 8. Verify corrected draft is created (ordinal 2)
+    await expect(page.getByText('Corrected draft profile created.')).toBeVisible();
+    await expect(statusBadge).toContainText('Draft v2');
+
+    // 9. Approve the profile
+    await page.getByTestId('approve-profile-button').click();
+    await expect(page.getByText('Profile approved and made immutable.')).toBeVisible();
+    await expect(statusBadge).toContainText('Approved · Immutable');
+    await expect(page.getByTestId('candidate-display-name')).toHaveText('Alice Verified Engineer');
+
+    // 10. Verify state persists across page reload
+    await page.reload();
+    await expect(statusBadge).toContainText('Approved · Immutable');
+    await expect(page.getByTestId('candidate-display-name')).toHaveText('Alice Verified Engineer');
+    // Ensure approve button is gone on approved profile
+    await expect(page.getByTestId('approve-profile-button')).toHaveCount(0);
+  });
+});

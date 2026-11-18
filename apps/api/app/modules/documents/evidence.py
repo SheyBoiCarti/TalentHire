@@ -45,15 +45,25 @@ def validate_evidence(
     attribute: ExtractedAttribute | Any, blocks: dict[str, str]
 ) -> tuple[bool, str | None]:
     """Validate all evidence citations of an attribute against exact source block text."""
-    evidence = getattr(attribute, "evidence", None)
+    evidence = (
+        attribute.get("evidence")
+        if isinstance(attribute, dict)
+        else getattr(attribute, "evidence", None)
+    )
     if not evidence:
         return EvidenceValidationResult(False, "missing_evidence")
 
     for span in evidence:
-        block_id = getattr(span, "block_id", None)
-        start = getattr(span, "start", None)
-        end = getattr(span, "end", None)
-        excerpt = getattr(span, "excerpt", None)
+        if isinstance(span, dict):
+            block_id = span.get("block_id")
+            start = span.get("start")
+            end = span.get("end")
+            excerpt = span.get("excerpt")
+        else:
+            block_id = getattr(span, "block_id", None)
+            start = getattr(span, "start", None)
+            end = getattr(span, "end", None)
+            excerpt = getattr(span, "excerpt", None)
 
         if block_id is None or start is None or end is None or excerpt is None:
             return EvidenceValidationResult(False, "invalid_evidence_format")

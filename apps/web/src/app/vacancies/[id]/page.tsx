@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../../../../packages/api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaEditor } from '@/components/criteria-editor';
+import { UploadPanel } from '@/components/upload-panel';
 import { ApiError, request } from '@/lib/api';
 
 type VacancyRead = components['schemas']['VacancyRead'];
@@ -336,8 +337,24 @@ export default function VacancyWorkspacePage() {
             </div>
           </section>
 
+          <section className="workspace-card mb-8" aria-labelledby="upload-title">
+            <div className="card-heading"><span className="section-index">04 / CV INGESTION</span><span className="phase-label">Upload CVs</span></div>
+            <div className="grid gap-5 p-6">
+              <h2 id="upload-title" className="text-xl">Upload Candidate CVs</h2>
+              <p className="text-sm text-[#68746a]">Upload PDF or DOCX CV documents. Candidates and extraction jobs are created atomically.</p>
+              <UploadPanel
+                vacancyId={vacancyId}
+                disabled={data.status !== 'open'}
+                onUploadSuccess={() => {
+                  void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+                  void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+                }}
+              />
+            </div>
+          </section>
+
           <section className="workspace-card mb-20" aria-labelledby="candidates-title">
-            <div className="card-heading"><span className="section-index">04 / CANDIDATES</span><span className="phase-label">{applications.data?.items.length ?? 0} attached</span></div>
+            <div className="card-heading"><span className="section-index">05 / CANDIDATES</span><span className="phase-label">{applications.data?.items.length ?? 0} attached</span></div>
             <div className="grid gap-5 p-6">
               <h2 id="candidates-title" className="text-xl">Explicit applications</h2>
               <p className="text-sm text-[#68746a]">Candidates are chosen by identity. Names are never matched or merged automatically.</p>
@@ -366,7 +383,9 @@ export default function VacancyWorkspacePage() {
                 <ul className="grid gap-2" aria-label="Attached candidates">
                   {applications.data.items.map((application) => (
                     <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ede5] pt-2 text-sm">
-                      <span>{candidateNames.get(application.candidate_id) ?? application.candidate_id}</span>
+                      <Link href={`/candidates/${application.candidate_id}`} className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]">
+                        {candidateNames.get(application.candidate_id) ?? application.candidate_id}
+                      </Link>
                       <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
                     </li>
                   ))}

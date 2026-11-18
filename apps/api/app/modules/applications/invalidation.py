@@ -29,6 +29,7 @@ def invalidate_applications(
             statement.values(
                 current_evaluation_id=None,
                 desired_input_revision=Application.desired_input_revision + 1,
+                revision=Application.revision + 1,
             )
         ),
     )

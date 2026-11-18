@@ -107,6 +107,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Profile */
+        get: operations["read_profile_api_v1_profiles__id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve Profile */
+        post: operations["approve_profile_api_v1_profiles__id__approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles/{id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Profile */
+        post: operations["correct_profile_api_v1_profiles__id__correct_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -386,6 +437,26 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** ClaimContext */
+        ClaimContext: {
+            /**
+             * Claim Type
+             * @default self_reported_claim
+             * @enum {string}
+             */
+            claim_type: "self_reported_claim" | "contextual_evidence" | "ambiguous";
+            /**
+             * Negated
+             * @default false
+             */
+            negated: boolean;
+            /**
+             * Responsibility
+             * @default individual
+             * @enum {string}
+             */
+            responsibility: "individual" | "team" | "unknown";
+        };
         /** ClearWrite */
         ClearWrite: {
             /** Expected Revision */
@@ -511,6 +582,17 @@ export interface components {
             /** Minimum Months */
             minimum_months: number;
         };
+        /** EvidenceSpan */
+        EvidenceSpan: {
+            /** Block Id */
+            block_id: string;
+            /** End */
+            end: number;
+            /** Excerpt */
+            excerpt: string;
+            /** Start */
+            start: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -607,6 +689,72 @@ export interface components {
             /** Safe Error */
             safe_error?: string | null;
         };
+        /** ProfileApprovalRequest */
+        ProfileApprovalRequest: {
+            /** Expected Revision */
+            expected_revision: number;
+        };
+        /** ProfileCorrectionRequest */
+        ProfileCorrectionRequest: {
+            /** Attributes */
+            attributes: components["schemas"]["ReviewedAttributeInput"][];
+            /** Display Name */
+            display_name?: string | null;
+            /** Expected Revision */
+            expected_revision: number;
+            /** Reason */
+            reason: string;
+        };
+        /** ProfileRead */
+        ProfileRead: {
+            /** Attributes */
+            attributes?: components["schemas"]["ReviewedAttributeRead"][];
+            /** Base Approved Profile Id */
+            base_approved_profile_id?: string | null;
+            /** Base Candidate Revision */
+            base_candidate_revision: number;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Document Id
+             * Format: uuid
+             */
+            document_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Index State
+             * @default not_configured
+             * @enum {string}
+             */
+            index_state: "not_configured" | "pending" | "ready" | "failed";
+            /** Ordinal */
+            ordinal: number;
+            /** Pending Display Name */
+            pending_display_name?: string | null;
+            /** Provenance */
+            provenance: {
+                [key: string]: unknown;
+            };
+            /** Revision */
+            revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "approved";
+        };
         /** QualificationCriterion */
         QualificationCriterion: {
             evaluation_config: components["schemas"]["CredentialConfig"];
@@ -629,6 +777,58 @@ export interface components {
             priority: "mandatory" | "preferred" | "optional";
             /** Weight */
             weight: number;
+        };
+        /** ReviewedAttributeInput */
+        ReviewedAttributeInput: {
+            claim_context?: components["schemas"]["ClaimContext"];
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** Evidence */
+            evidence?: components["schemas"]["EvidenceSpan"][];
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "skill" | "employment" | "education" | "certification" | "project" | "achievement";
+        };
+        /** ReviewedAttributeRead */
+        ReviewedAttributeRead: {
+            claim_context?: components["schemas"]["ClaimContext"];
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
+            /** Evidence */
+            evidence?: components["schemas"]["EvidenceSpan"][];
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "skill" | "employment" | "education" | "certification" | "project" | "achievement";
+            /**
+             * Scoreable
+             * @default false
+             */
+            scoreable: boolean;
+            /** Unscoreable Reason */
+            unscoreable_reason?: string | null;
         };
         /** RoleConfig */
         RoleConfig: {
@@ -1125,6 +1325,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_profile_api_v1_profiles__id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_profile_api_v1_profiles__id__approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileApprovalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    correct_profile_api_v1_profiles__id__correct_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
                 };
             };
             /** @description Validation Error */
