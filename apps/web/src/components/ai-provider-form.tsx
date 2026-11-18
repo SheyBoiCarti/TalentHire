@@ -34,14 +34,14 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
   const destination = hosted ? (PRESET_DESTINATIONS[provider] ?? baseUrl) : '';
 
-  const body = (confirmReindex: boolean = false) => ({
+  const body = (confirmReindex?: boolean) => ({
     provider,
     model,
     base_url: baseUrl === '' ? null : baseUrl,
     hosted,
     destination_consent: hosted && consent,
     hosted_consent_destination: hosted && consent && destination !== '' ? destination : null,
-    confirm_reindex: confirmReindex,
+    ...(confirmReindex !== undefined ? { confirm_reindex: confirmReindex } : {}),
     // A blank key preserves the stored secret; it is never prefilled.
     ...(apiKey === '' ? {} : { api_key: apiKey }),
   });
@@ -128,7 +128,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) save.mutate();
+        if (!busy) save.mutate(false);
       }}
       aria-label={`${label} settings`}
     >
