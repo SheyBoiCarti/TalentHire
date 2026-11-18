@@ -3,6 +3,8 @@ from typing import Any
 
 Handler = Callable[..., Any]
 
+DEFINED_KINDS: set[str] = set()
+
 
 class HandlerRegistry:
     def __init__(self) -> None:

@@ -5,6 +5,7 @@ from app import config as app_config
 from app.db import Base
 
 # Implemented module metadata; each task registers its own models here.
+from app.jobs import models as jobs_models  # noqa: F401
 from app.modules.applications import models as applications_models  # noqa: F401
 from app.modules.candidates import models as candidates_models  # noqa: F401
 from app.modules.settings import models as settings_models  # noqa: F401
