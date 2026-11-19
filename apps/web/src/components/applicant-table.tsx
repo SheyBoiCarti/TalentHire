@@ -7,6 +7,8 @@ import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { JobStatus } from '@/components/job-status';
 import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
+import { EvaluationDetail } from '@/components/evaluation-detail';
+import { ComparisonView } from '@/components/comparison-view';
 import { ApiError, request } from '@/lib/api';
 import {
   isKeyEqual,
@@ -33,6 +35,8 @@ export function ApplicantTable({
 }: ApplicantTableProps) {
   const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [detailAppId, setDetailAppId] = useState<string | null>(null);
+  const [isComparing, setIsComparing] = useState(false);
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [rowReceipts, setRowReceipts] = useState<Map<string, EvaluateReceipt>>(new Map());
   const [generalMessage, setGeneralMessage] = useState<string | null>(null);
@@ -190,15 +194,14 @@ export function ApplicantTable({
   };
 
   const toggleSelectAll = (sectionItems: ApplicationRead[]) => {
-    const eligibleItems = sectionItems.filter((app) => getEligibility(app).eligible);
-    const allSelected = eligibleItems.every((app) => selectedIds.has(app.id));
+    const allSelected = sectionItems.length > 0 && sectionItems.every((app) => selectedIds.has(app.id));
 
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (allSelected) {
-        for (const app of eligibleItems) next.delete(app.id);
+        for (const app of sectionItems) next.delete(app.id);
       } else {
-        for (const app of eligibleItems) {
+        for (const app of sectionItems) {
           if (next.size < 100) next.add(app.id);
         }
       }
@@ -209,9 +212,8 @@ export function ApplicantTable({
   function renderTable(sectionTitle: string, items: ApplicationRead[], ariaLabel: string) {
     if (items.length === 0) return null;
 
-    const eligibleItems = items.filter((app) => getEligibility(app).eligible);
-    const allEligibleSelected =
-      eligibleItems.length > 0 && eligibleItems.every((app) => selectedIds.has(app.id));
+    const allSelected =
+      items.length > 0 && items.every((app) => selectedIds.has(app.id));
 
     return (
       <div className="mb-6 grid gap-2">
@@ -227,10 +229,10 @@ export function ApplicantTable({
                 <th scope="col" className="p-3 w-10">
                   <input
                     type="checkbox"
-                    aria-label={`Select all eligible in ${sectionTitle}`}
-                    checked={allEligibleSelected}
+                    aria-label={`Select all in ${sectionTitle}`}
+                    checked={allSelected}
                     onChange={() => toggleSelectAll(items)}
-                    disabled={eligibleItems.length === 0}
+                    disabled={items.length === 0}
                     className="rounded border-[#c2ccc1] text-[#245346] focus:ring-[#53816e]"
                   />
                 </th>
@@ -263,7 +265,6 @@ export function ApplicantTable({
                         aria-label={`Select ${app.candidate_display_name}`}
                         checked={isSelected}
                         onChange={() => toggleSelect(app.id)}
-                        disabled={!eligibility.eligible}
                         className="rounded border-[#c2ccc1] text-[#245346] focus:ring-[#53816e]"
                       />
                     </td>
@@ -348,16 +349,27 @@ export function ApplicantTable({
                     </td>
                     <td className="p-3 text-right">
                       <div className="flex flex-col items-end gap-1">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={!eligibility.eligible || evaluateSingle.isPending}
-                          title={eligibility.reason}
-                          onClick={() => evaluateSingle.mutate(app.id)}
-                        >
-                          {evaluateSingle.isPending ? 'Evaluating…' : 'Evaluate'}
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailAppId(app.id)}
+                            aria-label={`View details for ${app.candidate_display_name}`}
+                          >
+                            Details
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={!eligibility.eligible || evaluateSingle.isPending}
+                            title={eligibility.reason}
+                            onClick={() => evaluateSingle.mutate(app.id)}
+                          >
+                            {evaluateSingle.isPending ? 'Evaluating…' : 'Evaluate'}
+                          </Button>
+                        </div>
                         {!eligibility.eligible && eligibility.reason && (
                           <span className="text-[11px] text-[#8c988e] max-w-[140px] text-right">
                             {eligibility.reason}
@@ -394,6 +406,11 @@ export function ApplicantTable({
     );
   }
 
+  const detailApp = detailAppId ? applications.find((a) => a.id === detailAppId) : null;
+  const compareApps = Array.from(selectedIds)
+    .map((id) => applications.find((a) => a.id === id))
+    .filter((a): a is ApplicationRead => Boolean(a));
+
   return (
     <section className="grid gap-4" aria-label="Applicant workspace">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e9ede5] pb-4">
@@ -404,6 +421,15 @@ export function ApplicantTable({
           </p>
         </div>
         <div className="flex items-center gap-3">
+          {selectedIds.size === 2 && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsComparing(true)}
+            >
+              Compare selected (2)
+            </Button>
+          )}
           <Button
             type="button"
             disabled={selectedIds.size === 0 || evaluateBatch.isPending}
@@ -437,6 +463,22 @@ export function ApplicantTable({
           {renderTable('Failed', failed, 'Failed applicants and jobs')}
           {renderTable('Unassessed', unassessed, 'Unassessed applicants')}
         </>
+      )}
+
+      {detailApp && (
+        <EvaluationDetail
+          application={detailApp}
+          vacancyId={vacancy.id}
+          onClose={() => setDetailAppId(null)}
+        />
+      )}
+
+      {isComparing && compareApps.length === 2 && (
+        <ComparisonView
+          app1={compareApps[0]}
+          app2={compareApps[1]}
+          onClose={() => setIsComparing(false)}
+        />
       )}
     </section>
   );

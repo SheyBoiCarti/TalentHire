@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.db import get_session
-from app.modules.applications.schemas import ApplicationCreate, ApplicationList, ApplicationRead
+from app.modules.applications.review import ReviewService
+from app.modules.applications.schemas import (
+    ApplicationCreate,
+    ApplicationList,
+    ApplicationRead,
+    ReviewCreate,
+    ReviewRead,
+)
 from app.modules.applications.service import ApplicationService
 
 router = APIRouter(tags=["applications"])
@@ -15,6 +22,10 @@ router = APIRouter(tags=["applications"])
 
 def get_application_service(session: Annotated[Session, Depends(get_session)]) -> ApplicationService:
     return ApplicationService(lambda: session)
+
+
+def get_review_service(session: Annotated[Session, Depends(get_session)]) -> ReviewService:
+    return ReviewService(lambda: session)
 
 
 @router.get("/vacancies/{vacancy_id}/applications", response_model=ApplicationList)
@@ -37,3 +48,32 @@ def attach_application(
     application, created = service.attach_result(vacancy_id, payload.candidate_id)
     response.status_code = 201 if created else 200
     return application
+
+
+@router.post(
+    "/applications/{application_id}/review",
+    response_model=ReviewRead,
+    status_code=201,
+)
+def review_application(
+    application_id: UUID,
+    payload: ReviewCreate,
+    service: Annotated[ReviewService, Depends(get_review_service)],
+) -> ReviewRead:
+    return service.append(
+        application_id=application_id,
+        shortlisted=payload.shortlisted,
+        note=payload.note,
+        reason=payload.reason,
+    )
+
+
+@router.get(
+    "/applications/{application_id}/reviews",
+    response_model=list[ReviewRead],
+)
+def list_application_reviews(
+    application_id: UUID,
+    service: Annotated[ReviewService, Depends(get_review_service)],
+) -> list[ReviewRead]:
+    return service.list(application_id)

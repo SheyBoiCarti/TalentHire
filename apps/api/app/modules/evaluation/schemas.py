@@ -11,6 +11,39 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.modules.evaluation.scoring import CompatibilityKey
 
 
+class DurationResult(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    confirmed_months: int
+    possible_months: int | None = None
+    lower_count: int | None = None
+    upper_count: int | None = None
+    included_ids: list[str] = Field(default_factory=list)
+    excluded_ids: list[str] = Field(default_factory=list)
+    unresolved_ids: list[str] = Field(default_factory=list)
+    reasons: dict[str, str] = Field(default_factory=dict)
+    evidence_ids: list[str] = Field(default_factory=list)
+    policy: str
+    as_of_date: str
+    material_conflict: bool | None = None
+    material_uncertainty: bool | None = None
+
+
+class CriterionResultRead(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    criterion_id: str
+    name: str
+    evaluation_strategy: str
+    priority: str
+    weight: int
+    state: str
+    points: int | None
+    reasons: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    facts: DurationResult | dict[str, Any] = Field(default_factory=dict)
+
+
 class EvaluationMetricsRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -33,7 +66,7 @@ class EvaluationRead(BaseModel):
     compatibility_key: CompatibilityKey
     as_of_date: date
     current: bool
-    results: dict[str, Any]
+    results: dict[str, CriterionResultRead]
     metrics: EvaluationMetricsRead
     created_at: datetime
 

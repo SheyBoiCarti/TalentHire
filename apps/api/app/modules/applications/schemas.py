@@ -5,10 +5,29 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.jobs.schemas import JobRead
 from app.modules.evaluation.schemas import EvaluationRead
+
+
+class ReviewCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shortlisted: bool | None = None
+    note: str = Field(default="", max_length=10000)
+    reason: str = Field(default="", max_length=2000)
+
+
+class ReviewRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    application_id: UUID
+    shortlisted: bool | None
+    note: str
+    reason: str
+    created_at: datetime
 
 
 class ReviewSummary(BaseModel):

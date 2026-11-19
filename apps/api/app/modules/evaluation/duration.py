@@ -93,6 +93,7 @@ class DurationResult:
             "included_ids": list(self.included_ids),
             "excluded_ids": list(self.excluded_ids),
             "unresolved_ids": list(self.unresolved_ids),
+            "reasons": self.reasons,
             "policy": self.policy,
             "as_of_date": self.as_of_date.isoformat(),
             "material_conflict": self.material_conflict,

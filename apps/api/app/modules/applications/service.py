@@ -15,8 +15,8 @@ from sqlalchemy.orm import Session
 from app.errors import AppError
 from app.jobs.models import Job
 from app.jobs.schemas import JobRead
-from app.modules.applications.models import Application
-from app.modules.applications.schemas import ApplicationList, ApplicationRead
+from app.modules.applications.models import Application, ReviewAction
+from app.modules.applications.schemas import ApplicationList, ApplicationRead, ReviewSummary
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.candidates.service import require_active
@@ -139,6 +139,40 @@ def _read(session: Session, application: Application) -> ApplicationRead:
         else None
     )
 
+    actions = list(
+        session.scalars(
+            select(ReviewAction)
+            .where(ReviewAction.application_id == application.id)
+            .order_by(ReviewAction.created_at.desc(), ReviewAction.id.desc())
+        )
+    )
+    review_summary: ReviewSummary | None = None
+    if actions:
+        shortlisted_val: bool | None = None
+        for a in actions:
+            if a.shortlisted is not None:
+                shortlisted_val = a.shortlisted
+                break
+
+        latest_note: str | None = None
+        for a in actions:
+            if a.note:
+                latest_note = a.note
+                break
+
+        latest_reason: str | None = None
+        for a in actions:
+            if a.reason:
+                latest_reason = a.reason
+                break
+
+        review_summary = ReviewSummary(
+            shortlisted=shortlisted_val,
+            latest_note=latest_note,
+            latest_reason=latest_reason,
+            updated_at=actions[0].created_at,
+        )
+
     return ApplicationRead(
         id=application.id,
         vacancy_id=application.vacancy_id,
@@ -152,7 +186,7 @@ def _read(session: Session, application: Application) -> ApplicationRead:
         index_status=index_status,
         current_evaluation=current_evaluation,
         latest_job=latest_job,
-        review_summary=None,
+        review_summary=review_summary,
         created_at=application.created_at,
     )
 

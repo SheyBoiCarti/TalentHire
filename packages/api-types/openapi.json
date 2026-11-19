@@ -836,6 +836,83 @@
         "title": "CriteriaRead",
         "type": "object"
       },
+      "CriterionResultRead": {
+        "additionalProperties": true,
+        "properties": {
+          "criterion_id": {
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "evaluation_strategy": {
+            "title": "Evaluation Strategy",
+            "type": "string"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "facts": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DurationResult"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ],
+            "title": "Facts"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "points": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Points"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "array"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "weight": {
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "criterion_id",
+          "name",
+          "evaluation_strategy",
+          "priority",
+          "weight",
+          "state",
+          "points"
+        ],
+        "title": "CriterionResultRead",
+        "type": "object"
+      },
       "DurationConfig": {
         "additionalProperties": false,
         "properties": {
@@ -875,6 +952,120 @@
           "duration_policy_version"
         ],
         "title": "DurationConfig",
+        "type": "object"
+      },
+      "DurationResult": {
+        "additionalProperties": true,
+        "properties": {
+          "as_of_date": {
+            "title": "As Of Date",
+            "type": "string"
+          },
+          "confirmed_months": {
+            "title": "Confirmed Months",
+            "type": "integer"
+          },
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "excluded_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Excluded Ids",
+            "type": "array"
+          },
+          "included_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Included Ids",
+            "type": "array"
+          },
+          "lower_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower Count"
+          },
+          "material_conflict": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Conflict"
+          },
+          "material_uncertainty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Uncertainty"
+          },
+          "policy": {
+            "title": "Policy",
+            "type": "string"
+          },
+          "possible_months": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Possible Months"
+          },
+          "reasons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Reasons",
+            "type": "object"
+          },
+          "unresolved_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unresolved Ids",
+            "type": "array"
+          },
+          "upper_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper Count"
+          }
+        },
+        "required": [
+          "confirmed_months",
+          "policy",
+          "as_of_date"
+        ],
+        "title": "DurationResult",
         "type": "object"
       },
       "EvaluateBatchRequest": {
@@ -1087,7 +1278,9 @@
             "type": "string"
           },
           "results": {
-            "additionalProperties": true,
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CriterionResultRead"
+            },
             "title": "Results",
             "type": "object"
           }
@@ -1757,6 +1950,85 @@
           "generation_id"
         ],
         "title": "ReindexStatusRead",
+        "type": "object"
+      },
+      "ReviewCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "maxLength": 10000,
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Reason",
+            "type": "string"
+          },
+          "shortlisted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortlisted"
+          }
+        },
+        "title": "ReviewCreate",
+        "type": "object"
+      },
+      "ReviewRead": {
+        "additionalProperties": false,
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "shortlisted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shortlisted"
+          }
+        },
+        "required": [
+          "id",
+          "application_id",
+          "shortlisted",
+          "note",
+          "reason",
+          "created_at"
+        ],
+        "title": "ReviewRead",
         "type": "object"
       },
       "ReviewSummary": {
@@ -2863,6 +3135,106 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/applications/{application_id}/review": {
+      "post": {
+        "operationId": "review_application_api_v1_applications__application_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Application",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/v1/applications/{application_id}/reviews": {
+      "get": {
+        "operationId": "list_application_reviews_api_v1_applications__application_id__reviews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ReviewRead"
+                  },
+                  "title": "Response List Application Reviews Api V1 Applications  Application Id  Reviews Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Application Reviews",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
     "/api/v1/applications/{id}/evaluate": {
       "post": {
         "operationId": "evaluate_application_api_v1_applications__id__evaluate_post",

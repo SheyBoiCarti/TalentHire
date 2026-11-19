@@ -4,6 +4,40 @@
  */
 
 export interface paths {
+    "/api/v1/applications/{application_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Review Application */
+        post: operations["review_application_api_v1_applications__application_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/applications/{application_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Application Reviews */
+        get: operations["list_application_reviews_api_v1_applications__application_id__reviews_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/applications/{id}/evaluate": {
         parameters: {
             query?: never;
@@ -731,6 +765,33 @@ export interface components {
              */
             vacancy_id: string;
         };
+        /** CriterionResultRead */
+        CriterionResultRead: {
+            /** Criterion Id */
+            criterion_id: string;
+            /** Evaluation Strategy */
+            evaluation_strategy: string;
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Facts */
+            facts?: components["schemas"]["DurationResult"] | {
+                [key: string]: unknown;
+            };
+            /** Name */
+            name: string;
+            /** Points */
+            points: number | null;
+            /** Priority */
+            priority: string;
+            /** Reasons */
+            reasons?: string[];
+            /** State */
+            state: string;
+            /** Weight */
+            weight: number;
+        } & {
+            [key: string]: unknown;
+        };
         /** DurationConfig */
         DurationConfig: {
             /** Accepted Work Types */
@@ -742,6 +803,39 @@ export interface components {
             duration_policy_version: "calendar_month_union_v1";
             /** Minimum Months */
             minimum_months: number;
+        };
+        /** DurationResult */
+        DurationResult: {
+            /** As Of Date */
+            as_of_date: string;
+            /** Confirmed Months */
+            confirmed_months: number;
+            /** Evidence Ids */
+            evidence_ids?: string[];
+            /** Excluded Ids */
+            excluded_ids?: string[];
+            /** Included Ids */
+            included_ids?: string[];
+            /** Lower Count */
+            lower_count?: number | null;
+            /** Material Conflict */
+            material_conflict?: boolean | null;
+            /** Material Uncertainty */
+            material_uncertainty?: boolean | null;
+            /** Policy */
+            policy: string;
+            /** Possible Months */
+            possible_months?: number | null;
+            /** Reasons */
+            reasons?: {
+                [key: string]: string;
+            };
+            /** Unresolved Ids */
+            unresolved_ids?: string[];
+            /** Upper Count */
+            upper_count?: number | null;
+        } & {
+            [key: string]: unknown;
         };
         /** EvaluateBatchRequest */
         EvaluateBatchRequest: {
@@ -832,7 +926,7 @@ export interface components {
             profile_version_id: string;
             /** Results */
             results: {
-                [key: string]: unknown;
+                [key: string]: components["schemas"]["CriterionResultRead"];
             };
         };
         /** EvidenceSpan */
@@ -1082,6 +1176,45 @@ export interface components {
             running: number;
             /** Total */
             total: number;
+        };
+        /** ReviewCreate */
+        ReviewCreate: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Reason
+             * @default
+             */
+            reason: string;
+            /** Shortlisted */
+            shortlisted?: boolean | null;
+        };
+        /** ReviewRead */
+        ReviewRead: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note */
+            note: string;
+            /** Reason */
+            reason: string;
+            /** Shortlisted */
+            shortlisted: boolean | null;
         };
         /** ReviewSummary */
         ReviewSummary: {
@@ -1495,6 +1628,72 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    review_application_api_v1_applications__application_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_application_reviews_api_v1_applications__application_id__reviews_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_application_api_v1_applications__id__evaluate_post: {
         parameters: {
             query?: never;
