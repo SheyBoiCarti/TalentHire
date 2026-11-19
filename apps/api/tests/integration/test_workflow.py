@@ -12,8 +12,13 @@ from sqlalchemy import func, select
 
 from app import config
 from app.integrations.ai.errors import ProviderError
+from app.integrations.ai.mock import MockLLM
 from app.integrations.ai.ports import LLMRequest, ProviderConfig, StructuredResult
 from app.jobs.handlers.documents import KIND_DOCUMENT_EXTRACT
+from app.jobs.handlers.evaluate import KIND_APPLICATION_EVALUATE
+from app.jobs.handlers.index import KIND_PROFILE_INDEX
+from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
+from app.jobs.handlers.suggestions import KIND_VACANCY_SUGGEST
 from app.jobs.models import Job
 from app.jobs.queue import Queue
 from app.jobs.registry import registry
@@ -24,9 +29,10 @@ from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersi
 from app.modules.documents.models import Document, SourceBlock
 from app.modules.documents.storage import DocumentStore
 from app.modules.evaluation.models import Evaluation
-from app.modules.evaluation.scoring import CompatibilityKey
+from app.modules.evaluation.scoring import CompatibilityKey, comparable
+from app.modules.evaluation.service import EvaluationService
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
-from app.modules.retrieval.reindex import KIND_GENERATION_RECONCILE, ReindexService
+from app.modules.retrieval.reindex import ReindexService
 from app.modules.settings import service as settings_service
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import ConfigWrite, ProbeResult
@@ -251,7 +257,7 @@ def test_full_recruiter_workflow_lifecycle(client: Any, workflow_env: Any):
     assert len(apps) == 1
     assert apps[0]["index_status"] == "ready"
 
-    # 11. Request evaluation
+    # 11. Request evaluation for Jan 1 and verify deterministic processing
     eval_req = client.post(
         f"/api/v1/applications/{application_id}/evaluate",
         json={"as_of_date": "2025-01-01"},
@@ -262,7 +268,7 @@ def test_full_recruiter_workflow_lifecycle(client: Any, workflow_env: Any):
     ran = run_all_worker_jobs(ctx)
     assert ran >= 1
 
-    # 12. Verify evaluation results
+    # 12. Verify evaluation results for Jan 1
     app_after_eval = client.get(f"/api/v1/vacancies/{vacancy_id}/applications").json()["items"][0]
     evaluation_id = app_after_eval["current_evaluation_id"]
     assert evaluation_id is not None
@@ -274,6 +280,23 @@ def test_full_recruiter_workflow_lifecycle(client: Any, workflow_env: Any):
     sql_res = next(iter(eval_data["results"].values()))
     assert sql_res["state"] == "supported"
     assert "explicit_presence" in sql_res["reasons"]
+
+    # Evaluation on Jan 2 produces a compatible snapshot with identical compatibility_key
+    eval_req_jan2 = client.post(
+        f"/api/v1/applications/{application_id}/evaluate",
+        json={"as_of_date": "2025-01-02"},
+    )
+    assert eval_req_jan2.status_code in {200, 202}
+    ran = run_all_worker_jobs(ctx)
+    assert ran >= 1
+
+    app_after_eval2 = client.get(f"/api/v1/vacancies/{vacancy_id}/applications").json()["items"][0]
+    eval_id2 = app_after_eval2["current_evaluation_id"]
+    assert eval_id2 is not None
+    eval_resp2 = client.get(f"/api/v1/evaluations/{eval_id2}")
+    assert eval_resp2.status_code == 200
+    eval_data2 = eval_resp2.json()
+    assert eval_data["compatibility_key"] == eval_data2["compatibility_key"]
 
     # 13. Record review action (shortlist + note + reason)
     rev_resp = client.post(
@@ -300,7 +323,7 @@ def test_full_recruiter_workflow_lifecycle(client: Any, workflow_env: Any):
 
 
 def test_compatible_snapshots_dates(workflow_env: Any):
-    """Jan 1 and Jan 2 evaluations produce compatible snapshots (identical compatibility_key)."""
+    """Jan 1 and Jan 2 evaluations produce compatible snapshots (identical compatibility_key and comparable=True)."""
     vac_id = uuid.uuid4()
     crit_id = uuid.uuid4()
     gen_id = uuid.uuid4()
@@ -324,11 +347,21 @@ def test_compatible_snapshots_dates(workflow_env: Any):
     assert key1 == key2
     assert key1.model_dump() == key2.model_dump()
 
+    class MockSnapshot:
+        def __init__(self, key: CompatibilityKey, current: bool = True):
+            self.compatibility_key = key
+            self.current = current
 
-def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any):
+    snap1 = MockSnapshot(key1, current=True)
+    snap2 = MockSnapshot(key2, current=True)
+    assert comparable(snap1, snap2) is True
+
+
+def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any, monkeypatch: Any):
     """Changing embedding dimension triggers reindex, marks old evaluations current: false, preserves original document SHA, without re-invoking parser or LLM."""
     factory = workflow_env["factory"]
     ctx = workflow_env["ctx"]
+    queue = workflow_env["queue"]
     settings_svc = workflow_env["settings_service"]
 
     # 1. Initial configuration dim=2
@@ -453,6 +486,10 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any)
 
         app_id = app.id
         doc_id = doc.id
+        old_gen_id = gen.id
+        cand_id = cand.id
+        pv_id = pv.id
+        ev_id = ev.id
 
     # 3. Change embedding dimension from 2 to 3 with confirm_reindex=True
     settings_svc.save(
@@ -469,7 +506,7 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any)
         confirm_reindex=True,
     )
 
-    # 4. Verify old evaluation is marked stale (current: false) on application
+    # 4. Verify old evaluation is marked stale (current: false) on application and evaluation snapshot
     with factory() as session:
         app_after = session.get(Application, app_id)
         assert app_after is not None
@@ -480,7 +517,37 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any)
         assert doc_after is not None
         assert doc_after.sha256 == doc_sha  # Binary original SHA unchanged!
 
-    # 5. Process reindexing via ReindexService and verify worker executes without parser/LLM re-invocation
+    eval_svc = EvaluationService(factory)
+    old_eval_snapshot = eval_svc.get(ev_id)
+    assert old_eval_snapshot.current is False
+
+    # 5. Verify old jobs cannot publish: enqueue an old indexing job with superseded generation_id
+    with factory.begin() as session:
+        old_job = queue.enqueue(
+            session,
+            KIND_PROFILE_INDEX,
+            {"profile_id": str(pv_id), "candidate_id": str(cand_id), "generation_id": str(old_gen_id)},
+        )
+        old_job_id = old_job.id
+
+    ran_old = run_once(ctx, registry)
+    assert ran_old is True
+    with factory() as session:
+        failed_old_job = session.get(Job, old_job_id)
+        assert failed_old_job is not None
+        assert failed_old_job.status in {"failed", "dead"}
+        assert failed_old_job.safe_error == "stale_revision"
+
+    # 6. Process reindexing via ReindexService and verify worker executes with zero re-parsing / LLM calls
+    def fail_llm(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("LLM should not be called during reindexing")
+
+    def fail_parser(*args: Any, **kwargs: Any) -> Any:
+        raise AssertionError("Parser should not be called during reindexing")
+
+    monkeypatch.setattr(MockLLM, "generate_structured_output", fail_llm)
+    monkeypatch.setattr("app.modules.documents.parsers.parse_file", fail_parser)
+
     reindex_service = ReindexService(factory)
     with factory.begin() as session:
         setting = session.get(AISetting, 1)
@@ -623,7 +690,9 @@ def test_hostile_upload_origin_rejected_before_writes(client: Any, workflow_env:
         assert session.scalar(select(func.count(Job.id))) == 0
 
 
-def test_secrets_absent_from_responses_and_storage(client: Any, workflow_env: Any):
+def test_secrets_absent_from_responses_and_storage(
+    client: Any, workflow_env: Any, caplog: pytest.LogCaptureFixture
+):
     """Secrets are absent from HTTP responses, stored records, and logs."""
     factory = workflow_env["factory"]
 
@@ -654,8 +723,20 @@ def test_secrets_absent_from_responses_and_storage(client: Any, workflow_env: An
         assert "super-secret-key-12345" not in setting_str
         assert "key_ref" in setting.llm
 
+    # 3. Check logs: plaintext secret absent from captured logs
+    assert "super-secret-key-12345" not in caplog.text
+
 
 def test_fixture_helpers_call_real_entrypoints():
     """Verify registry contains all required production job handlers."""
-    assert KIND_DOCUMENT_EXTRACT in registry.kinds()
-    assert KIND_GENERATION_RECONCILE in registry.kinds()
+    expected_kinds = {
+        KIND_DOCUMENT_EXTRACT,
+        KIND_APPLICATION_EVALUATE,
+        KIND_PROFILE_INDEX,
+        KIND_GENERATION_RECONCILE,
+        KIND_VACANCY_SUGGEST,
+    }
+    assert expected_kinds.issubset(set(registry.kinds()))
+    for kind in expected_kinds:
+        handler = registry.resolve(kind)
+        assert callable(handler)
