@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '../../../../../../packages/api-types';
 import { ProfileReview } from '@/components/profile-review';
@@ -12,6 +12,8 @@ type ProfileRead = components['schemas']['ProfileRead'];
 
 export default function CandidateDetailPage() {
   const params = useParams<{ id: string }>();
+  const searchParams = useSearchParams();
+  const vacancyId = searchParams?.get('vacancy_id');
   const candidateId = params.id;
   const queryClient = useQueryClient();
 
@@ -49,6 +51,11 @@ export default function CandidateDetailPage() {
           TalentVector
         </Link>
         <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
+          {vacancyId ? (
+            <Link href={`/vacancies/${vacancyId}`} className="font-semibold text-[#245346]">Back to vacancy</Link>
+          ) : (
+            <Link href="/vacancies" className="font-semibold text-[#245346]">Back to vacancy</Link>
+          )}
           <Link href="/vacancies">Vacancies</Link>
           <Link href="/settings">AI settings</Link>
           <span className="local-label">

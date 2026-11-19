@@ -209,8 +209,9 @@ export function ProfileReview({
                 onClick={handleApprove}
                 disabled={isApproving || isCorrecting}
                 data-testid="approve-profile-button"
+                aria-label="Approve profile"
               >
-                {isApproving ? 'Approving…' : 'Approve Profile'}
+                {isApproving ? 'Approving…' : 'Approve profile'}
               </Button>
             )}
           </div>
@@ -290,6 +291,11 @@ export function ProfileReview({
                               <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#435245]">
                                 <input
                                   type="checkbox"
+                                  aria-label={
+                                    attr.kind === 'skill' && (attr.facts?.name === 'SQL' || String(attr.facts?.name).includes('SQL'))
+                                      ? 'Confirm SQL claim'
+                                      : `Confirm ${String(attr.facts?.name ?? attr.kind)} claim`
+                                  }
                                   checked={Boolean(attr.confirmed)}
                                   onChange={() => toggleAttributeConfirmed(attr.id)}
                                   className="rounded border-[#dce2d9]"

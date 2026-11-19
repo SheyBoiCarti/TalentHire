@@ -1,0 +1,53 @@
+{
+  "synthetic": true,
+  "files": {
+    "synthetic-sql.pdf": {
+      "sha256": "d3bc99f87e927819c29d93c2efa7f62c061d6480cac42a7d9cb69d7c8c8a62f5",
+      "size_bytes": 678,
+      "claims": [
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "SQL"
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 0,
+              "end": 18,
+              "excerpt": "Built SQL reports."
+            }
+          ],
+          "claim_context": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "individual",
+            "negated": false
+          }
+        }
+      ],
+      "vector_inputs": [
+        "Built SQL reports.",
+        "SQL",
+        "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"sql\",\"name\":\"SQL\"},\"kind\":\"skill\",\"name\":\"sql\"}"
+      ]
+    }
+  },
+  "allowed_sha256": [
+    "d3bc99f87e927819c29d93c2efa7f62c061d6480cac42a7d9cb69d7c8c8a62f5"
+  ],
+  "allowed_text_sha256": [
+    "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
+    "4ec7c53222c8a758c722e2111541035ce700d5ae7bd0898c5f1b1a743e6450fd",
+    "aa243ee05214f9a9a856f4dfd5bdce6c9298db35d7b0aa012005fac1b8c362a5",
+    "3794611cb6eb5ba9bc3ca02e5b9dc696ee3778f3e573ca71d2b86bb32d8495a8",
+    "9996c56eb2d51c2c6ded2678d3401aa74b80f23be02f19143685be9aeefcee63",
+    "0718433c82ebbd5359d9b00e4357f69983f0e2bdc07354e388109096a9550a59",
+    "5dabd7352aa811afe1f57d6c3cb585c24e8533379b4184e42fb7989d0ca9e908",
+    "32ddbee0ff6d4a91413700f9dbe5a28fcbecbc99aab99174ee0928188ea4c031"
+  ],
+  "vector_inputs": [
+    "Built SQL reports.",
+    "SQL",
+    "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"sql\",\"name\":\"SQL\"},\"kind\":\"skill\",\"name\":\"sql\"}"
+  ]
+}

@@ -12,6 +12,7 @@ services:
     ports: !reset []
     environment:
       APP_ENV: test
+      APP_DEMO_MODE: synthetic
   e2e:
     profiles: [test]
     build:

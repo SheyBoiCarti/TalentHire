@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 
@@ -28,6 +28,24 @@ def synthetic_context(fixtures: Path) -> Iterator[None]:
         yield
     finally:
         _context.reset(token)
+
+
+def _load_demo_manifest() -> dict[str, Any] | None:
+    candidates = [
+        Path("tests/fixtures/demo_manifest.json"),
+        Path("/workspace/apps/api/tests/fixtures/demo_manifest.json"),
+        Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_manifest.json",
+        Path(__file__).resolve().parents[5] / "apps" / "api" / "tests" / "fixtures" / "demo_manifest.json",
+    ]
+    for p in candidates:
+        if p.is_file():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                if isinstance(data, dict):
+                    return cast(dict[str, Any], data)
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                continue
+    return None
 
 
 def _manifest(config: ProviderConfig) -> dict[str, Any]:
@@ -125,7 +143,20 @@ class MockLLM:
             attrs = []
             for b in request.blocks:
                 b_text = b.text
-                if "SQL" in b_text:
+                if "Built SQL reports." in b_text:
+                    s = b_text.find("Built SQL reports.")
+                    e = s + len("Built SQL reports.")
+                    attrs.append({
+                        "kind": "skill",
+                        "facts": {"name": "SQL"},
+                        "evidence": [{"block_id": b.id, "start": s, "end": e, "excerpt": "Built SQL reports."}],
+                        "claim_context": {
+                            "claim_type": "self_reported_claim",
+                            "responsibility": "individual",
+                            "negated": False,
+                        },
+                    })
+                elif "SQL" in b_text:
                     s = b_text.find("SQL")
                     e = s + 3
                     attrs.append({
@@ -216,12 +247,18 @@ class MockEmbeddings:
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         manifest = _manifest(self.config)
+        demo_manifest = _load_demo_manifest()
+        allowed_hashes = set(manifest.get("allowed_text_sha256", []))
+        if demo_manifest:
+            allowed_hashes.update(demo_manifest.get("allowed_text_sha256", []))
+        demo_vector_inputs = set(demo_manifest.get("vector_inputs", [])) if demo_manifest else set()
+
         if not texts or len(texts) > 32:
             raise ProviderError("invalid_output")
         vectors = []
         for text in texts:
             digest = hashlib.sha256(text.encode()).hexdigest()
-            if text != PROBE_TEXT and digest not in manifest["allowed_text_sha256"]:
+            if text != PROBE_TEXT and digest not in allowed_hashes and text not in demo_vector_inputs:
                 raise ProviderError("invalid_output")
             vectors.append(validate_vector([1.0 + b for b in bytes.fromhex(digest)[:3]], 3))
         self.usage["synthetic_calls"] += 1

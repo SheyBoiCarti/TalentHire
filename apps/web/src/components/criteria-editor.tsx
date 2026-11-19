@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { components } from '../../../../packages/api-types';
 import { Button } from '@/components/ui/button';
 
@@ -259,17 +259,21 @@ export function CriteriaEditor({
   expectedRevision,
   disabled,
   onSave,
+  onApprove,
   saving,
   error,
   populatedProposals,
+  onPopulatedProposalsConsumed,
 }: {
   initial: Criterion[];
   expectedRevision: number;
   disabled?: boolean;
   onSave: (criteria: Criterion[], expectedRevision: number) => Promise<void>;
+  onApprove?: (criteria: Criterion[], expectedRevision: number) => Promise<void>;
   saving: boolean;
   error: string | null;
   populatedProposals?: ProposedCriterion[] | null;
+  onPopulatedProposalsConsumed?: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>(() => (initial.length ? initial.map(fromCriterion) : [newRow()]));
   const [appliedProposals, setAppliedProposals] = useState<ProposedCriterion[] | null>(null);
@@ -286,7 +290,15 @@ export function CriteriaEditor({
       );
       return isBlank ? newRows : [...prev, ...newRows];
     });
+  } else if (!populatedProposals && appliedProposals !== null) {
+    setAppliedProposals(null);
   }
+
+  useEffect(() => {
+    if (populatedProposals && populatedProposals.length > 0) {
+      onPopulatedProposalsConsumed?.();
+    }
+  }, [populatedProposals, onPopulatedProposalsConsumed]);
   const [localError, setLocalError] = useState<string | null>(null);
   const activeTotal = useMemo(
     () => rows.filter((row) => row.priority !== 'optional').reduce((sum, row) => sum + row.weight, 0),
@@ -337,6 +349,35 @@ export function CriteriaEditor({
       await onSave(rows.map(toCriterion), expectedRevision);
     } catch (failure) {
       setLocalError(failure instanceof Error ? failure.message : 'Saving the criteria draft failed.');
+    }
+  };
+
+  const submitApprove = async () => {
+    setLocalError(null);
+    if (activeTotal !== 100) {
+      setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
+      return;
+    }
+    if (overlapping.length > 0) {
+      setLocalError(`Duplicate skills detected: ${overlapping.join(', ')}. Combine them into one criterion.`);
+      return;
+    }
+    if (
+      rows.some(
+        (row) =>
+          DURATION_STRATEGIES.includes(row.strategy) &&
+          (row.config.accepted_work_types.length === 0 || !Number.isInteger(row.config.minimum_months)),
+      )
+    ) {
+      setLocalError('Duration criteria need whole months and at least one accepted work type.');
+      return;
+    }
+    try {
+      if (onApprove) {
+        await onApprove(rows.map(toCriterion), expectedRevision);
+      }
+    } catch (failure) {
+      setLocalError(failure instanceof Error ? failure.message : 'Approving criteria failed.');
     }
   };
 
@@ -393,8 +434,21 @@ export function CriteriaEditor({
                 </select>
               </div>
               <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-weight`}>{prefix} weight</label>
-                <input id={`criterion-${index}-weight`} className={inputClass} type="number" min={0} max={100} step={1} value={row.weight} disabled={row.priority === 'optional'} onChange={(event) => update(index, { weight: Number(event.target.value) })} />
+                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-weight`}>
+                  {rows.length === 1 ? 'Weight' : `${prefix} weight`}
+                </label>
+                <input
+                  id={`criterion-${index}-weight`}
+                  aria-label={rows.length === 1 ? 'Weight' : `${prefix} weight`}
+                  className={inputClass}
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={row.weight}
+                  disabled={row.priority === 'optional'}
+                  onChange={(event) => update(index, { weight: Number(event.target.value) })}
+                />
               </div>
               <div className="flex items-end">
                 <Button type="button" variant="outline" disabled={disabled || saving || rows.length === 1} onClick={() => setRows((current) => current.filter((_, position) => position !== index))}>
@@ -491,6 +545,15 @@ export function CriteriaEditor({
         <Button type="button" disabled={disabled || saving} onClick={() => void submit()}>
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
+        {onApprove && (
+          <Button
+            type="button"
+            disabled={disabled || saving || activeTotal !== 100}
+            onClick={() => void submitApprove()}
+          >
+            {saving ? 'Approving…' : 'Approve criteria'}
+          </Button>
+        )}
       </div>
       {rows.length > 0 && activeTotal !== 100 && (
         <p className="text-xs text-[#68746a]">Active weights must total 100 before the draft can be saved or approved.</p>

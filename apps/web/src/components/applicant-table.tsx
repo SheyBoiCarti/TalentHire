@@ -301,7 +301,7 @@ export function ApplicantTable({
                             : 'bg-[#f7f7f7] text-[#737373] border border-[#e5e5e5]'
                         }`}
                       >
-                        {app.index_status}
+                        {app.index_status === 'ready' ? 'Index ready' : app.index_status}
                       </span>
                       {app.index_status === 'unconfigured' && (
                         <Link
@@ -358,6 +358,15 @@ export function ApplicantTable({
                             aria-label={`View details for ${app.candidate_display_name}`}
                           >
                             Details
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailAppId(app.id)}
+                            aria-label="View evaluation"
+                          >
+                            View evaluation
                           </Button>
                           <Button
                             type="button"

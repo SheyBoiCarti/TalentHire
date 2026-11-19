@@ -30,9 +30,11 @@ function isConflict(failure: unknown): boolean {
 function VacancyDescriptionForm({
   vacancy,
   onConflict,
+  onSaved,
 }: {
   vacancy: VacancyRead;
   onConflict: () => void;
+  onSaved?: (msg: string) => void;
 }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(vacancy.title);
@@ -46,7 +48,11 @@ function VacancyDescriptionForm({
         body: JSON.stringify({ title, description, expected_revision: vacancy.revision }),
       }),
     onSuccess: () => {
-      setMessage('Vacancy saved.');
+      if (onSaved) {
+        onSaved('Vacancy saved.');
+      } else {
+        setMessage('Vacancy saved.');
+      }
       void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancy.id] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
     },
@@ -75,7 +81,13 @@ function VacancyDescriptionForm({
       </div>
       {message && <p role="status" className="text-sm text-[#345b43]">{message}</p>}
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={save.isPending || title.trim() === ''}>{save.isPending ? 'Saving…' : 'Save vacancy'}</Button>
+        <Button
+          type="submit"
+          aria-label="Save description"
+          disabled={save.isPending || title.trim() === ''}
+        >
+          {save.isPending ? 'Saving…' : 'Save description'}
+        </Button>
         {vacancy.status === 'open' && (
           <Button
             type="button"
@@ -149,6 +161,17 @@ export default function VacancyWorkspacePage() {
   const applications = useQuery({
     queryKey: ['applications', vacancyId],
     queryFn: () => request<ApplicationList>(`/vacancies/${vacancyId}/applications`),
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      const hasPending = items.some(
+        (app) =>
+          app.index_status === 'pending' ||
+          app.index_status === 'running' ||
+          app.latest_job?.status === 'queued' ||
+          app.latest_job?.status === 'running'
+      );
+      return hasPending ? 1000 : 3000;
+    },
   });
 
   const saveDraft = useMutation({
@@ -160,6 +183,7 @@ export default function VacancyWorkspacePage() {
       }),
     onSuccess: () => {
       setConflict(false);
+      setPopulatedProposals(null);
       setMessage('Criteria draft saved.');
       void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
@@ -179,6 +203,7 @@ export default function VacancyWorkspacePage() {
       }),
     onSuccess: () => {
       setConflict(false);
+      setPopulatedProposals(null);
       setMessage('Criteria approved and made immutable.');
       void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
@@ -279,7 +304,7 @@ export default function VacancyWorkspacePage() {
         <>
           <section className="workspace-card mb-8" aria-labelledby="vacancy-details">
             <div className="card-heading"><span className="section-index">01 / DESCRIPTION</span><span className="phase-label">Description revision {data.description_revision}</span></div>
-            <VacancyDescriptionForm key={data.revision} vacancy={data} onConflict={() => setConflict(true)} />
+            <VacancyDescriptionForm key={data.revision} vacancy={data} onConflict={() => setConflict(true)} onSaved={(msg) => setMessage(msg)} />
           </section>
 
           <section className="workspace-card mb-8" aria-labelledby="criteria-title">
@@ -301,25 +326,23 @@ export default function VacancyWorkspacePage() {
                 initial={draftCriteria}
                 expectedRevision={data.revision}
                 disabled={data.status !== 'open'}
-                saving={saveDraft.isPending}
+                saving={saveDraft.isPending || approve.isPending}
                 error={null}
                 onSave={async (criteria, expectedRevision) => {
                   await saveDraft.mutateAsync({ criteria, expectedRevision });
                 }}
+                onApprove={async (criteria) => {
+                  const freshVacancy = await request<VacancyRead>(`/vacancies/${vacancyId}`);
+                  const draft = await request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/draft`, {
+                    method: 'PUT',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ criteria, expected_revision: freshVacancy.revision }),
+                  });
+                  await approve.mutateAsync({ versionId: draft.id, expectedRevision: freshVacancy.revision + 1 });
+                }}
                 populatedProposals={populatedProposals}
+                onPopulatedProposalsConsumed={() => setPopulatedProposals(null)}
               />
-              {data.latest_draft && (
-                <div className="flex flex-wrap items-center gap-3 border-t border-[#e9ede5] pt-4">
-                  <Button
-                    type="button"
-                    disabled={approve.isPending || data.status !== 'open'}
-                    onClick={() => approve.mutate({ versionId: data.latest_draft!.id, expectedRevision: data.revision })}
-                  >
-                    {approve.isPending ? 'Approving…' : 'Approve criteria'}
-                  </Button>
-                  <span className="text-xs text-[#68746a]">Approval is immutable; later edits create a new draft.</span>
-                </div>
-              )}
             </div>
           </section>
 

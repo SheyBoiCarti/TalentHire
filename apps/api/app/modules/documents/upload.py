@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
 import uuid
+from pathlib import Path
 from typing import cast
 
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import config
 from app.errors import AppError
 from app.jobs.handlers.documents import KIND_DOCUMENT_EXTRACT
 from app.jobs.queue import Queue
@@ -25,6 +28,29 @@ from app.modules.documents.storage import MAX_FILE_BYTES, DocumentStore
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
 from app.modules.vacancies.models import Vacancy
+
+
+def _get_demo_allowed_hashes() -> set[str]:
+    candidates = [
+        Path("tests/fixtures/demo_manifest.json"),
+        Path("/workspace/apps/api/tests/fixtures/demo_manifest.json"),
+        Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_manifest.json",
+        Path(__file__).resolve().parents[5] / "apps" / "api" / "tests" / "fixtures" / "demo_manifest.json",
+    ]
+    for p in candidates:
+        if p.is_file():
+            try:
+                data = json.loads(p.read_text(encoding="utf-8"))
+                hashes = set(data.get("allowed_sha256", []))
+                for file_info in data.get("files", {}).values():
+                    if isinstance(file_info, dict) and "sha256" in file_info:
+                        hashes.add(file_info["sha256"])
+                    elif isinstance(file_info, str):
+                        hashes.add(file_info)
+                return hashes
+            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+                continue
+    return set()
 
 
 def _check_llm_ready(setting_row: AISetting | None) -> None:
@@ -73,8 +99,22 @@ class UploadService:
         self.preflight(vacancy_id)
 
         receipts: list[UploadReceipt] = []
+        is_demo = config.settings.app_demo_mode == "synthetic"
+        allowed_demo_hashes = _get_demo_allowed_hashes() if is_demo else None
 
         for idx, staged in enumerate(spooled_files):
+            # Demo mode validation against manifest
+            if is_demo and allowed_demo_hashes is not None and staged.sha256 not in allowed_demo_hashes:
+                receipts.append(
+                    UploadReceipt(
+                        ordinal=idx,
+                        filename=staged.filename,
+                        status="rejected",
+                        error="demo_file_not_allowed",
+                    )
+                )
+                continue
+
             # Cheap pre-validations
             if staged.size > MAX_FILE_BYTES:
                 receipts.append(

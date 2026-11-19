@@ -98,25 +98,33 @@ export function CriteriaSuggestions({
   return (
     <div className="grid gap-4" aria-label="Criteria Suggestions from Description">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button
-          type="button"
-          disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
-          onClick={() => requestSuggestions.mutate()}
-        >
-          {isSuggesting
-            ? jobStatus === 'running'
-              ? 'Analyzing description…'
-              : 'Queueing suggestions…'
-            : 'Suggest Criteria from Description'}
-        </Button>
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
+            onClick={() => requestSuggestions.mutate()}
+          >
+            {isSuggesting
+              ? jobStatus === 'running'
+                ? 'Analyzing description…'
+                : 'Queueing suggestions…'
+              : 'Suggest Criteria from Description'}
+          </Button>
+          {proposals.length > 0 && !isSuggesting && (
+            <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
+              Suggestions ready
+            </span>
+          )}
+        </div>
         {proposals.length > 0 && (
           <Button
             type="button"
             variant="outline"
+            aria-label="Use suggestions"
             disabled={disabled}
             onClick={handleCopyAll}
           >
-            Copy all to editor
+            Use suggestions
           </Button>
         )}
       </div>

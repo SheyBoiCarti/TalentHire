@@ -113,11 +113,12 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false }: Up
 
       <form onSubmit={handleUpload} className="flex flex-wrap items-center gap-3">
         <label htmlFor="cv-upload-input" className="sr-only">
-          Upload CV files (PDF or DOCX)
+          CV files
         </label>
         <input
           id="cv-upload-input"
           ref={fileInputRef}
+          aria-label="CV files"
           type="file"
           multiple
           accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -176,12 +177,20 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false }: Up
                           </span>
                         )}
                         {receipt.candidate_id && (
-                          <Link
-                            href={`/candidates/${receipt.candidate_id}`}
-                            className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]"
-                          >
-                            View candidate
-                          </Link>
+                          <div className="flex items-center gap-2">
+                            <Link
+                              href={`/candidates/${receipt.candidate_id}?vacancy_id=${vacancyId}`}
+                              className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]"
+                            >
+                              Review profile
+                            </Link>
+                            <Link
+                              href={`/candidates/${receipt.candidate_id}`}
+                              className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]"
+                            >
+                              View candidate
+                            </Link>
+                          </div>
                         )}
                       </>
                     ) : (

@@ -27,7 +27,12 @@ test.describe('recruiter applicant workspace', () => {
     await page.getByLabel('Vacancy title').fill('Workspace Test Vacancy');
     await page.getByLabel('Description (optional)').fill('Role for testing recruiter workspace.');
     await page.getByRole('button', { name: 'Create vacancy' }).click();
-    await page.getByRole('link', { name: 'Open workspace' }).click();
+    const row = page
+      .getByRole('list', { name: 'Vacancy list' })
+      .getByRole('listitem')
+      .filter({ hasText: 'Workspace Test Vacancy' });
+    await expect(row).toBeVisible();
+    await row.getByRole('link', { name: 'Open workspace' }).click();
 
     // 2. Verify readiness notice when settings are unconfigured
     await expect(page.getByText('AI settings are not fully configured')).toBeVisible();
