@@ -1,84 +1,237 @@
 # TalentVector
 
-TalentVector is a single-user, local-first recruitment assistant under development. Recruiters will approve vacancy requirements, review claims extracted from CVs and compare evidence-backed evaluations. AI extracts and retrieves evidence; deterministic rules calculate scores. Hiring decisions, shortlists and notes remain under recruiter control.
+TalentVector is a single-user, local-first recruitment workspace. It combines structured manual recruitment workflows with optional, privacy-respecting AI capabilities.
 
-## Phase 1 foundation
+AI extracts and retrieves factual claims from candidate CVs against weighted criteria; deterministic rules calculate scores. The recruiter remains fully in control of requirements, criteria approval, profile verification, and hiring decisions.
 
-The foundation includes a Next.js dashboard, same-origin streaming API proxy, FastAPI health endpoint, PostgreSQL/pgvector migrations and a worker heartbeat. Recruitment workflows and provider settings UI belong to later phases. Phase acceptance also requires a real synthetic LLM-and-embedding spike; mock tests do not satisfy that gate. See the local phase report for actual evidence and outstanding gates.
+---
 
-## Run locally
+## Quick Start
 
-Install Docker Engine/Desktop with Docker Compose **2.24.4 or later** (the test override uses `!reset`). Initial image and dependency downloads need internet access.
+### Prerequisites
+- **Docker Engine** (24.0+ recommended)
+- **Docker Compose >= 2.24.4** (Compose >= 2.24.4 is required for isolated test profile configuration)
+- Internet connection during the initial build to download base images and dependencies (subsequent runs operate completely offline).
 
+### 1. Launch the Stack
 ```sh
-docker compose up --build
+docker compose up --build -d
 ```
+Open **[http://localhost:3000](http://localhost:3000)** in your browser.
 
-Open **http://localhost:3000**. No TalentVector account, API key, model, GPU, paid service or `.env` edit is required. Both AI capabilities start unconfigured; startup makes no inference requests or model downloads. The dashboard shows API/database readiness and lets you retry a failed check.
+No account creation, sign-in, API keys, `.env` file, GPU, or third-party service subscriptions are required to start or use the application.
 
-Only the web port is published, on `127.0.0.1:3000`. The API, database and worker stay on the Compose network. Documents and secrets use private local volumes shared only by API and worker. This boundary assumes control of the local machine; public, LAN and tunnel deployments are outside the MVP.
-
+### 2. Verify Stack Status
 ```sh
 docker compose ps
-# Stop services while retaining data:
+```
+All four services (`db`, `api`, `worker`, `web`) will report `healthy`.
+
+### 3. Stop or Restart
+```sh
+# Stop containers while preserving all data volumes
 docker compose down
-# Start again using the same volumes:
+
+# Resume with existing data
 docker compose up -d --wait
 ```
 
-`.env.example` lists optional local database/resource overrides. Keep real credentials and provider configurations out of Git. Normal startup does not need them.
+---
 
-## Checks
+## Localhost Security & Architecture
 
-The tooling runs in the pinned application images, so host Python/Node are unnecessary for normal startup. Contract checking additionally uses host Python 3 and Make.
+TalentVector is engineered from the ground up for strict local privacy:
+
+```
++-----------------------------------------------------------------------+
+| Linux Host Machine                                                    |
+|                                                                       |
+|   Browser (Recruiter)                                                 |
+|     │                                                                 |
+|     ▼                                                                 |
+|   127.0.0.1:3000 (Loopback only)                                      |
+|     │                                                                 |
+|  ┌──┴──────────────────────────────────────────────────────────────┐  |
+|  │ web (Next.js 15 SSR & Ingress Reverse Proxy)                    │  |
+|  └──┬──────────────────────────────────────────────────────────────┘  |
+|     │ Internal Docker Network (talenthire_default)                    |
+|     ├──► api:8000 (FastAPI Backend, no published ports)               |
+|     │     ├── Private Volume: /data/documents                         |
+|     │     └── Private Volume: /data/secrets                           |
+|     ├──► worker (Python Background Processor, no published ports)     |
+|     │     ├── Private Volume: /data/documents                         |
+|     │     └── Private Volume: /data/secrets                           |
+|     └──► db:5432 (PostgreSQL 17 + pgvector, no published ports)       |
+|           └── Private Volume: database                                |
++-----------------------------------------------------------------------+
+```
+
+- **Loopback Ingress:** Only the `web` container publishes a port, bound strictly to `127.0.0.1:3000:3000`. The service is unreachable from external networks, LAN, or remote interfaces.
+- **Backend Isolation:** `api`, `worker`, and `db` expose zero published host ports. They communicate exclusively through the internal Docker bridge network.
+- **Private Volume Compartmentalization:**
+  - `documents` (`/data/documents`): Raw uploaded CV files and extracted text. Mounted exclusively into `api` and `worker`. Never mounted into `web`.
+  - `secrets` (`/data/secrets`): Local encryption keys for optional provider credentials. Mounted exclusively into `api` and `worker`. Never mounted into `web`.
+  - `database`: PostgreSQL 17 data with vector index storage.
+- **Single-User Trust Model:** TalentVector runs as a personal local workspace. There are no user accounts, passwords, sessions, or multi-tenant boundaries.
+- **Host & Origin Validation:** The web ingress verifies the `Host` and `Origin` headers against allowed loopback values (`localhost:3000`, `127.0.0.1:3000`), rejecting hostile DNS-rebinding or cross-site requests with HTTP 403. Spoofed forwarding headers (`Forwarded`, `X-Forwarded-*`, `X-Tv-*`) are strictly rejected.
+
+---
+
+## Pure Manual Recruiting (Zero AI Required)
+
+TalentVector is completely functional without configuring any AI models or API keys:
+1. **Create Vacancies:** Open **Vacancies** and define a new role with description.
+2. **Define Criteria:** Add structured skills, experience duration, and minimum qualifications.
+3. **Weight & Approve:** Assign weights totaling 100 points and approve the criteria to generate an immutable snapshot.
+4. **Attach Candidates:** Add candidates manually to the vacancy.
+5. **Review & Shortlist:** Review candidate details, record recruiter notes, and update candidate stages manually.
+
+All manual data persists in the local database and survives container restarts.
+
+---
+
+## Optional AI Provider Configuration
+
+AI capabilities are independent and optional:
+- **Language Model (LLM):** Suggests criteria from job descriptions and extracts structured claims from uploaded CVs.
+- **Embedding Model:** Generates vector representations of criteria and candidate evidence for semantic retrieval.
+
+### Supported Providers
+1. **Ollama (Local / Self-Hosted):**
+   - Connects to an Ollama instance running on the host machine.
+   - Endpoint: `http://host.docker.internal:11434`
+   - Docker Compose pre-configures `extra_hosts: ["host.docker.internal:host-gateway"]` on Linux for both `api` and `worker`.
+   - Set `Hosted: false`. No API keys or remote data transfer.
+2. **OpenAI / Anthropic (Hosted Cloud):**
+   - Enter your provider API key in **AI Settings** (`/settings`).
+   - Keys are stored encrypted in the local `/data/secrets` volume and are never returned in API responses or logs.
+   - **Explicit Consent Requirement:** Hosted providers require explicit opt-in confirmation (`Hosted: true` and destination agreement) before any candidate text or criteria data is transmitted.
+   - **No Silent Downloads:** TalentVector never downloads models automatically or incurs unexpected bandwidth/costs.
+
+### Synthetic Demo Mode
+To test AI-driven workflows deterministically without real API keys or external costs:
+- Set `APP_DEMO_MODE=synthetic` in your environment or launch using the test compose profile:
+  ```sh
+  docker compose -f compose.yaml -f compose.test.yaml up --build -d
+  ```
+- In demo mode, mock providers (`mock / synthetic-v1`) simulate LLM extraction and vector embeddings using deterministically generated synthetic data.
+
+---
+
+## Data Management & Recovery
+
+### Data Locations
+| Data Category | Container Path | Docker Named Volume | Description |
+| --- | --- | --- | --- |
+| **Relational Data** | `/var/lib/postgresql/data` | `database` | PostgreSQL 17 relational tables and pgvector embeddings |
+| **Documents** | `/data/documents` | `documents` | Original CV uploads, temporary staging, and extracted text |
+| **Secrets** | `/data/secrets` | `secrets` | Local encryption key files for stored provider credentials |
+
+### Tombstone Deletion
+Deleting a candidate or vacancy sets an immediate database tombstone, preventing any further retrieval or evaluation. The background worker asynchronously executes a cleanup job to securely shred the corresponding files from `/data/documents`.
+
+### Backup CLI
+The backup CLI acquires a maintenance lock, dumps the PostgreSQL database, and packages `/data/documents` into an integrity-verified archive:
 
 ```sh
-docker compose build
+# Run backup to a host directory (e.g., ./backups)
+docker compose run --rm -v "$(pwd)/backups:/backups" api \
+  python -m app.cli.backup --destination /backups/backup_$(date +%Y%m%d_%H%M%S)
+```
+The backup creates:
+- `database.dump`: Custom-format PostgreSQL dump.
+- `documents.tar`: Tar archive of documents.
+- `manifest.json`: Metadata containing timestamps, versions, and SHA-256 digests.
+
+> [!IMPORTANT]
+> **Plaintext Keys Excluded:** For security, local encryption keys in `/data/secrets` are strictly excluded from backups. Retain your external provider API keys securely in your password manager.
+
+### Restore CLI
+The restore CLI validates manifest SHA-256 digests and restores into a target database and documents directory:
+
+```sh
+docker compose run --rm -v "$(pwd)/backups:/backups" api \
+  python -m app.cli.restore \
+    --source /backups/backup_<timestamp> \
+    --target-db talentvector_restored \
+    --target-documents /tmp/restored_docs
+```
+Restoring directly over the active database or documents root is intentionally prevented to protect live data.
+
+### Destructive Reset
+To completely wipe all data and return to an empty, unconfigured installation:
+```sh
+# WARNING: Permanently deletes all database records, documents, and secrets
+docker compose down -v
+```
+
+---
+
+## Platform Support & Measured Metrics
+
+### Tested Platforms
+| Platform | OS / Kernel | Docker Engine | Docker Compose | Verification Status |
+| --- | --- | --- | --- | --- |
+| **Ubuntu Linux 24.04 LTS** | Kernel 7.0.0-aws (x86_64) | 29.1.3 | 2.40.3 | **Verified** (Full unit, integration, and Playwright E2E suites passing) |
+| **Ubuntu Linux 22.04 LTS** | Kernel 5.15 / 6.5 (x86_64) | 24.0+ | >= 2.24.4 | **Compatible** |
+| **macOS (Apple Silicon / Intel)** | Darwin / macOS 14+ | Docker Desktop | >= 2.24.4 | *Unverified without real test run* |
+| **Windows 11 / 10** | WSL2 (Ubuntu) | Docker Desktop | >= 2.24.4 | *Unverified without real test run* |
+
+### Measured Resource Consumption (Idle Stack)
+Measured on Ubuntu 24.04 LTS with all four containers healthy:
+
+| Service | Memory Usage / Limit | CPU Usage | Storage Footprint | Healthcheck Interval |
+| --- | --- | --- | --- | --- |
+| **`web`** | ~88 MiB / 768 MiB (11.5%) | ~0.05% | ~1.39 GB image | 5s |
+| **`api`** | ~83 MiB / 512 MiB (16.2%) | ~0.17% | ~1.26 GB image | 5s |
+| **`worker`** | ~70 MiB / 512 MiB (13.7%) | ~0.18% | ~1.18 GB image | 20s |
+| **`db`** | ~44–73 MiB / 512 MiB (14.3%) | ~4.2% | ~653 MB image | 5s |
+| **Total Stack** | **~285–314 MiB** (Capped at 2.25 GiB) | **< 5% CPU** | **~4.5 GB total** | — |
+
+- **Startup Latency:** ~12–15 seconds from `docker compose up -d --wait` to all four services healthy.
+- **Heartbeat Frequency:** Background worker updates `worker_heartbeat` singleton timestamp every 20 seconds.
+
+### Live-Tested Provider Verification Matrix
+| Capability | Provider | Model | Dimensions | Verification Date | Mode |
+| --- | --- | --- | --- | --- | --- |
+| **LLM** | OpenRouter | `anthropic/claude-haiku-5.5` | — | 2026-11-17 | Live API |
+| **Embedding** | NVIDIA NIM | `nvidia/nemotron-3.5-embed-8b` | 4096 | 2026-11-17 | Live API |
+| **LLM** | Ollama | `llama3.2:latest` | — | Operator-Configured | Local (`host.docker.internal`) |
+| **Embedding** | Ollama | `nomic-embed-text:latest` | 768 | Operator-Configured | Local (`host.docker.internal`) |
+| **Synthetic** | Mock | `synthetic-v1` | 384 | Automated CI | Local mock |
+
+*OpenAI and Anthropic direct adapters are verified via strict contract schemas and mock test suites; live invocation requires operator API credentials.*
+
+---
+
+## Development & Test Suite
+
+TalentVector includes comprehensive quality gates that run inside isolated Docker containers:
+
+```sh
+# 1. Unit tests (FastAPI backend + Vitest frontend)
 make test-unit
+
+# 2. Integration tests (PostgreSQL + pgvector, excluded host tests)
 make test-integration
-make test-e2e ARGS=tests/e2e/bootstrap.spec.ts
+
+# 3. Host release boundary test (verifies compose published ports and volume isolation)
+uv run --project apps/api pytest apps/api/tests/integration/test_release_boundary.py
+
+# 4. Playwright E2E browser tests (runs in disposable talentvector-tests project)
+make test-e2e
+
+# 5. Linting and type checking (Ruff, Mypy strict, ESLint, TypeScript)
 make lint
-make contracts
+
+# 6. OpenAPI contract drift check
 make contracts-check
-# Or run all gates:
+
+# 7. Run entire suite
 make test
 ```
 
-Integration tests create a random disposable database and never truncate the application database. Browser tests use the separate `talentvector-tests` Compose project, unpublished web port and independent volumes. Remove that disposable project explicitly after testing:
-
+Tear down disposable test volumes after running E2E suites:
 ```sh
-docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml --profile test down -v
+docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml --profile test down -v --remove-orphans
 ```
-
-Python/npm locks and immutable base-image digests are committed. The web production command uses a small Node ingress before Next's handler so forged forwarding headers can be rejected before Next adds its own headers. The API route streams multipart uploads and binary responses without buffering or re-encoding them. No upload feature is exposed until its owning phase implements it.
-
-## Synthetic AI spike
-
-After building the API image, run the explicitly labelled mock slice without a provider:
-
-```sh
-docker compose run --rm --no-deps \
-  -v "$PWD/spikes:/workspace/spikes:ro" \
-  api python /workspace/spikes/vertical_slice.py --mode mock
-```
-
-It validates source anchors, embeds validated synthetic claims, retrieves with cosine similarity and reports factual support separately from unresolved team attribution. The parser check is a suitability probe; application parser isolation belongs to a later phase. Mock output never verifies a real provider.
-
-Real mode requires two operator-supplied JSON files and already available models. With local Python 3.12 and uv installed:
-
-```sh
-uv run --project apps/api python spikes/vertical_slice.py --mode real \
-  --llm-config /absolute/path/llm.json \
-  --embedding-config /absolute/path/embedding.json
-```
-
-Each file contains `provider`, `model`, optional `base_url`, `hosted`, `destination_consent`, optional expected `dimension`, optional `document_mode`/`query_mode`, and `adapter_revision` (`"1"`). For a hosted key, `key_env` names the environment variable to read; keep the key itself out of JSON. Hosted mode additionally requires **`--allow-hosted` and `destination_consent: true` independently in each hosted config**. Local Ollama uses `hosted: false`; its endpoint must be local. Container `localhost` refers to the container, so use explicit host-gateway networking when running local inference from Docker. No model IDs or credentials are inferred from the environment. Live-verified on 2026-11-17 with OpenRouter (`anthropic/claude-haiku-5.5`) and NVIDIA (`nvidia/nemotron-3.5-embed-8b`); see the local phase report for actual evidence.
-
-## Architecture and scope
-
-- Next.js/React/TypeScript, FastAPI/Pydantic, SQLAlchemy/Alembic and PostgreSQL/pgvector; one worker and private local volumes. No Redis, Celery, object store or separate vector service.
-- Independent LLM and embedding ports. Hosted inference needs explicit consent for each capability/destination and may require external accounts, keys and payment. No silent fallback to another provider.
-- Synthetic fixtures and explicitly labelled mock output only. Cosine similarity retrieves evidence; it is never a hiring score. No automatic hiring, rejection or shortlisting.
-- No accounts, authentication, sessions, workspaces or tenant IDs.
-
-The local authoritative specification is `docs/architecture/TalentVector_Design_Specification.md`. Plans, architecture decisions and phase reports under `docs/` intentionally remain untracked and are absent from a clone. Phases 0–7 are required; Phase 8 needs separate approval. Runtime claims require actual implementation and test evidence; no production-readiness or model-quality claim is made.

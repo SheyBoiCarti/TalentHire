@@ -6,6 +6,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -14,6 +17,8 @@ jobs:
         run: |
           make check-compose
           docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml config
+      - name: Run host release boundary test
+        run: uv run --project apps/api pytest apps/api/tests/integration/test_release_boundary.py
       - name: Build tool images
         run: docker compose build api web
       - name: Run checks
