@@ -1,0 +1,32 @@
+{
+  "evaluation": {
+    "criterion_agreement": 0.7
+  },
+  "extraction": {
+    "anchor_validity_rate_min": 0.85,
+    "precision": 0.8,
+    "recall": 0.8,
+    "unsupported_claim_rate_max": 0.15
+  },
+  "latency_ms": {
+    "retrieval_p95": 1000.0,
+    "rules_p95": 500.0
+  },
+  "notice": "Provisional pilot thresholds recorded before heldout run. Decision support baseline only; no promise of hiring accuracy.",
+  "retrieval": {
+    "recall_at_5": 0.7,
+    "reciprocal_rank": 0.5
+  },
+  "sample_counts": {
+    "dev_candidates": 6,
+    "dev_pairs": 18,
+    "heldout_candidates": 4,
+    "heldout_pairs": 12,
+    "total_candidates": 10,
+    "total_pairs": 30,
+    "vacancies": 3
+  },
+  "seed": 20261117,
+  "status": "provisional",
+  "version": "1.0.0"
+}

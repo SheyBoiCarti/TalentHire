@@ -14,9 +14,12 @@ COPY apps/api/tests ./tests
 COPY spikes /workspace/spikes
 COPY prompts /workspace/prompts
 COPY prompts ./prompts
+COPY benchmarks /workspace/benchmarks
 RUN uv sync --frozen \
-    && chown -R 10001:10001 /data /workspace/apps/api /tmp/uv-cache \
+    && ln -s /workspace/benchmarks /workspace/apps/api/benchmarks \
+    && chown -R 10001:10001 /data /workspace/apps/api /workspace/benchmarks /tmp/uv-cache \
     && chmod 0700 /data/documents /data/secrets
 ENV PATH="/workspace/apps/api/.venv/bin:$PATH"
+ENV PYTHONPATH="/workspace:/workspace/apps/api:${PYTHONPATH}"
 USER 10001:10001
 CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

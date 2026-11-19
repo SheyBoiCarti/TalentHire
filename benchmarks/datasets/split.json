@@ -1,0 +1,56 @@
+{
+  "description": "Deterministic split with strictly disjoint candidate IDs across dev and heldout",
+  "dev": {
+    "candidate_ids": [
+      "90947377-f563-53bc-a7f6-caf2aa6fca71",
+      "1c189913-d487-535b-9278-29a85173ce21",
+      "01fc3066-7694-5e58-a897-3c5838fe4d45",
+      "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+      "c9554f29-5424-5f60-b59d-37344c27df2b",
+      "82b03fd0-691a-5fbd-94a0-c522df7bfb47"
+    ],
+    "pair_ids": [
+      "90947377-f563-53bc-a7f6-caf2aa6fca71:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "90947377-f563-53bc-a7f6-caf2aa6fca71:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "90947377-f563-53bc-a7f6-caf2aa6fca71:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "1c189913-d487-535b-9278-29a85173ce21:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "1c189913-d487-535b-9278-29a85173ce21:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "1c189913-d487-535b-9278-29a85173ce21:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "01fc3066-7694-5e58-a897-3c5838fe4d45:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "01fc3066-7694-5e58-a897-3c5838fe4d45:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "01fc3066-7694-5e58-a897-3c5838fe4d45:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "32850ca3-2a07-5b0d-ac62-8b171389c71d:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "32850ca3-2a07-5b0d-ac62-8b171389c71d:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "32850ca3-2a07-5b0d-ac62-8b171389c71d:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "c9554f29-5424-5f60-b59d-37344c27df2b:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "c9554f29-5424-5f60-b59d-37344c27df2b:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "c9554f29-5424-5f60-b59d-37344c27df2b:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "82b03fd0-691a-5fbd-94a0-c522df7bfb47:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "82b03fd0-691a-5fbd-94a0-c522df7bfb47:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "82b03fd0-691a-5fbd-94a0-c522df7bfb47:6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+    ]
+  },
+  "heldout": {
+    "candidate_ids": [
+      "b020c201-3734-56f0-980a-4bb8d0af62e3",
+      "3ed6b132-e9d2-5289-af06-b232595048ed",
+      "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+      "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1"
+    ],
+    "pair_ids": [
+      "b020c201-3734-56f0-980a-4bb8d0af62e3:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "b020c201-3734-56f0-980a-4bb8d0af62e3:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "b020c201-3734-56f0-980a-4bb8d0af62e3:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "3ed6b132-e9d2-5289-af06-b232595048ed:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "3ed6b132-e9d2-5289-af06-b232595048ed:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "3ed6b132-e9d2-5289-af06-b232595048ed:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "4c015ae5-47dc-5398-8ed3-5389fafe7f95:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "4c015ae5-47dc-5398-8ed3-5389fafe7f95:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "4c015ae5-47dc-5398-8ed3-5389fafe7f95:6cc4357b-a9c9-534e-bea9-dead9f2fec18",
+      "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:cbc9f01d-73c5-5cce-9d40-e38f4839fa78",
+      "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:8a28fe08-4465-5e66-b271-45eb831e9278",
+      "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+    ]
+  },
+  "seed": 20261117
+}

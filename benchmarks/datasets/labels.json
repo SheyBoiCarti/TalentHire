@@ -1,0 +1,1741 @@
+{
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "120962d9-f8c6-5588-a29f-630770802b17"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "fec7ac24-3b17-51a3-8e9d-0fc62a57fb00"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed SQL skills.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "fec7ac24-3b17-51a3-8e9d-0fc62a57fb00"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed SQL skills.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "120962d9-f8c6-5588-a29f-630770802b17"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months does not satisfy 36m minimum.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [
+      "252e9fd3-2e5e-5329-a00f-4daf457c6464"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Explicit contrary claim: did not work with Python.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "contradicted",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "fec7ac24-3b17-51a3-8e9d-0fc62a57fb00"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed SQL skills.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "01fc3066-7694-5e58-a897-3c5838fe4d45:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "01fc3066-7694-5e58-a897-3c5838fe4d45",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "120962d9-f8c6-5588-a29f-630770802b17"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "3a74e3f9-2254-5c0f-8c1f-b70d8d99e115"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "9d980056-0d21-5c0a-9c4f-3cd1c1357535"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL presence confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "9d980056-0d21-5c0a-9c4f-3cd1c1357535"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL presence confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "3a74e3f9-2254-5c0f-8c1f-b70d8d99e115"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "9d980056-0d21-5c0a-9c4f-3cd1c1357535"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL presence confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "1c189913-d487-535b-9278-29a85173ce21:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "1c189913-d487-535b-9278-29a85173ce21",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "3a74e3f9-2254-5c0f-8c1f-b70d8d99e115"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "11482a10-f077-5b6b-9ad1-da7ea63ada2c"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Dates and work type are unknown; duration unresolved.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "39b1e2f4-7939-54a4-a9b3-53ba12a15068"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Attribute marked unscoreable.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "39b1e2f4-7939-54a4-a9b3-53ba12a15068"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Attribute marked unscoreable.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "11482a10-f077-5b6b-9ad1-da7ea63ada2c"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Dates and work type are unknown; duration unresolved.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "39b1e2f4-7939-54a4-a9b3-53ba12a15068"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Attribute marked unscoreable.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "32850ca3-2a07-5b0d-ac62-8b171389c71d:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "32850ca3-2a07-5b0d-ac62-8b171389c71d",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "11482a10-f077-5b6b-9ad1-da7ea63ada2c"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Dates and work type are unknown; duration unresolved.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "d58f8ddc-efa3-55d8-8bb7-cefe2c71ea2b"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "8c0767ed-2349-543d-a9fa-833398cd5f22"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL experience confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [
+      "bc967344-d593-593c-8e72-61047765eb0e"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "AWS Solutions Architect certificate confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "8c0767ed-2349-543d-a9fa-833398cd5f22"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL experience confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "d58f8ddc-efa3-55d8-8bb7-cefe2c71ea2b"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "8c0767ed-2349-543d-a9fa-833398cd5f22"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL experience confirmed.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "3ed6b132-e9d2-5289-af06-b232595048ed:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "3ed6b132-e9d2-5289-af06-b232595048ed",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "d58f8ddc-efa3-55d8-8bb7-cefe2c71ea2b"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "25395583-2d3d-5e90-bdba-f9f7aa878b06"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "9588b1b6-b8a6-5b19-8c42-fecb5f7ffc8e"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Unconfirmed evidence requires human verification.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "9588b1b6-b8a6-5b19-8c42-fecb5f7ffc8e"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Unconfirmed evidence requires human verification.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "25395583-2d3d-5e90-bdba-f9f7aa878b06"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months shortfall for 36m requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "9588b1b6-b8a6-5b19-8c42-fecb5f7ffc8e"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Unconfirmed evidence requires human verification.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "needs_review",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "4c015ae5-47dc-5398-8ed3-5389fafe7f95:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "4c015ae5-47dc-5398-8ed3-5389fafe7f95",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "25395583-2d3d-5e90-bdba-f9f7aa878b06"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "aee94520-b4a7-5836-9944-8b4e60ab6584"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "0108510d-1909-5bec-be45-6933869586d3",
+      "ee9f34d0-e5c4-5d81-b1d5-4e9638d58bd8"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Simultaneous positive and negative claims.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "conflicting_evidence",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "0108510d-1909-5bec-be45-6933869586d3",
+      "ee9f34d0-e5c4-5d81-b1d5-4e9638d58bd8"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Simultaneous positive and negative claims.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "conflicting_evidence",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "aee94520-b4a7-5836-9944-8b4e60ab6584"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months shortfall for 36m requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "0108510d-1909-5bec-be45-6933869586d3",
+      "ee9f34d0-e5c4-5d81-b1d5-4e9638d58bd8"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Simultaneous positive and negative claims.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "conflicting_evidence",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "82b03fd0-691a-5fbd-94a0-c522df7bfb47:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "82b03fd0-691a-5fbd-94a0-c522df7bfb47",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "aee94520-b4a7-5836-9944-8b4e60ab6584"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "24 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "5e37ad81-8d53-5a64-9967-dec72f5d1de4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies minimum duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "9920c99e-ad6d-5792-b008-69f1fe8c6cf4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed individual SQL experience.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "9920c99e-ad6d-5792-b008-69f1fe8c6cf4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed individual SQL experience.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "5e37ad81-8d53-5a64-9967-dec72f5d1de4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies minimum duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [
+      "919cdf48-8994-5660-88ba-ec25985ffcd4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed Python experience.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "9920c99e-ad6d-5792-b008-69f1fe8c6cf4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Confirmed individual SQL experience.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "90947377-f563-53bc-a7f6-caf2aa6fca71:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "90947377-f563-53bc-a7f6-caf2aa6fca71",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "5e37ad81-8d53-5a64-9967-dec72f5d1de4"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "36 months full-time satisfies minimum duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "0db052c3-68fa-5bca-a30d-413ca6a8f2ae"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "12 months shortfall for duration requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "0db052c3-68fa-5bca-a30d-413ca6a8f2ae"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "12 months shortfall for duration requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "No relevant evidence present.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "ac059c8c-1f1a-52cc-80ab-29a7e8fbcef1",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "0db052c3-68fa-5bca-a30d-413ca6a8f2ae"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "12 months shortfall for duration requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "a4042760-54ba-51ac-8022-3c25b3c74489"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "30 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [
+      "f68fa6a4-9cda-514c-9943-991c906b1878"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL skill presence demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "f68fa6a4-9cda-514c-9943-991c906b1878"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL skill presence demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "a4042760-54ba-51ac-8022-3c25b3c74489"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "30 months shortfall for 36m requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [
+      "f68fa6a4-9cda-514c-9943-991c906b1878"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "SQL skill presence demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "b020c201-3734-56f0-980a-4bb8d0af62e3:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "b020c201-3734-56f0-980a-4bb8d0af62e3",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "a4042760-54ba-51ac-8022-3c25b3c74489"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "30 months satisfies requirement.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:6cc4357b-a9c9-534e-bea9-dead9f2fec18:3a21cb00-ea8c-5a95-90d8-e4866eec02dd": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "3a21cb00-ea8c-5a95-90d8-e4866eec02dd",
+    "expected_evidence_ids": [
+      "2d137c90-9342-56a1-8822-91288ef43ec0"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:6cc4357b-a9c9-534e-bea9-dead9f2fec18:5f79259e-e4b0-52a1-a8a5-63c54038aa34": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "5f79259e-e4b0-52a1-a8a5-63c54038aa34",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:6cc4357b-a9c9-534e-bea9-dead9f2fec18:aaee482c-08ea-5856-aac0-cafda416045f": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "aaee482c-08ea-5856-aac0-cafda416045f",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "6cc4357b-a9c9-534e-bea9-dead9f2fec18"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:8a28fe08-4465-5e66-b271-45eb831e9278:3d6ec41f-6b1f-5875-aac7-dd9999f195b8": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "3d6ec41f-6b1f-5875-aac7-dd9999f195b8",
+    "expected_evidence_ids": [
+      "2e930135-4efa-5765-93cb-3851bda29bcf"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Postgres alias satisfies PostgreSQL presence.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:8a28fe08-4465-5e66-b271-45eb831e9278:b047c4a2-329a-50c3-a438-6d038bf06aa3": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "b047c4a2-329a-50c3-a438-6d038bf06aa3",
+    "expected_evidence_ids": [
+      "2d137c90-9342-56a1-8822-91288ef43ec0"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:8a28fe08-4465-5e66-b271-45eb831e9278:b18c3e22-c121-57bb-a6ec-ad39b00ed0d4": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "b18c3e22-c121-57bb-a6ec-ad39b00ed0d4",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "8a28fe08-4465-5e66-b271-45eb831e9278"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:a59b0ba7-a009-5c22-bbe2-d256a325b3ce": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "a59b0ba7-a009-5c22-bbe2-d256a325b3ce",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:d07f60d1-0398-55ec-8bf7-0924540b8899": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "d07f60d1-0398-55ec-8bf7-0924540b8899",
+    "expected_evidence_ids": [],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "Requirement not demonstrated.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "not_demonstrated",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  },
+  "c9554f29-5424-5f60-b59d-37344c27df2b:cbc9f01d-73c5-5cce-9d40-e38f4839fa78:e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457": {
+    "candidate_id": "c9554f29-5424-5f60-b59d-37344c27df2b",
+    "criterion_id": "e31cb40c-41fa-58e3-b6bb-e1e3bdcf3457",
+    "expected_evidence_ids": [
+      "2d137c90-9342-56a1-8822-91288ef43ec0"
+    ],
+    "facts_policy": {
+      "accepted_work_types": [
+        "full_time",
+        "contract"
+      ],
+      "as_of_date": "2026-11-17",
+      "duration_policy_version": "calendar_month_union_v1"
+    },
+    "reviewer_label": "48 months satisfies duration.",
+    "reviewer_notes": "Frozen synthetic benchmark pilot truth generated deterministically. Explicitly unreviewed by certified human recruiter; not a validated hiring score.",
+    "reviewer_status": "unreviewed",
+    "state": "supported",
+    "vacancy_id": "cbc9f01d-73c5-5cce-9d40-e38f4839fa78"
+  }
+}
