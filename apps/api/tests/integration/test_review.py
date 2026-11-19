@@ -8,6 +8,8 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app.modules.applications.models import Application
@@ -405,3 +407,62 @@ def test_maximum_sizes(review_case: ReviewCase) -> None:
     assert r_valid_boundary.status_code == 201
     assert len(r_valid_boundary.json()["note"]) == 10000
     assert len(r_valid_boundary.json()["reason"]) == 2000
+
+
+def test_review_action_immutability(db_factory: Any, review_case: ReviewCase) -> None:
+    c = review_case
+    r = c.client.post(
+        f"/api/v1/applications/{c.application_id}/review",
+        json={"shortlisted": True, "note": "Immutability check", "reason": "Initial"},
+    )
+    assert r.status_code == 201
+    action_id = r.json()["id"]
+
+    # 1. UPDATE prohibited on review_actions
+    with pytest.raises(DBAPIError) as exc_update, db_factory.begin() as session:
+        session.execute(
+            text("UPDATE review_actions SET note = 'tampered' WHERE id = :id"),
+            {"id": action_id},
+        )
+    assert "Review actions are append-only" in str(exc_update.value)
+
+    # 2. Direct DELETE prohibited on review_actions
+    with pytest.raises(DBAPIError) as exc_del, db_factory.begin() as session:
+        session.execute(
+            text("DELETE FROM review_actions WHERE id = :id"),
+            {"id": action_id},
+        )
+    assert "Review actions are append-only" in str(exc_del.value)
+
+    # 3. Spoofed app.cleanup_candidate_id without candidate.status='deleting' cannot bypass
+    with pytest.raises(DBAPIError) as exc_fake, db_factory.begin() as session:
+        session.execute(
+            text("SELECT set_config('app.cleanup_candidate_id', :cand_id, true)"),
+            {"cand_id": c.candidate_id},
+        )
+        session.execute(
+            text("DELETE FROM review_actions WHERE id = :id"),
+            {"id": action_id},
+        )
+    assert "Review actions are append-only" in str(exc_fake.value)
+
+    # 4. Verified candidate cleanup permits cascade deletion
+    with db_factory.begin() as session:
+        session.execute(
+            text("UPDATE candidates SET status = 'deleting' WHERE id = :id"),
+            {"id": c.candidate_id},
+        )
+        session.execute(
+            text("SELECT set_config('app.cleanup_candidate_id', :id, true)"),
+            {"id": c.candidate_id},
+        )
+        session.execute(
+            text("DELETE FROM candidates WHERE id = :id"),
+            {"id": c.candidate_id},
+        )
+        count = session.scalar(
+            select(text("COUNT(*)")).select_from(text("review_actions")).where(text("id = :id")),
+            {"id": action_id},
+        )
+        assert count == 0
+

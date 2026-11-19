@@ -46,12 +46,24 @@ def upgrade():
         ["application_id", "created_at", "id"],
     )
 
-    # Immutability trigger: review actions are append-only; UPDATE is prohibited.
+    # Immutability trigger: review actions are append-only; UPDATE is prohibited, DELETE only permitted during candidate cleanup cascade.
     op.execute(
         """
         CREATE FUNCTION reject_review_action_mutation() RETURNS trigger AS $$
+        DECLARE
+            verified_candidate_id text;
+            app_candidate_id uuid;
         BEGIN
             IF TG_OP = 'UPDATE' THEN
+                RAISE EXCEPTION 'Review actions are append-only';
+            ELSIF TG_OP = 'DELETE' THEN
+                verified_candidate_id := NULLIF(current_setting('app.deleting_candidate_verified', true), '');
+                IF verified_candidate_id IS NOT NULL THEN
+                    SELECT candidate_id INTO app_candidate_id FROM applications WHERE id = OLD.application_id;
+                    IF app_candidate_id IS NULL OR verified_candidate_id = app_candidate_id::text THEN
+                        RETURN OLD;
+                    END IF;
+                END IF;
                 RAISE EXCEPTION 'Review actions are append-only';
             END IF;
             RETURN OLD;
@@ -59,7 +71,7 @@ def upgrade():
         $$ LANGUAGE plpgsql;
 
         CREATE TRIGGER tr_reject_review_action_mutation
-        BEFORE UPDATE ON review_actions
+        BEFORE UPDATE OR DELETE ON review_actions
         FOR EACH ROW EXECUTE FUNCTION reject_review_action_mutation();
         """
     )
