@@ -53,6 +53,7 @@ class Queue:
     def _to_read(self, job: Job) -> JobRead:
         return JobRead(
             id=job.id,
+            job_id=job.id,
             kind=job.kind,
             status=job.status,  # type: ignore[arg-type]
             attempt=job.attempt,

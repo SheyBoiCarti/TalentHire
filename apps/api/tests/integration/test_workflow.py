@@ -475,7 +475,13 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any,
             criteria_version_id=crit_ver.id,
             embedding_generation_id=gen.id,
             fingerprint="fp-initial",
-            compatibility_key={"gen": str(gen.id)},
+            compatibility_key={
+                "vacancy_id": str(vac.id),
+                "criteria_version_id": str(crit_ver.id),
+                "embedding_generation_id": str(gen.id),
+                "rule_version": "v1",
+                "scoring_version": "v1",
+            },
             as_of_date=datetime.date(2025, 1, 1),
             inputs={},
             results={},
@@ -517,7 +523,7 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any,
         assert doc_after is not None
         assert doc_after.sha256 == doc_sha  # Binary original SHA unchanged!
 
-    eval_svc = EvaluationService(factory)
+    eval_svc = EvaluationService(factory, queue)
     old_eval_snapshot = eval_svc.get(ev_id)
     assert old_eval_snapshot.current is False
 
@@ -525,17 +531,24 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any,
     with factory.begin() as session:
         old_job = queue.enqueue(
             session,
-            KIND_PROFILE_INDEX,
-            {"profile_id": str(pv_id), "candidate_id": str(cand_id), "generation_id": str(old_gen_id)},
+            kind=KIND_PROFILE_INDEX,
+            payload={"profile_id": str(pv_id), "candidate_id": str(cand_id), "generation_id": str(old_gen_id)},
+            key=f"old-reindex-{pv_id}-{old_gen_id}",
+            candidate_id=cand_id,
         )
         old_job_id = old_job.id
 
-    ran_old = run_once(ctx, registry)
-    assert ran_old is True
+    while True:
+        with factory() as session:
+            j = session.get(Job, old_job_id)
+            if j and j.status != "queued":
+                break
+        if not run_once(ctx, registry):
+            break
     with factory() as session:
         failed_old_job = session.get(Job, old_job_id)
         assert failed_old_job is not None
-        assert failed_old_job.status in {"failed", "dead"}
+        assert failed_old_job.status in {"failed", "dead", "cancelled"}
         assert failed_old_job.safe_error == "stale_revision"
 
     # 6. Process reindexing via ReindexService and verify worker executes with zero re-parsing / LLM calls

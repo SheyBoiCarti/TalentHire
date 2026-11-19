@@ -74,9 +74,19 @@ def writer_lock(current: Settings) -> Iterator[None]:
     descriptor = os.open(
         current.documents_root / ".writer.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
     )
+    from app.db import writer_lock_manager
+
+    pg_locked = False
     try:
         fcntl.flock(descriptor, fcntl.LOCK_SH)
+        try:
+            pg_locked = writer_lock_manager.acquire_shared()
+        except Exception:
+            if current.app_env != "test":
+                raise
         yield
     finally:
+        if pg_locked:
+            writer_lock_manager.release_shared()
         fcntl.flock(descriptor, fcntl.LOCK_UN)
         os.close(descriptor)

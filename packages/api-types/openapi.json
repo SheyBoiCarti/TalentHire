@@ -1482,6 +1482,18 @@
             "title": "Id",
             "type": "string"
           },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
           "kind": {
             "title": "Kind",
             "type": "string"
@@ -3416,6 +3428,47 @@
       }
     },
     "/api/v1/candidates/{candidate_id}": {
+      "delete": {
+        "operationId": "delete_candidate_api_v1_candidates__candidate_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Candidate",
+        "tags": [
+          "candidates"
+        ]
+      },
       "get": {
         "operationId": "read_candidate_api_v1_candidates__candidate_id__get",
         "parameters": [

@@ -25,6 +25,7 @@ class HandlerRegistry:
 registry = HandlerRegistry()
 
 # Register handlers and populate defined kinds
+from app.jobs.handlers.delete import KIND_CANDIDATE_DELETE  # noqa: F401
 from app.jobs.handlers.documents import KIND_DOCUMENT_EXTRACT  # noqa: F401
 from app.jobs.handlers.evaluate import KIND_APPLICATION_EVALUATE  # noqa: F401
 from app.jobs.handlers.index import KIND_PROFILE_INDEX  # noqa: F401

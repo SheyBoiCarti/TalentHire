@@ -84,7 +84,8 @@ export interface paths {
         get: operations["read_candidate_api_v1_candidates__candidate_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Candidate */
+        delete: operations["delete_candidate_api_v1_candidates__candidate_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1011,6 +1012,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Job Id */
+            job_id?: string | null;
             /** Kind */
             kind: string;
             /** Result */
@@ -1821,6 +1824,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CandidateRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_candidate_api_v1_candidates__candidate_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
                 };
             };
             /** @description Validation Error */

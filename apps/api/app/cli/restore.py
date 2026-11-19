@@ -1,0 +1,229 @@
+"""T022 restore CLI."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.orm import Session
+
+from app import config
+from app.cli import maintenance_lock
+from app.db import engine as default_engine
+from app.errors import AppError
+from app.migrate import upgrade
+from app.modules.candidates.models import Candidate
+from app.modules.candidates.profile_models import ProfileVersion
+from app.modules.retrieval.models import AttributeEmbedding
+
+
+def _sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while chunk := f.read(65536):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def restore(
+    source: str | Path,
+    target_db: str,
+    target_documents: str | Path,
+    engine: Any = None,
+    default_documents_root: Path | None = None,
+) -> dict[str, Any]:
+    target_engine = engine if engine is not None else default_engine
+    source_path = Path(source).resolve()
+    target_docs = Path(target_documents).resolve()
+
+    # 1. Guard against restoring over running/default data
+    default_db_name = (
+        target_engine.url.database if target_engine.url.database else config.settings.database_url.database
+    )
+    if target_db == default_db_name:
+        raise AppError("invalid_target", 400, "Cannot restore over default/running database")
+
+    default_docs = (
+        default_documents_root.resolve()
+        if default_documents_root is not None
+        else config.settings.documents_root.resolve()
+    )
+    if target_docs == default_docs or target_docs.is_relative_to(default_docs):
+        raise AppError(
+            "invalid_target", 400, "Cannot restore over default/running documents directory"
+        )
+
+    # 2. Validate manifest and SHA256 digests
+    manifest_file = source_path / "manifest.json"
+    if not manifest_file.exists():
+        raise AppError("missing_manifest", 400, "manifest.json not found in backup source")
+
+    try:
+        manifest = json.loads(manifest_file.read_text())
+    except Exception as exc:
+        raise AppError("corrupted_manifest", 400, f"Cannot parse manifest: {exc}") from exc
+
+    db_entry = manifest.get("database_dump")
+    docs_entry = manifest.get("documents_tar")
+    if not db_entry or not docs_entry:
+        raise AppError("corrupted_manifest", 400, "Manifest missing required dump/tar entries")
+
+    dump_file = source_path / db_entry["filename"]
+    tar_file = source_path / docs_entry["filename"]
+
+    if not dump_file.exists() or not tar_file.exists():
+        raise AppError("missing_backup_files", 400, "Backup files referenced in manifest not found")
+
+    if _sha256(dump_file) != db_entry["sha256"]:
+        raise AppError("corrupted_backup", 400, "Database dump SHA-256 digest mismatch")
+
+    if _sha256(tar_file) != docs_entry["sha256"]:
+        raise AppError("corrupted_backup", 400, "Documents tar SHA-256 digest mismatch")
+
+    # 3. Take exclusive maintenance lock on current system
+    with maintenance_lock(target_engine):
+        # 4. Create target fresh database
+        admin_url = target_engine.url.set(database="postgres")
+        admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+        try:
+            with admin_engine.connect() as admin_conn:
+                admin_conn.execute(text(f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE)'))
+                admin_conn.execute(text(f'CREATE DATABASE "{target_db}"'))
+        finally:
+            admin_engine.dispose()
+
+        # 5. Restore database using pg_restore
+        target_db_url_str = target_engine.url.set(
+            drivername="postgresql", database=target_db
+        ).render_as_string(hide_password=False)
+        cmd_env = dict(sys.modules["os"].environ)
+        if target_engine.url.password:
+            cmd_env["PGPASSWORD"] = str(target_engine.url.password)
+        pg_restore_cmd = [
+            "pg_restore",
+            "--no-owner",
+            "-d",
+            target_db_url_str,
+            str(dump_file),
+        ]
+        try:
+            subprocess.run(pg_restore_cmd, check=True, capture_output=True, env=cmd_env)
+        except subprocess.CalledProcessError as exc:
+            stderr = exc.stderr.decode("utf-8", errors="replace")
+            raise AppError("restore_failed", 500, f"pg_restore failed: {stderr}") from exc
+
+        # 6. Run migrations head on restored target database
+        restored_engine = create_engine(
+            target_engine.url.set(database=target_db), pool_pre_ping=True
+        )
+        try:
+            upgrade(restored_engine)
+
+            # 7. Restore documents to target directory
+            target_docs.mkdir(mode=0o700, parents=True, exist_ok=True)
+            tar_cmd = ["tar", "-xf", str(tar_file), "-C", str(target_docs)]
+            try:
+                subprocess.run(tar_cmd, check=True, capture_output=True)
+            except subprocess.CalledProcessError as exc:
+                stderr = exc.stderr.decode("utf-8", errors="replace")
+                raise AppError("restore_failed", 500, f"tar extract failed: {stderr}") from exc
+
+            # 8. Verify vector counts and profile ownership parity
+            with Session(restored_engine) as session:
+                vec_count = (
+                    session.scalar(select(func.count()).select_from(AttributeEmbedding)) or 0
+                )
+                pv_count = session.scalar(select(func.count()).select_from(ProfileVersion)) or 0
+                cand_count = session.scalar(select(func.count()).select_from(Candidate)) or 0
+
+                orphan_pvs = session.execute(
+                    text(
+                        "SELECT count(*) FROM profile_versions pv "
+                        "LEFT JOIN candidates c ON pv.candidate_id = c.id WHERE c.id IS NULL"
+                    )
+                ).scalar_one()
+                if orphan_pvs > 0:
+                    raise AppError(
+                        "parity_failure",
+                        500,
+                        f"Found {orphan_pvs} orphan profile versions without candidate",
+                    )
+
+                orphan_embeddings = session.execute(
+                    text(
+                        "SELECT count(*) FROM attribute_embeddings ae "
+                        "LEFT JOIN attributes a ON ae.attribute_id = a.id WHERE a.id IS NULL"
+                    )
+                ).scalar_one()
+                if orphan_embeddings > 0:
+                    raise AppError(
+                        "parity_failure",
+                        500,
+                        f"Found {orphan_embeddings} orphan attribute embeddings without attribute",
+                    )
+
+            # 9. Scrub settings secrets or mark them missing (no fake ready config)
+            with restored_engine.begin() as conn:
+                setting = (
+                    conn.execute(text("SELECT id, llm, embedding FROM ai_settings WHERE id = 1"))
+                    .mappings()
+                    .one_or_none()
+                )
+                if setting is not None:
+                    llm = dict(setting["llm"]) if setting["llm"] is not None else None
+                    emb = dict(setting["embedding"]) if setting["embedding"] is not None else None
+                    if llm and "key_ref" in llm:
+                        llm["key_ref"] = None
+                    if emb and "key_ref" in emb:
+                        emb["key_ref"] = None
+                    conn.execute(
+                        text("UPDATE ai_settings SET llm = :llm, embedding = :emb WHERE id = 1"),
+                        {
+                            "llm": json.dumps(llm) if llm else None,
+                            "emb": json.dumps(emb) if emb else None,
+                        },
+                    )
+
+        finally:
+            restored_engine.dispose()
+
+    return {
+        "status": "success",
+        "target_db": target_db,
+        "target_documents": str(target_docs),
+        "vector_count": vec_count,
+        "profile_count": pv_count,
+        "candidate_count": cand_count,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Restore TalentVector backup.")
+    parser.add_argument("--source", required=True, help="Backup directory with manifest.json")
+    parser.add_argument("--target-db", required=True, help="Target database name (must be fresh)")
+    parser.add_argument(
+        "--target-documents", required=True, help="Target documents directory (must be fresh)"
+    )
+
+    args = parser.parse_args()
+    try:
+        result = restore(
+            source=args.source,
+            target_db=args.target_db,
+            target_documents=args.target_documents,
+        )
+    except Exception as exc:  # noqa: BLE001
+        print(f"Restore error: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    print(f"Restore completed successfully:\n{json.dumps(result, indent=2)}")
+
+
+if __name__ == "__main__":
+    main()

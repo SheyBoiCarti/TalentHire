@@ -116,13 +116,35 @@ class DocumentStore:
             raise AppError("invalid_file", 400, "Not a regular file")
         return open(fd, "rb", closefd=True)
 
-    def unlink(self, key: uuid.UUID) -> None:
-        dest_path = self.files_dir / str(key)
-        if dest_path.exists():
+    def unlink(self, key: uuid.UUID | str) -> None:
+        if isinstance(key, uuid.UUID):
+            filename = str(key)
+        elif isinstance(key, str):
+            key_str = key.strip()
+            if not key_str or key_str.startswith(("/", "\\")) or ".." in key_str:
+                raise AppError("invalid_file", 400, "Invalid storage key")
+            p = Path(key_str)
+            if p.is_absolute() or ".." in p.parts or len(p.parts) != 1:
+                raise AppError("invalid_file", 400, "Invalid storage key")
             try:
-                dest_path.unlink()
-            except OSError:
-                pass
+                resolved = (self.files_dir / p).resolve()
+                if not resolved.is_relative_to(self.files_dir):
+                    raise AppError("invalid_file", 400, "Invalid storage key")
+            except (ValueError, RuntimeError):
+                raise AppError("invalid_file", 400, "Invalid storage key")
+            filename = p.name
+        else:
+            raise AppError("invalid_file", 400, "Invalid storage key")
+
+        dest_path = self.files_dir / filename
+        try:
+            dest_path.unlink()
+        except FileNotFoundError:
+            pass
+        except PermissionError as exc:
+            raise AppError("storage_error", 500, f"Storage permission denied: {exc}") from exc
+        except OSError as exc:
+            raise AppError("storage_error", 500, f"Storage error: {exc}") from exc
 
     def check_storage_budget(self, session: Session, additional_bytes: int = 0) -> None:
         session.execute(text("SELECT pg_advisory_xact_lock(42002)"))

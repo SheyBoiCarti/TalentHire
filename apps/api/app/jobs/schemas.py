@@ -18,6 +18,7 @@ class JobRead(BaseModel):
     available_at: datetime
     safe_error: str | None = None
     result: dict[str, Any] | None = None
+    job_id: UUID | None = None
 
 
 @dataclass(frozen=True)

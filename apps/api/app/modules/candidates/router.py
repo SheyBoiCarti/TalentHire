@@ -4,9 +4,13 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, status
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.db import get_session
+from app.jobs.queue import Queue
+from app.jobs.registry import registry
+from app.jobs.schemas import JobRead
+from app.modules.candidates.deletion import DeletionService
 from app.modules.candidates.schemas import CandidateCreate, CandidateList, CandidateRead
 from app.modules.candidates.service import CandidateService
 
@@ -15,6 +19,12 @@ router = APIRouter(tags=["candidates"])
 
 def get_candidate_service(session: Annotated[Session, Depends(get_session)]) -> CandidateService:
     return CandidateService(lambda: session)
+
+
+def get_deletion_service(session: Annotated[Session, Depends(get_session)]) -> DeletionService:
+    factory = sessionmaker(bind=session.get_bind(), expire_on_commit=False)
+    queue = Queue(factory, registry)
+    return DeletionService(factory, queue)
 
 
 @router.get("/candidates", response_model=CandidateList)
@@ -38,3 +48,14 @@ def read_candidate(
     candidate_id: UUID, service: Annotated[CandidateService, Depends(get_candidate_service)]
 ) -> CandidateRead:
     return service.get(candidate_id)
+
+
+@router.delete(
+    "/candidates/{candidate_id}",
+    response_model=JobRead,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def delete_candidate(
+    candidate_id: UUID, service: Annotated[DeletionService, Depends(get_deletion_service)]
+) -> JobRead:
+    return service.request(candidate_id)
