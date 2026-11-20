@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 
 import pytest
-
 from benchmarks.metrics import (
     anchor_validity_rate,
     criterion_agreement,

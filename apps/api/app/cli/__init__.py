@@ -6,8 +6,8 @@ from typing import Any
 
 from sqlalchemy import text
 
-from app.db import MAINTENANCE_LOCK_ID
 from app.errors import AppError
+from app.locks import MAINTENANCE_LOCK_ID
 
 
 @contextmanager

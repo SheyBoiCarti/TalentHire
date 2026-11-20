@@ -14,6 +14,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
+from app.locks import DOCUMENTS_MAINTENANCE_LOCK_ID
 from app.modules.documents.schemas import StagedFile
 
 MAX_STORAGE_BYTES = 2 * 1024 * 1024 * 1024  # 2 GiB
@@ -147,7 +148,7 @@ class DocumentStore:
             raise AppError("storage_error", 500, f"Storage error: {exc}") from exc
 
     def check_storage_budget(self, session: Session, additional_bytes: int = 0) -> None:
-        session.execute(text("SELECT pg_advisory_xact_lock(42002)"))
+        session.execute(text(f"SELECT pg_advisory_xact_lock({DOCUMENTS_MAINTENANCE_LOCK_ID})"))
         current_bytes = session.execute(
             text("SELECT coalesce(sum(size_bytes), 0) FROM documents")
         ).scalar_one()

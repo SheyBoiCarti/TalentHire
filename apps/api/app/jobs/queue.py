@@ -13,6 +13,7 @@ from app.integrations.ai.errors import ProviderError
 from app.jobs.models import Job
 from app.jobs.registry import DEFINED_KINDS, HandlerRegistry
 from app.jobs.schemas import JobRead, Lease
+from app.locks import QUEUE_MAINTENANCE_LOCK_ID
 
 OBSOLETE_ERROR_CODES = frozenset({
     "stale_revision",
@@ -77,7 +78,7 @@ class Queue:
         if kind not in self.allowed_kinds:
             raise AppError("unknown_job_kind", 400, f"Unknown job kind: {kind}")
 
-        session.execute(text("SELECT pg_advisory_xact_lock(42001)"))
+        session.execute(text(f"SELECT pg_advisory_xact_lock({QUEUE_MAINTENANCE_LOCK_ID})"))
 
         existing = session.execute(
             select(Job).where(Job.kind == kind, Job.idempotency_key == key)
@@ -329,7 +330,7 @@ class Queue:
 
     def retry(self, job_id: uuid.UUID) -> JobRead:
         with self.factory.begin() as session:
-            session.execute(text("SELECT pg_advisory_xact_lock(42001)"))
+            session.execute(text(f"SELECT pg_advisory_xact_lock({QUEUE_MAINTENANCE_LOCK_ID})"))
             count = session.execute(
                 select(func.count(Job.id)).where(Job.status.in_(["queued", "running"]))
             ).scalar_one()

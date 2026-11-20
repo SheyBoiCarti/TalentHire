@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.cli.reconcile import reconcile_orphans
 from app.errors import AppError
+from app.locks import MAINTENANCE_LOCK_ID
 from app.modules.candidates.models import Candidate
 from app.modules.documents.models import Document
 
@@ -122,7 +123,7 @@ def test_reconcile_writer_lock_conflict(db_engine: Any, tmp_path: Path) -> None:
     docs_root.mkdir(parents=True, exist_ok=True)
 
     with db_engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
-        conn.execute(text("SELECT pg_advisory_lock_shared(771903)"))
+        conn.execute(text(f"SELECT pg_advisory_lock_shared({MAINTENANCE_LOCK_ID})"))
         try:
             with pytest.raises(AppError) as exc_info:
                 reconcile_orphans(
@@ -133,4 +134,4 @@ def test_reconcile_writer_lock_conflict(db_engine: Any, tmp_path: Path) -> None:
                 )
             assert exc_info.value.code == "writers_running"
         finally:
-            conn.execute(text("SELECT pg_advisory_unlock_shared(771903)"))
+            conn.execute(text(f"SELECT pg_advisory_unlock_shared({MAINTENANCE_LOCK_ID})"))

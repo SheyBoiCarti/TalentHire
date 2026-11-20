@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 
@@ -18,7 +18,24 @@ class Settings(BaseSettings):
     app_env: Literal["local", "test"] = "local"
     db_url: str = Field(
         default="postgresql+psycopg://talentvector:talentvector_local@db:5432/talentvector",
-        validation_alias="DATABASE_URL",
+        validation_alias=AliasChoices("DATABASE_URL", "db_url"),
+    )
+    db_pool_size: int = Field(
+        default=5,
+        ge=1,
+        validation_alias=AliasChoices("DATABASE_POOL_SIZE", "DB_POOL_SIZE", "db_pool_size"),
+    )
+    db_max_overflow: int = Field(
+        default=10,
+        ge=0,
+        validation_alias=AliasChoices(
+            "DATABASE_MAX_OVERFLOW", "DB_MAX_OVERFLOW", "db_max_overflow"
+        ),
+    )
+    db_pool_timeout: int = Field(
+        default=30,
+        ge=1,
+        validation_alias=AliasChoices("DATABASE_POOL_TIMEOUT", "DB_POOL_TIMEOUT", "db_pool_timeout"),
     )
     documents_root: Path = Path("/data/documents")
     secrets_root: Path = Path("/data/secrets")
@@ -52,6 +69,8 @@ class Settings(BaseSettings):
 
     @property
     def database_url(self) -> URL:
+        if not self.db_url or not self.db_url.strip():
+            raise ValueError("DATABASE_URL is not configured or is empty")
         return make_url(self.db_url)
 
     @property

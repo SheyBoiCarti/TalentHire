@@ -7,8 +7,7 @@ from alembic.config import Config
 from sqlalchemy import Engine, text
 
 from app.db import engine
-
-MIGRATION_LOCK = 771902
+from app.locks import MIGRATION_LOCK
 
 
 def upgrade(database: Engine = engine) -> None:
