@@ -24,8 +24,12 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false }: Up
   const [announcement, setAnnouncement] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const onUploadSuccessRef = useRef(onUploadSuccess);
+  useEffect(() => {
+    onUploadSuccessRef.current = onUploadSuccess;
+  }, [onUploadSuccess]);
 
-  // Poll pending extraction jobs
+  // Poll pending extraction jobs concurrently
   useEffect(() => {
     const pendingJobs = receipts
       .filter((r) => r.status === 'accepted' && r.job_id)
@@ -40,24 +44,41 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false }: Up
     }
 
     const timer = setTimeout(async () => {
-      for (const jobId of pendingJobs) {
-        try {
-          const job = await request<JobRead>(`/jobs/${jobId}`);
-          setJobStatuses((prev) => ({ ...prev, [jobId]: job }));
-          if (job.status === 'succeeded') {
-            setAnnouncement(`Extraction completed for candidate job ${jobId.slice(0, 8)}.`);
-            onUploadSuccess?.();
-          } else if (job.status === 'failed' || job.status === 'cancelled') {
-            setAnnouncement(`Extraction ${job.status} for candidate job ${jobId.slice(0, 8)}.`);
+      try {
+        const results = await Promise.allSettled(
+          pendingJobs.map((id) => request<JobRead>(`/jobs/${id}`))
+        );
+        const updates: Record<string, JobRead> = {};
+        results.forEach((res, idx) => {
+          if (res.status === 'fulfilled') {
+            const job = res.value;
+            const jobId = pendingJobs[idx];
+            updates[jobId] = job;
+            if (job.status === 'succeeded') {
+              setAnnouncement(`Extraction completed for candidate job ${jobId.slice(0, 8)}.`);
+              try {
+                onUploadSuccessRef.current?.();
+              } catch {
+                // Ignore errors from external callback
+              }
+            } else if (job.status === 'failed' || job.status === 'cancelled') {
+              setAnnouncement(`Extraction ${job.status} for candidate job ${jobId.slice(0, 8)}.`);
+            }
           }
-        } catch {
-          // ignore transient poll failures
+        });
+        if (Object.keys(updates).length > 0) {
+          setJobStatuses((prev) => ({ ...prev, ...updates }));
+        } else {
+          // Retry on next interval if all requests had transient errors
+          setJobStatuses((prev) => ({ ...prev }));
         }
+      } catch {
+        setJobStatuses((prev) => ({ ...prev }));
       }
     }, 1500);
 
     return () => clearTimeout(timer);
-  }, [receipts, jobStatuses, onUploadSuccess]);
+  }, [receipts, jobStatuses]);
 
   const handleUpload = async (event: React.FormEvent) => {
     event.preventDefault();

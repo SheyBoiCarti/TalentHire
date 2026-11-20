@@ -1,15 +1,16 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { CriteriaRow } from '@/components/criteria-row';
 
-type Criterion = components['schemas']['CriteriaRead']['criteria'][number];
-type ProposedCriterion = components['schemas']['ProposedCriterion'];
-type Strategy = Criterion['evaluation_strategy'];
-type Priority = Criterion['priority'];
-type WorkType = components['schemas']['DurationConfig']['accepted_work_types'][number];
+export type Criterion = components['schemas']['CriteriaRead']['criteria'][number];
+export type ProposedCriterion = components['schemas']['ProposedCriterion'];
+export type Strategy = Criterion['evaluation_strategy'];
+export type Priority = Criterion['priority'];
+export type WorkType = components['schemas']['DurationConfig']['accepted_work_types'][number];
 
-const STRATEGIES: { value: Strategy; label: string }[] = [
+export const STRATEGIES: { value: Strategy; label: string }[] = [
   { value: 'skill_presence', label: 'Skill presence' },
   { value: 'skill_context', label: 'Skill in context' },
   { value: 'qualification', label: 'Qualification' },
@@ -20,7 +21,7 @@ const STRATEGIES: { value: Strategy; label: string }[] = [
   { value: 'skill_specific_experience', label: 'Skill-specific experience' },
 ];
 
-const WORK_TYPES: { value: WorkType; label: string }[] = [
+export const WORK_TYPES: { value: WorkType; label: string }[] = [
   { value: 'full_time', label: 'Full-time' },
   { value: 'part_time', label: 'Part-time' },
   { value: 'contract', label: 'Contract' },
@@ -30,16 +31,16 @@ const WORK_TYPES: { value: WorkType; label: string }[] = [
   { value: 'volunteer', label: 'Volunteer' },
 ];
 
-const DURATION_STRATEGIES: Strategy[] = [
+export const DURATION_STRATEGIES: Strategy[] = [
   'total_work_experience',
   'role_relevant_experience',
   'industry_specific_experience',
   'skill_specific_experience',
 ];
 
-const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+export const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
 
-type EditorConfig = {
+export type EditorConfig = {
   skill: string;
   accepted_names: string;
   minimum_months: number;
@@ -49,7 +50,7 @@ type EditorConfig = {
   accepted_industries: string;
 };
 
-type Row = {
+export type Row = {
   id: string;
   name: string;
   strategy: Strategy;
@@ -121,7 +122,12 @@ function fromCriterion(criterion: Criterion): Row {
 }
 
 function toCriterion(row: Row): Criterion {
-  const base = { id: row.id, name: row.name.trim(), priority: row.priority, weight: row.weight };
+  const base = {
+    id: row.id,
+    name: row.name.trim(),
+    priority: row.priority,
+    weight: row.priority === 'optional' ? 0 : row.weight,
+  };
   const names = row.config.accepted_names.split(',').map((value) => value.trim()).filter(Boolean);
   switch (row.strategy) {
     case 'skill_presence':
@@ -276,32 +282,34 @@ export function CriteriaEditor({
   onPopulatedProposalsConsumed?: () => void;
 }) {
   const [rows, setRows] = useState<Row[]>(() => (initial.length ? initial.map(fromCriterion) : [newRow()]));
-  const [appliedProposals, setAppliedProposals] = useState<ProposedCriterion[] | null>(null);
-
-  // Copying suggestions is an explicit recruiter action from the sibling panel.
-  // Adjust rows during render (React's prop-change pattern) instead of in an effect,
-  // so the copied proposals appear in the same commit as the click.
-  if (populatedProposals && populatedProposals !== appliedProposals) {
-    setAppliedProposals(populatedProposals);
-    setRows((prev) => {
-      const isBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].config.skill.trim();
-      const newRows = populatedProposals.map((p, idx) =>
-        fromProposal(p, isBlank ? idx : prev.length + idx),
-      );
-      return isBlank ? newRows : [...prev, ...newRows];
-    });
-  } else if (!populatedProposals && appliedProposals !== null) {
-    setAppliedProposals(null);
-  }
-
+  const appliedProposalsRef = useRef<ProposedCriterion[] | null>(null);
+  const onConsumedRef = useRef(onPopulatedProposalsConsumed);
   useEffect(() => {
-    if (populatedProposals && populatedProposals.length > 0) {
-      onPopulatedProposalsConsumed?.();
+    onConsumedRef.current = onPopulatedProposalsConsumed;
+  }, [onPopulatedProposalsConsumed]);
+
+  // Synchronize incoming proposals inside a useEffect hook to prevent state mutation during render (ISSUE-026)
+  useEffect(() => {
+    if (populatedProposals && populatedProposals !== appliedProposalsRef.current) {
+      appliedProposalsRef.current = populatedProposals;
+      setRows((prev) => {
+        const isBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].config.skill.trim();
+        const newRows = populatedProposals.map((p, idx) =>
+          fromProposal(p, isBlank ? idx : prev.length + idx),
+        );
+        return isBlank ? newRows : [...prev, ...newRows];
+      });
+      if (populatedProposals.length > 0) {
+        onConsumedRef.current?.();
+      }
+    } else if (!populatedProposals) {
+      appliedProposalsRef.current = null;
     }
-  }, [populatedProposals, onPopulatedProposalsConsumed]);
+  }, [populatedProposals]);
+
   const [localError, setLocalError] = useState<string | null>(null);
   const activeTotal = useMemo(
-    () => rows.filter((row) => row.priority !== 'optional').reduce((sum, row) => sum + row.weight, 0),
+    () => rows.filter((r) => r.priority !== 'optional' || r.weight > 0).reduce((sum, r) => sum + r.weight, 0),
     [rows],
   );
   const overlapping = useMemo(() => {
@@ -331,6 +339,10 @@ export function CriteriaEditor({
       setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
       return;
     }
+    if (rows.some((row) => (row.priority !== 'optional' || row.weight > 0) && row.weight <= 0)) {
+      setLocalError('Active criteria (mandatory and preferred) must have a positive weight.');
+      return;
+    }
     if (rows.some((row) => !row.name.trim())) {
       setLocalError('Every criterion needs a name.');
       return;
@@ -356,6 +368,10 @@ export function CriteriaEditor({
     setLocalError(null);
     if (activeTotal !== 100) {
       setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
+      return;
+    }
+    if (rows.some((row) => (row.priority !== 'optional' || row.weight > 0) && row.weight <= 0)) {
+      setLocalError('Active criteria (mandatory and preferred) must have a positive weight.');
       return;
     }
     if (overlapping.length > 0) {
@@ -396,148 +412,19 @@ export function CriteriaEditor({
           Overlapping skill criteria: {overlapping.join(', ')}. Both remain independent; nothing is deduplicated.
         </p>
       )}
-      {rows.map((row, index) => {
-        const prefix = `Criterion ${index + 1}`;
-        const duration = DURATION_STRATEGIES.includes(row.strategy);
-        return (
-          <fieldset key={row.id} className="grid gap-3 rounded-md border border-[#e4e9df] p-4">
-            <legend className="px-1 text-xs font-semibold text-[#6e7f71]">{prefix}</legend>
-            {row.clarifications && row.clarifications.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2 rounded-md bg-[#fff8e6] p-2 text-xs text-[#8a6100]">
-                <span className="font-semibold">Clarification required:</span>
-                {row.clarifications.map((flag, fi) => (
-                  <span key={fi} className="rounded bg-[#ffeaa7] px-2 py-0.5 font-medium">
-                    {flag}
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-name`}>{prefix} name</label>
-                <input id={`criterion-${index}-name`} className={inputClass} value={row.name} maxLength={200} onChange={(event) => update(index, { name: event.target.value })} />
-              </div>
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-strategy`}>{prefix} strategy</label>
-                <select id={`criterion-${index}-strategy`} className={inputClass} value={row.strategy} onChange={(event) => update(index, { strategy: event.target.value as Strategy })}>
-                  {STRATEGIES.map((strategy) => <option key={strategy.value} value={strategy.value}>{strategy.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="grid gap-3 md:grid-cols-3">
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-priority`}>{prefix} priority</label>
-                <select id={`criterion-${index}-priority`} className={inputClass} value={row.priority} onChange={(event) => update(index, { priority: event.target.value as Priority, weight: event.target.value === 'optional' ? 0 : row.weight })}>
-                  <option value="mandatory">Mandatory</option>
-                  <option value="preferred">Preferred</option>
-                  <option value="optional">Optional (weight 0)</option>
-                </select>
-              </div>
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-weight`}>
-                  {rows.length === 1 ? 'Weight' : `${prefix} weight`}
-                </label>
-                <input
-                  id={`criterion-${index}-weight`}
-                  aria-label={rows.length === 1 ? 'Weight' : `${prefix} weight`}
-                  className={inputClass}
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={1}
-                  value={row.weight}
-                  disabled={row.priority === 'optional'}
-                  onChange={(event) => update(index, { weight: Number(event.target.value) })}
-                />
-              </div>
-              <div className="flex items-end">
-                <Button type="button" variant="outline" disabled={disabled || saving || rows.length === 1} onClick={() => setRows((current) => current.filter((_, position) => position !== index))}>
-                  Remove {prefix.toLowerCase()}
-                </Button>
-              </div>
-            </div>
-            {(row.strategy === 'skill_presence' || row.strategy === 'skill_context' || row.strategy === 'skill_specific_experience') && (
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-skill`}>{prefix} skill</label>
-                <input id={`criterion-${index}-skill`} className={inputClass} value={row.config.skill} maxLength={200} placeholder="e.g. SQL" onChange={(event) => updateConfig(index, { skill: event.target.value })} />
-              </div>
-            )}
-            {(row.strategy === 'qualification' || row.strategy === 'certification') && (
-              <div className="grid gap-1">
-                <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-names`}>{prefix} accepted names</label>
-                <input id={`criterion-${index}-names`} className={inputClass} value={row.config.accepted_names} placeholder="Comma-separated exact names" onChange={(event) => updateConfig(index, { accepted_names: event.target.value })} />
-              </div>
-            )}
-            {duration && (
-              <>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="grid gap-1">
-                    <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-months`}>{prefix} minimum months</label>
-                    <input id={`criterion-${index}-months`} className={inputClass} type="number" min={0} max={1200} step={1} value={row.config.minimum_months} onChange={(event) => updateConfig(index, { minimum_months: Number(event.target.value) })} />
-                  </div>
-                  <div className="grid gap-1">
-                    <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-years`}>{prefix} years (optional)</label>
-                    <input
-                      id={`criterion-${index}-years`}
-                      className={inputClass}
-                      inputMode="decimal"
-                      value={row.config.years}
-                      placeholder="e.g. 2.5 → 30 months"
-                      onChange={(event) => {
-                        const text = event.target.value;
-                        const months = monthsFromYears(text);
-                        if (text === '') {
-                          updateConfig(index, { years: '' });
-                        } else if (months === null) {
-                          updateConfig(index, { years: text });
-                        } else {
-                          updateConfig(index, { years: text, minimum_months: months });
-                        }
-                      }}
-                    />
-                    {row.config.years !== '' && monthsFromYears(row.config.years) === null && (
-                      <p role="alert" className="text-xs text-[#9e4b3e]">Enter whole months directly; that year value is not exactly representable.</p>
-                    )}
-                  </div>
-                </div>
-                <div className="grid gap-1">
-                  <span className="text-xs font-semibold text-[#6e7f71]">{prefix} accepted work types</span>
-                  <div className="flex flex-wrap gap-3 text-sm">
-                    {WORK_TYPES.map((type) => (
-                      <label key={type.value} className="flex items-center gap-1">
-                        <input
-                          type="checkbox"
-                          checked={row.config.accepted_work_types.includes(type.value)}
-                          onChange={(event) =>
-                            updateConfig(index, {
-                              accepted_work_types: event.target.checked
-                                ? [...row.config.accepted_work_types, type.value]
-                                : row.config.accepted_work_types.filter((value) => value !== type.value),
-                            })
-                          }
-                        />
-                        {type.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                {row.strategy === 'role_relevant_experience' && (
-                  <div className="grid gap-1">
-                    <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-roles`}>{prefix} accepted roles</label>
-                    <input id={`criterion-${index}-roles`} className={inputClass} value={row.config.accepted_roles} placeholder="Comma-separated roles" onChange={(event) => updateConfig(index, { accepted_roles: event.target.value })} />
-                  </div>
-                )}
-                {row.strategy === 'industry_specific_experience' && (
-                  <div className="grid gap-1">
-                    <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-industries`}>{prefix} accepted industries</label>
-                    <input id={`criterion-${index}-industries`} className={inputClass} value={row.config.accepted_industries} placeholder="Comma-separated industries" onChange={(event) => updateConfig(index, { accepted_industries: event.target.value })} />
-                  </div>
-                )}
-              </>
-            )}
-          </fieldset>
-        );
-      })}
+      {rows.map((row, index) => (
+        <CriteriaRow
+          key={row.id}
+          row={row}
+          index={index}
+          rowCount={rows.length}
+          disabled={disabled}
+          saving={saving}
+          onUpdate={update}
+          onUpdateConfig={updateConfig}
+          onRemove={(idx) => setRows((current) => current.filter((_, position) => position !== idx))}
+        />
+      ))}
       {(localError || error) && (
         <p role="alert" className="text-sm text-[#9e4b3e]">{localError ?? error}</p>
       )}

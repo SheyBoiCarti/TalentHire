@@ -1,0 +1,268 @@
+'use client';
+
+import { Button } from '@/components/ui/button';
+import {
+  type Row,
+  type EditorConfig,
+  type Strategy,
+  type Priority,
+  STRATEGIES,
+  WORK_TYPES,
+  DURATION_STRATEGIES,
+  inputClass,
+  monthsFromYears,
+} from './criteria-editor';
+
+export interface CriteriaRowProps {
+  row: Row;
+  index: number;
+  rowCount: number;
+  disabled?: boolean;
+  saving?: boolean;
+  onUpdate: (index: number, patch: Partial<Row>) => void;
+  onUpdateConfig: (index: number, patch: Partial<EditorConfig>) => void;
+  onRemove: (index: number) => void;
+}
+
+/**
+ * Modular component for editing a single criterion within CriteriaEditor.
+ * Resolves ISSUE-042.
+ */
+export function CriteriaRow({
+  row,
+  index,
+  rowCount,
+  disabled = false,
+  saving = false,
+  onUpdate,
+  onUpdateConfig,
+  onRemove,
+}: CriteriaRowProps) {
+  const prefix = `Criterion ${index + 1}`;
+  const duration = DURATION_STRATEGIES.includes(row.strategy);
+
+  return (
+    <fieldset className="grid gap-3 rounded-md border border-[#e4e9df] p-4">
+      <legend className="px-1 text-xs font-semibold text-[#6e7f71]">{prefix}</legend>
+      {row.clarifications && row.clarifications.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-[#fff8e6] p-2 text-xs text-[#8a6100]">
+          <span className="font-semibold">Clarification required:</span>
+          {row.clarifications.map((flag, fi) => (
+            <span key={fi} className="rounded bg-[#ffeaa7] px-2 py-0.5 font-medium">
+              {flag}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-name`}>
+            {prefix} name
+          </label>
+          <input
+            id={`criterion-${index}-name`}
+            className={inputClass}
+            value={row.name}
+            maxLength={200}
+            onChange={(event) => onUpdate(index, { name: event.target.value })}
+          />
+        </div>
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-strategy`}>
+            {prefix} strategy
+          </label>
+          <select
+            id={`criterion-${index}-strategy`}
+            className={inputClass}
+            value={row.strategy}
+            onChange={(event) => onUpdate(index, { strategy: event.target.value as Strategy })}
+          >
+            {STRATEGIES.map((strategy) => (
+              <option key={strategy.value} value={strategy.value}>
+                {strategy.label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-priority`}>
+            {prefix} priority
+          </label>
+          <select
+            id={`criterion-${index}-priority`}
+            className={inputClass}
+            value={row.priority}
+            onChange={(event) =>
+              onUpdate(index, {
+                priority: event.target.value as Priority,
+                weight: event.target.value === 'optional' ? 0 : row.weight,
+              })
+            }
+          >
+            <option value="mandatory">Mandatory</option>
+            <option value="preferred">Preferred</option>
+            <option value="optional">Optional (weight 0)</option>
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-weight`}>
+            {rowCount === 1 ? 'Weight' : `${prefix} weight`}
+          </label>
+          <input
+            id={`criterion-${index}-weight`}
+            aria-label={rowCount === 1 ? 'Weight' : `${prefix} weight`}
+            className={inputClass}
+            type="number"
+            min={0}
+            max={100}
+            step={1}
+            value={row.weight}
+            disabled={row.priority === 'optional'}
+            onChange={(event) => onUpdate(index, { weight: Number(event.target.value) })}
+          />
+        </div>
+        <div className="flex items-end">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={disabled || saving || rowCount === 1}
+            onClick={() => onRemove(index)}
+          >
+            Remove {prefix.toLowerCase()}
+          </Button>
+        </div>
+      </div>
+      {(row.strategy === 'skill_presence' ||
+        row.strategy === 'skill_context' ||
+        row.strategy === 'skill_specific_experience') && (
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-skill`}>
+            {prefix} skill
+          </label>
+          <input
+            id={`criterion-${index}-skill`}
+            className={inputClass}
+            value={row.config.skill}
+            maxLength={200}
+            placeholder="e.g. SQL"
+            onChange={(event) => onUpdateConfig(index, { skill: event.target.value })}
+          />
+        </div>
+      )}
+      {(row.strategy === 'qualification' || row.strategy === 'certification') && (
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-names`}>
+            {prefix} accepted names
+          </label>
+          <input
+            id={`criterion-${index}-names`}
+            className={inputClass}
+            value={row.config.accepted_names}
+            placeholder="Comma-separated exact names"
+            onChange={(event) => onUpdateConfig(index, { accepted_names: event.target.value })}
+          />
+        </div>
+      )}
+      {duration && (
+        <>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="grid gap-1">
+              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-months`}>
+                {prefix} minimum months
+              </label>
+              <input
+                id={`criterion-${index}-months`}
+                className={inputClass}
+                type="number"
+                min={0}
+                max={1200}
+                step={1}
+                value={row.config.minimum_months}
+                onChange={(event) => onUpdateConfig(index, { minimum_months: Number(event.target.value) })}
+              />
+            </div>
+            <div className="grid gap-1">
+              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-years`}>
+                {prefix} years (optional)
+              </label>
+              <input
+                id={`criterion-${index}-years`}
+                className={inputClass}
+                inputMode="decimal"
+                value={row.config.years}
+                placeholder="e.g. 2.5 → 30 months"
+                onChange={(event) => {
+                  const text = event.target.value;
+                  const months = monthsFromYears(text);
+                  if (text === '') {
+                    onUpdateConfig(index, { years: '' });
+                  } else if (months === null) {
+                    onUpdateConfig(index, { years: text });
+                  } else {
+                    onUpdateConfig(index, { years: text, minimum_months: months });
+                  }
+                }}
+              />
+              {row.config.years !== '' && monthsFromYears(row.config.years) === null && (
+                <p role="alert" className="text-xs text-[#9e4b3e]">
+                  Enter whole months directly; that year value is not exactly representable.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="grid gap-1">
+            <span className="text-xs font-semibold text-[#6e7f71]">{prefix} accepted work types</span>
+            <div className="flex flex-wrap gap-3 text-sm">
+              {WORK_TYPES.map((type) => (
+                <label key={type.value} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={row.config.accepted_work_types.includes(type.value)}
+                    onChange={(event) =>
+                      onUpdateConfig(index, {
+                        accepted_work_types: event.target.checked
+                          ? [...row.config.accepted_work_types, type.value]
+                          : row.config.accepted_work_types.filter((value) => value !== type.value),
+                      })
+                    }
+                  />
+                  {type.label}
+                </label>
+              ))}
+            </div>
+          </div>
+          {row.strategy === 'role_relevant_experience' && (
+            <div className="grid gap-1">
+              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-roles`}>
+                {prefix} accepted roles
+              </label>
+              <input
+                id={`criterion-${index}-roles`}
+                className={inputClass}
+                value={row.config.accepted_roles}
+                placeholder="Comma-separated roles"
+                onChange={(event) => onUpdateConfig(index, { accepted_roles: event.target.value })}
+              />
+            </div>
+          )}
+          {row.strategy === 'industry_specific_experience' && (
+            <div className="grid gap-1">
+              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-industries`}>
+                {prefix} accepted industries
+              </label>
+              <input
+                id={`criterion-${index}-industries`}
+                className={inputClass}
+                value={row.config.accepted_industries}
+                placeholder="Comma-separated industries"
+                onChange={(event) => onUpdateConfig(index, { accepted_industries: event.target.value })}
+              />
+            </div>
+          )}
+        </>
+      )}
+    </fieldset>
+  );
+}

@@ -1,12 +1,10 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
-import { JobStatus } from '@/components/job-status';
-import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
+import { ApplicantRow } from '@/components/applicant-row';
 import { EvaluationDetail } from '@/components/evaluation-detail';
 import { ComparisonView } from '@/components/comparison-view';
 import { ApiError, request } from '@/lib/api';
@@ -250,164 +248,20 @@ export function ApplicantTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e9ede5]">
-              {items.map((app) => {
-                const eligibility = getEligibility(app);
-                const isSelected = selectedIds.has(app.id);
-                const rowError = rowErrors.get(app.id);
-                const receipt = rowReceipts.get(app.id);
-                const ev = app.current_evaluation;
-
-                return (
-                  <tr key={app.id} className="hover:bg-[#f8faf7] transition-colors">
-                    <td className="p-3">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select ${app.candidate_display_name}`}
-                        checked={isSelected}
-                        onChange={() => toggleSelect(app.id)}
-                        className="rounded border-[#c2ccc1] text-[#245346] focus:ring-[#53816e]"
-                      />
-                    </td>
-                    <td className="p-3 font-medium text-[#183930]">
-                      <Link
-                        href={`/candidates/${app.candidate_id}`}
-                        className="underline underline-offset-2 hover:text-[#245346]"
-                      >
-                        {app.candidate_display_name}
-                      </Link>
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded font-medium ${
-                          app.profile_status === 'approved'
-                            ? 'bg-[#e9f5ed] text-[#245346] border border-[#b2d9be]'
-                            : app.profile_status === 'draft'
-                            ? 'bg-[#f4f7f2] text-[#4f6b5c] border border-[#dce5d9]'
-                            : 'bg-[#fdf4ee] text-[#9e4b3e] border border-[#e5c9b8]'
-                        }`}
-                      >
-                        {app.profile_status}
-                      </span>
-                    </td>
-                    <td className="p-3">
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded font-medium ${
-                          app.index_status === 'ready'
-                            ? 'bg-[#e9f5ed] text-[#245346] border border-[#b2d9be]'
-                            : app.index_status === 'pending' || app.index_status === 'running'
-                            ? 'bg-[#eef4f0] text-[#2c5e43] border border-[#bcdbc7]'
-                            : app.index_status === 'failed'
-                            ? 'bg-[#fdf4ee] text-[#9e4b3e] border border-[#e5c9b8]'
-                            : 'bg-[#f7f7f7] text-[#737373] border border-[#e5e5e5]'
-                        }`}
-                      >
-                        {app.index_status === 'ready' ? 'Index ready' : app.index_status}
-                      </span>
-                      {app.index_status === 'unconfigured' && (
-                        <Link
-                          href="/settings"
-                          className="ml-1 text-[11px] text-[#245346] underline underline-offset-2"
-                        >
-                          Configure
-                        </Link>
-                      )}
-                      {app.index_status === 'failed' && (
-                        <Link
-                          href="/settings/reindex"
-                          className="ml-1 text-[11px] text-[#9e4b3e] underline underline-offset-2"
-                        >
-                          Retry
-                        </Link>
-                      )}
-                    </td>
-                    <td className="p-3">
-                      <JobStatus jobId={app.latest_job?.id} initialJob={app.latest_job} />
-                    </td>
-                    <td className="p-3 font-semibold text-[#183930]">
-                      <MetricValue value={ev?.metrics?.assessed_match} />
-                    </td>
-                    <td className="p-3 font-semibold text-[#183930]">
-                      <MetricValue value={ev?.metrics?.demonstrated_match} />
-                    </td>
-                    <td className="p-3">
-                      <MetricValue value={ev?.metrics?.coverage} />
-                    </td>
-                    <td className="p-3">
-                      <ReviewFlags metrics={ev?.metrics} />
-                    </td>
-                    <td className="p-3 text-xs">
-                      {app.review_summary?.shortlisted ? (
-                        <span className="font-medium text-[#245346]">Shortlisted</span>
-                      ) : app.review_summary?.shortlisted === false ? (
-                        <span className="text-[#8c988e]">Not shortlisted</span>
-                      ) : (
-                        <span className="text-[#8c988e]">—</span>
-                      )}
-                    </td>
-                    <td className="p-3 text-xs text-[#6e7f71]">
-                      {ev ? `${ev.as_of_date} UTC` : '—'}
-                    </td>
-                    <td className="p-3 text-right">
-                      <div className="flex flex-col items-end gap-1">
-                        <div className="flex items-center gap-1">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setDetailAppId(app.id)}
-                            aria-label={`View details for ${app.candidate_display_name}`}
-                          >
-                            Details
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setDetailAppId(app.id)}
-                            aria-label="View evaluation"
-                          >
-                            View evaluation
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            disabled={!eligibility.eligible || evaluateSingle.isPending}
-                            title={eligibility.reason}
-                            onClick={() => evaluateSingle.mutate(app.id)}
-                          >
-                            {evaluateSingle.isPending ? 'Evaluating…' : 'Evaluate'}
-                          </Button>
-                        </div>
-                        {!eligibility.eligible && eligibility.reason && (
-                          <span className="text-[11px] text-[#8c988e] max-w-[140px] text-right">
-                            {eligibility.reason}
-                          </span>
-                        )}
-                        {rowError && (
-                          <span role="alert" className="text-[11px] text-[#9e4b3e]">
-                            {rowError}
-                          </span>
-                        )}
-                        {receipt && (
-                          <span
-                            aria-live="polite"
-                            className={`text-[11px] ${
-                              receipt.status === 'rejected' ? 'text-[#9e4b3e]' : 'text-[#245346]'
-                            }`}
-                          >
-                            {receipt.status === 'rejected'
-                              ? `Rejected: ${receipt.error}`
-                              : receipt.status === 'queued'
-                              ? 'Job queued'
-                              : 'Completed'}
-                          </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+              {items.map((app) => (
+                <ApplicantRow
+                  key={app.id}
+                  application={app}
+                  isSelected={selectedIds.has(app.id)}
+                  onToggleSelect={toggleSelect}
+                  eligibility={getEligibility(app)}
+                  rowError={rowErrors.get(app.id)}
+                  receipt={rowReceipts.get(app.id)}
+                  isEvaluating={evaluateSingle.isPending}
+                  onEvaluate={(id) => evaluateSingle.mutate(id)}
+                  onViewEvaluation={(id) => setDetailAppId(id)}
+                />
+              ))}
             </tbody>
           </table>
         </div>

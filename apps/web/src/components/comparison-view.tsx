@@ -1,15 +1,15 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
 import { ExperienceBreakdown } from '@/components/experience-breakdown';
-import { sameCompatibility } from '@/lib/evaluation';
+import { getStatusLabel, isDurationFacts, sameCompatibility } from '@/lib/evaluation';
+import { useEscapeKey } from '@/lib/use-escape-key';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
 type CriterionResultRead = components['schemas']['CriterionResultRead'];
-type DurationResult = components['schemas']['DurationResult'];
 
 export interface ComparisonViewProps {
   app1: ApplicationRead;
@@ -17,56 +17,8 @@ export interface ComparisonViewProps {
   onClose: () => void;
 }
 
-function getStatusLabel(state: string, points: number | null): { label: string; badgeClass: string } {
-  switch (state) {
-    case 'supported':
-      return {
-        label: `Supported (${points ?? 100} pts)`,
-        badgeClass: 'bg-[#e9f5ed] text-[#245346] border-[#b2d9be]',
-      };
-    case 'partially_supported':
-      return {
-        label: `Partially Supported (${points ?? 50} pts)`,
-        badgeClass: 'bg-[#eef4f0] text-[#2c5e43] border-[#bcdbc7]',
-      };
-    case 'contradicted':
-      return {
-        label: 'Contradicted (0 pts)',
-        badgeClass: 'bg-[#fdf4ee] text-[#9e4b3e] border-[#e5c9b8]',
-      };
-    case 'needs_review':
-      return {
-        label: 'Needs Review (—)',
-        badgeClass: 'bg-[#fff9e6] text-[#8a6d3b] border-[#e0cf87]',
-      };
-    case 'conflicting_evidence':
-      return {
-        label: 'Conflicting Evidence (—)',
-        badgeClass: 'bg-[#fff2e8] text-[#a05e2d] border-[#e0b087]',
-      };
-    case 'not_demonstrated':
-    default:
-      return {
-        label: 'Not Demonstrated (—)',
-        badgeClass: 'bg-[#f4f6f3] text-[#6e7f71] border-[#dce2d9]',
-      };
-  }
-}
-
-function isDurationFacts(facts: unknown): facts is DurationResult {
-  return typeof facts === 'object' && facts !== null && 'confirmed_months' in facts;
-}
-
 export function ComparisonView({ app1, app2, onClose }: ComparisonViewProps) {
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   const ev1 = app1.current_evaluation;
   const ev2 = app2.current_evaluation;

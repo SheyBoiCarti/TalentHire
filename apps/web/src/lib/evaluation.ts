@@ -1,7 +1,62 @@
 import type { components } from '@api-types';
+import { badgeTokens } from './colors';
 
 export type Evaluation = components['schemas']['EvaluationRead'];
 export type CompatibilityKey = components['schemas']['CompatibilityKey'];
+export type DurationResult = components['schemas']['DurationResult'];
+
+export interface StatusLabelResult {
+  label: string;
+  badgeClass: string;
+}
+
+/**
+ * Returns formatted status label and styling badge class for evaluation criteria results.
+ * Resolves DUP-006 & ISSUE-043.
+ */
+export function getStatusLabel(state: string, points: number | null): StatusLabelResult {
+  switch (state) {
+    case 'supported':
+      return {
+        label: `Supported (${points ?? 100} pts)`,
+        badgeClass: badgeTokens.success,
+      };
+    case 'partially_supported':
+      return {
+        label: `Partially Supported (${points ?? 50} pts)`,
+        badgeClass: badgeTokens.info,
+      };
+    case 'contradicted':
+      return {
+        label: 'Contradicted (0 pts)',
+        badgeClass: badgeTokens.error,
+      };
+    case 'needs_review':
+      return {
+        label: 'Needs Review (—)',
+        badgeClass: badgeTokens.warning,
+      };
+    case 'conflicting_evidence':
+      return {
+        label: 'Conflicting Evidence (—)',
+        badgeClass: badgeTokens.warningSubtle,
+      };
+    case 'not_demonstrated':
+    default:
+      return {
+        label: 'Not Demonstrated (—)',
+        badgeClass: badgeTokens.neutral,
+      };
+  }
+}
+
+/**
+ * Type guard for DurationResult facts.
+ * Resolves DUP-006.
+ */
+export function isDurationFacts(facts: unknown): facts is DurationResult {
+  return typeof facts === 'object' && facts !== null && 'confirmed_months' in facts;
+}
 
 export interface EvaluationItem {
   id: string;

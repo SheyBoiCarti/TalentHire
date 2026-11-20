@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
+import { reindexRefetchInterval } from '@/lib/polling';
+import { useEscapeKey } from '@/lib/use-escape-key';
 
 export interface ReindexStatusRead {
   pending: number;
@@ -27,10 +29,7 @@ export function EmbeddingStatus() {
     queryFn: () => request<ReindexStatusRead>('/settings/reindex'),
     refetchInterval: (query) => {
       const d = query.state.data;
-      if (d && (d.pending > 0 || d.running > 0)) {
-        return 2000;
-      }
-      return 10000;
+      return reindexRefetchInterval(d);
     },
   });
 
@@ -123,6 +122,7 @@ export function ReindexConfirmationModal({
   onCancel: () => void;
   isPending: boolean;
 }) {
+  useEscapeKey(isPending ? undefined : onCancel);
   return (
     <div
       role="dialog"

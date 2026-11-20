@@ -1,7 +1,6 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
-import Link from 'next/link';
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
@@ -9,13 +8,14 @@ import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
 import { ExperienceBreakdown } from '@/components/experience-breakdown';
 import { ReviewActions } from '@/components/review-actions';
 import { ApiError, request } from '@/lib/api';
+import { getStatusLabel, isDurationFacts } from '@/lib/evaluation';
+import { useEscapeKey } from '@/lib/use-escape-key';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
 type ReviewedAttributeRead = components['schemas']['ReviewedAttributeRead'];
 type EvidenceSpan = components['schemas']['EvidenceSpan'];
 type CriterionResultRead = components['schemas']['CriterionResultRead'];
-type DurationResult = components['schemas']['DurationResult'];
 
 export interface EvaluationDetailProps {
   application: ApplicationRead;
@@ -23,65 +23,17 @@ export interface EvaluationDetailProps {
   onClose?: () => void;
 }
 
-function getStatusLabel(state: string, points: number | null): { label: string; badgeClass: string } {
-  switch (state) {
-    case 'supported':
-      return {
-        label: `Supported (${points ?? 100} pts)`,
-        badgeClass: 'bg-[#e9f5ed] text-[#245346] border-[#b2d9be]',
-      };
-    case 'partially_supported':
-      return {
-        label: `Partially Supported (${points ?? 50} pts)`,
-        badgeClass: 'bg-[#eef4f0] text-[#2c5e43] border-[#bcdbc7]',
-      };
-    case 'contradicted':
-      return {
-        label: 'Contradicted (0 pts)',
-        badgeClass: 'bg-[#fdf4ee] text-[#9e4b3e] border-[#e5c9b8]',
-      };
-    case 'needs_review':
-      return {
-        label: 'Needs Review (—)',
-        badgeClass: 'bg-[#fff9e6] text-[#8a6d3b] border-[#e0cf87]',
-      };
-    case 'conflicting_evidence':
-      return {
-        label: 'Conflicting Evidence (—)',
-        badgeClass: 'bg-[#fff2e8] text-[#a05e2d] border-[#e0b087]',
-      };
-    case 'not_demonstrated':
-    default:
-      return {
-        label: 'Not Demonstrated (—)',
-        badgeClass: 'bg-[#f4f6f3] text-[#6e7f71] border-[#dce2d9]',
-      };
-  }
-}
-
-function isDurationFacts(facts: unknown): facts is DurationResult {
-  return typeof facts === 'object' && facts !== null && 'confirmed_months' in facts;
-}
-
 export function EvaluationDetail({ application, vacancyId, onClose }: EvaluationDetailProps) {
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose?.();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
-  const candidateId = application.candidate_id;
   const ev = application.current_evaluation;
+  const profileId = ev?.profile_version_id ?? application.profile_id ?? application.candidate_id;
 
   const profileQuery = useQuery({
-    queryKey: ['profile', candidateId],
+    queryKey: ['profile', profileId],
     queryFn: async () => {
       try {
-        return await request<ProfileRead>(`/profiles/${candidateId}`);
+        return await request<ProfileRead>(`/profiles/${profileId}`);
       } catch (err) {
         if (err instanceof ApiError && err.status === 404) {
           return null;

@@ -10,6 +10,7 @@ import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
 import { ApplicantTable } from '@/components/applicant-table';
 import { ApiError, request } from '@/lib/api';
+import { applicationsRefetchInterval } from '@/lib/polling';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type CriteriaRead = components['schemas']['CriteriaRead'];
@@ -161,17 +162,7 @@ export default function VacancyWorkspacePage() {
   const applications = useQuery({
     queryKey: ['applications', vacancyId],
     queryFn: () => request<ApplicationList>(`/vacancies/${vacancyId}/applications`),
-    refetchInterval: (query) => {
-      const items = query.state.data?.items ?? [];
-      const hasPending = items.some(
-        (app) =>
-          app.index_status === 'pending' ||
-          app.index_status === 'running' ||
-          app.latest_job?.status === 'queued' ||
-          app.latest_job?.status === 'running'
-      );
-      return hasPending ? 1000 : 3000;
-    },
+    refetchInterval: (query) => applicationsRefetchInterval(query.state.data?.items),
   });
 
   const saveDraft = useMutation({
