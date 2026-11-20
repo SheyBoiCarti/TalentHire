@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, cast
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.common.time import utcnow
 from app.errors import AppError
 from app.integrations.ai.ports import ProviderConfig
 from app.integrations.ai.transport import FIXED_URLS
@@ -26,10 +26,6 @@ if TYPE_CHECKING:
     from app.jobs.queue import Queue
 
 KIND_PROFILE_INDEX = "profile.index"
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def compute_embedding_identity(
@@ -125,7 +121,7 @@ def enqueue_index(
         or 0
     )
 
-    now = _utcnow()
+    now = utcnow()
     idx = session.scalar(
         select(ProfileIndex).where(
             ProfileIndex.profile_version_id == profile_id,

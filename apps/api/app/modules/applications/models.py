@@ -1,7 +1,7 @@
 """T007 applications: an explicit unique vacancy/candidate link."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
@@ -16,11 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
+from app.db import Base, utcnow
 
 
 class Application(Base):
@@ -50,7 +46,7 @@ class Application(Base):
     )
     desired_input_revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow
     )
 
 
@@ -70,6 +66,6 @@ class ReviewAction(Base):
     note: Mapped[str] = mapped_column(Text, nullable=False, default="")
     reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow
     )
 

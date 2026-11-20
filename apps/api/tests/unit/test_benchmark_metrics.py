@@ -1,6 +1,7 @@
 """Unit tests for benchmark metrics, arithmetic, and split integrity (T021)."""
 
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -122,24 +123,38 @@ def test_split_candidate_ids_are_strictly_disjoint() -> None:
         Path("benchmarks/datasets/split.json"),
         Path("/workspace/benchmarks/datasets/split.json"),
         Path(__file__).resolve().parents[3] / "benchmarks" / "datasets" / "split.json",
+        Path(__file__).resolve().parents[4] / "benchmarks" / "datasets" / "split.json",
     ]
     split_path = next((p for p in candidates if p.is_file()), None)
     if split_path is None:
-        # Generate frozen datasets if not yet created on disk
+        for parent in Path(__file__).resolve().parents:
+            candidate = parent / "benchmarks" / "datasets" / "split.json"
+            if candidate.is_file():
+                split_path = candidate
+                break
+
+    temp_dir_obj: tempfile.TemporaryDirectory[str] | None = None
+    if split_path is None:
+        # Generate frozen datasets in a temp directory if not yet created on disk
         from benchmarks.fixtures import write_frozen_datasets
 
-        gen_dir = Path("benchmarks/datasets")
+        temp_dir_obj = tempfile.TemporaryDirectory()
+        gen_dir = Path(temp_dir_obj.name) / "benchmarks" / "datasets"
         write_frozen_datasets(gen_dir)
         split_path = gen_dir / "split.json"
 
-    assert split_path.is_file(), f"split.json not found at {split_path}"
-    data = json.loads(split_path.read_text(encoding="utf-8"))
+    try:
+        assert split_path.is_file(), f"split.json not found at {split_path}"
+        data = json.loads(split_path.read_text(encoding="utf-8"))
 
-    dev_cands = set(data["dev"]["candidate_ids"])
-    heldout_cands = set(data["heldout"]["candidate_ids"])
+        dev_cands = set(data["dev"]["candidate_ids"])
+        heldout_cands = set(data["heldout"]["candidate_ids"])
 
-    assert len(dev_cands) > 0, "dev candidate partition is empty"
-    assert len(heldout_cands) > 0, "heldout candidate partition is empty"
-    assert dev_cands.isdisjoint(heldout_cands), (
-        f"Disjoint candidate constraint violated! Shared IDs: {dev_cands.intersection(heldout_cands)}"
-    )
+        assert len(dev_cands) > 0, "dev candidate partition is empty"
+        assert len(heldout_cands) > 0, "heldout candidate partition is empty"
+        assert dev_cands.isdisjoint(heldout_cands), (
+            f"Disjoint candidate constraint violated! Shared IDs: {dev_cands.intersection(heldout_cands)}"
+        )
+    finally:
+        if temp_dir_obj is not None:
+            temp_dir_obj.cleanup()

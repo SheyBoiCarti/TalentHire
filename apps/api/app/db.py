@@ -7,6 +7,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import URL, Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
+from app.common.time import _utcnow, utcnow
 from app.config import settings
 from app.locks import MAINTENANCE_LOCK_ID
 
@@ -242,6 +243,7 @@ __all__ = [
     "Base",
     "SessionLocal",
     "WriterLockManager",
+    "_utcnow",
     "create_app_engine",
     "engine",
     "get_engine",
@@ -249,5 +251,6 @@ __all__ = [
     "get_session_factory",
     "init_engine",
     "reset_engine",
+    "utcnow",
     "writer_lock_manager",
 ]

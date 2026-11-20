@@ -5,12 +5,13 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.common.time import utcnow
 from app.errors import AppError
 from app.jobs.registry import DEFINED_KINDS, registry
 from app.jobs.schemas import Lease
@@ -51,10 +52,6 @@ logger = logging.getLogger(__name__)
 
 KIND_APPLICATION_EVALUATE = "application.evaluate"
 DEFINED_KINDS.add(KIND_APPLICATION_EVALUATE)
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _to_reviewed_read(a: ProfileAttribute) -> ReviewedAttributeRead:
@@ -288,7 +285,7 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
                 inputs=inputs_dict,
                 results=results_dict,
                 metrics=metrics_dict,
-                created_at=_utcnow(),
+                created_at=utcnow(),
             )
             session.add(new_eval)
             session.flush()

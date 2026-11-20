@@ -1,7 +1,7 @@
 """T006 vacancy and immutable criteria version schema."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
@@ -17,11 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
+from app.db import Base, utcnow
 
 
 class Vacancy(Base):
@@ -49,7 +45,7 @@ class Vacancy(Base):
         UUID(as_uuid=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow
     )
 
 
@@ -72,5 +68,5 @@ class CriteriaVersion(Base):
     criteria: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow
     )

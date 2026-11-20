@@ -2,18 +2,17 @@
 
 from __future__ import annotations
 
-import builtins
 from collections.abc import Callable
 from typing import Literal, cast
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.schemas import CandidateList, CandidateRead
-from app.pagination import decode_cursor, encode_cursor
+from app.pagination import paginate_query
 
 NOT_FOUND = AppError("not_found", 404, "Candidate not found")
 
@@ -57,24 +56,13 @@ class CandidateService:
 
     def list(self, cursor: str | None = None, limit: int = 20) -> CandidateList:
         with self.factory() as session:
-            statement = (
-                select(Candidate)
-                .where(Candidate.status == "active")
-                .order_by(Candidate.created_at, Candidate.id)
-            )
-            if cursor is not None:
-                created_at, row_id = decode_cursor(cursor)
-                statement = statement.where(
-                    or_(
-                        Candidate.created_at > created_at,
-                        (Candidate.created_at == created_at) & (Candidate.id > row_id),
-                    )
-                )
-            rows = builtins.list(session.execute(statement.limit(limit + 1)).scalars())
-            page = rows[:limit]
-            next_cursor = (
-                encode_cursor(page[-1].created_at, page[-1].id)
-                if len(rows) > limit and page
-                else None
+            statement = select(Candidate).where(Candidate.status == "active")
+            page, next_cursor = paginate_query(
+                session=session,
+                statement=statement,
+                created_at_col=Candidate.created_at,
+                id_col=Candidate.id,
+                cursor=cursor,
+                limit=limit,
             )
             return CandidateList(items=[_read(row) for row in page], next_cursor=next_cursor)

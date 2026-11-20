@@ -1,17 +1,13 @@
 """T007 candidate identity schema; no implicit name or email merging."""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKeyConstraint, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
+from app.db import Base, utcnow
 
 
 class Candidate(Base):
@@ -36,5 +32,5 @@ class Candidate(Base):
         UUID(as_uuid=True), nullable=True
     )
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=_utcnow
+        DateTime(timezone=True), nullable=False, default=utcnow
     )

@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 
+from app.common.time import utcnow
 from app.jobs.models import Job
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
@@ -15,10 +15,6 @@ from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import SkillConfig, SkillPresenceCriterion
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def test_summary_no_current_pointer_returns_null_metrics(client):
@@ -257,7 +253,7 @@ def test_summary_current_only_when_desired_inputs_valid(client, db):
             "rule_version": "rules_v1",
             "scoring_version": "scoring_v1",
         },
-        as_of_date=datetime.now(UTC).date(),
+        as_of_date=utcnow().date(),
         inputs={"desired_input_revision": 0},
         results={},
         metrics={

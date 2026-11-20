@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.common.time import utcnow
 from app.errors import AppError
 from app.modules.applications.models import Application, ReviewAction
 from app.modules.applications.schemas import ReviewRead
@@ -18,10 +18,6 @@ from app.modules.candidates.service import require_active
 APP_NOT_FOUND = AppError("not_found", 404, "Application not found")
 MAX_NOTE_LENGTH = 10000
 MAX_REASON_LENGTH = 2000
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 class ReviewService:
@@ -94,7 +90,7 @@ class ReviewService:
                 shortlisted=shortlisted,
                 note=note_str,
                 reason=reason_str,
-                created_at=_utcnow(),
+                created_at=utcnow(),
             )
             session.add(action)
             session.commit()

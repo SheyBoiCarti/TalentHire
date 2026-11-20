@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -12,6 +11,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.common.time import utcnow
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
@@ -21,10 +21,6 @@ from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import SkillConfig, SkillPresenceCriterion
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 class ReviewCase:
@@ -175,7 +171,7 @@ def review_case(client: TestClient, db: Session) -> ReviewCase:
             "rule_version": "rules_v1",
             "scoring_version": "scoring_v1",
         },
-        as_of_date=datetime.now(UTC).date(),
+        as_of_date=utcnow().date(),
         inputs={"desired_input_revision": 0},
         results={
             str(crit.id): {

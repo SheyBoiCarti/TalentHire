@@ -9,7 +9,7 @@ from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import or_, select, update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
@@ -18,7 +18,7 @@ from app.modules.vacancies.criteria import Criterion, CriterionSet
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.schemas import CriteriaRead, VacancyList, VacancyRead
 from app.modules.vacancies.suggestion_models import SuggestionRun
-from app.pagination import decode_cursor, encode_cursor
+from app.pagination import paginate_query
 
 NOT_FOUND = AppError("not_found", 404, "Vacancy not found")
 CLOSED = AppError("vacancy_closed", 409, "Closed vacancies cannot change criteria")
@@ -128,21 +128,14 @@ class VacancyService:
 
     def list(self, cursor: str | None = None, limit: int = 20) -> VacancyList:
         with self.factory() as session:
-            statement = select(Vacancy).order_by(Vacancy.created_at, Vacancy.id)
-            if cursor is not None:
-                created_at, row_id = decode_cursor(cursor)
-                statement = statement.where(
-                    or_(
-                        Vacancy.created_at > created_at,
-                        (Vacancy.created_at == created_at) & (Vacancy.id > row_id),
-                    )
-                )
-            rows = list(session.execute(statement.limit(limit + 1)).scalars())
-            page = rows[:limit]
-            next_cursor = (
-                encode_cursor(page[-1].created_at, page[-1].id)
-                if len(rows) > limit and page
-                else None
+            statement = select(Vacancy)
+            page, next_cursor = paginate_query(
+                session=session,
+                statement=statement,
+                created_at_col=Vacancy.created_at,
+                id_col=Vacancy.id,
+                cursor=cursor,
+                limit=limit,
             )
             return VacancyList(
                 items=[self._read(session, vacancy) for vacancy in page],

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import delete, select
@@ -12,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app import config
+from app.common.time import utcnow
 from app.errors import AppError
 from app.integrations.ai.embeddings import validate_vector
 from app.integrations.ai.errors import ProviderError
@@ -35,10 +35,6 @@ DEFINED_KINDS.add(KIND_PROFILE_INDEX)
 
 MAX_PROFILE_ATTRIBUTES = 256
 MAX_TOTAL_CHARS = 200_000
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _resolve_embedding_provider(ctx: Any, stored_embedding: dict[str, Any]) -> EmbeddingProvider:
@@ -131,7 +127,7 @@ def handle_profile_index(first: Any, second: Any) -> None:
                 job.safe_error = stale_error
                 job.lease_token = None
                 job.lease_until = None
-                job.updated_at = _utcnow()
+                job.updated_at = utcnow()
                 session.flush()
             return
 
@@ -216,7 +212,7 @@ def handle_profile_index(first: Any, second: Any) -> None:
                 )
             )
 
-            now = _utcnow()
+            now = utcnow()
             new_embeddings = [
                 AttributeEmbedding(
                     id=uuid.uuid4(),
@@ -276,7 +272,7 @@ def handle_profile_index(first: Any, second: Any) -> None:
                     )
                     if idx is not None:
                         idx.state = "failed"
-                        idx.updated_at = _utcnow()
+                        idx.updated_at = utcnow()
         except (AppError, DBAPIError, OSError) as err:
             logger.debug("Could not record failed profile index state: %s", err)
         raise

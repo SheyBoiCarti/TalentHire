@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import builtins
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Sequence
@@ -27,7 +26,7 @@ from app.modules.evaluation.scoring import CompatibilityKey
 from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.models import Vacancy
-from app.pagination import decode_cursor, encode_cursor
+from app.pagination import paginate_query
 
 
 def vacancy_missing_error() -> AppError:
@@ -351,22 +350,14 @@ class ApplicationService:
                     Application.vacancy_id == vacancy_id,
                     Candidate.status == "active",
                 )
-                .order_by(Application.created_at, Application.id)
             )
-            if cursor is not None:
-                created_at, row_id = decode_cursor(cursor)
-                statement = statement.where(
-                    or_(
-                        Application.created_at > created_at,
-                        (Application.created_at == created_at) & (Application.id > row_id),
-                    )
-                )
-            rows = builtins.list(session.execute(statement.limit(limit + 1)).scalars())
-            page = rows[:limit]
-            next_cursor = (
-                encode_cursor(page[-1].created_at, page[-1].id)
-                if len(rows) > limit and page
-                else None
+            page, next_cursor = paginate_query(
+                session=session,
+                statement=statement,
+                created_at_col=Application.created_at,
+                id_col=Application.id,
+                cursor=cursor,
+                limit=limit,
             )
             return ApplicationList(
                 items=_read_batch(session, page),

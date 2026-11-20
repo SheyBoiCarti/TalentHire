@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 
 import pytest
@@ -13,6 +13,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.common.time import _utcnow
 from app.db import get_session
 from app.jobs.handlers.evaluate import handle_application_evaluate
 from app.jobs.queue import Queue
@@ -35,10 +36,6 @@ from app.modules.vacancies.criteria import (
 )
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.service import VacancyService
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 class MockEmbeddingProvider:

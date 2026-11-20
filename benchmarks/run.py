@@ -361,8 +361,11 @@ def evaluate_baseline_case(
     attr_vectors: dict[UUID, list[float]],
     as_of_date: date,
     top_k: int = 5,
-) -> tuple[list[ReviewedAttributeRead], str]:
-    """Execute retrieval and rule evaluation for one criterion under a baseline."""
+) -> tuple[list[ReviewedAttributeRead], str, float, float]:
+    """Execute retrieval and rule evaluation for one criterion under a baseline.
+
+    Returns (retrieved_attributes, predicted_state, t_retrieval_ms, t_rules_ms).
+    """
     if isinstance(
         criterion,
         (
@@ -372,54 +375,84 @@ def evaluate_baseline_case(
             SkillSpecificExperienceCriterion,
         ),
     ):
-        if baseline_name == "keyword":
-            retrieved = retrieve_keyword(criterion, candidate_attributes, top_k)
+        if baseline_name in ("keyword", "tfidf", "whole_cv", "attribute_embedding"):
+            t0 = time.perf_counter()
+            if baseline_name == "keyword":
+                retrieved = retrieve_keyword(criterion, candidate_attributes, top_k)
+            elif baseline_name == "tfidf":
+                retrieved = retrieve_tfidf(criterion, candidate_attributes, top_k)
+            elif baseline_name == "whole_cv":
+                retrieved = retrieve_whole_cv(
+                    criterion, candidate, candidate_attributes, cv_vector, top_k
+                )
+            else:  # attribute_embedding
+                retrieved = retrieve_attribute_embeddings(
+                    criterion, candidate_attributes, attr_vectors, top_k
+                )
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+
+            t0 = time.perf_counter()
             _, state = _evaluate_duration_records(criterion, retrieved, as_of_date)
-            return retrieved, state
-        elif baseline_name == "tfidf":
-            retrieved = retrieve_tfidf(criterion, candidate_attributes, top_k)
-            _, state = _evaluate_duration_records(criterion, retrieved, as_of_date)
-            return retrieved, state
-        elif baseline_name == "whole_cv":
-            retrieved = retrieve_whole_cv(
-                criterion, candidate, candidate_attributes, cv_vector, top_k
-            )
-            _, state = _evaluate_duration_records(criterion, retrieved, as_of_date)
-            return retrieved, state
-        elif baseline_name == "attribute_embedding":
-            retrieved = retrieve_attribute_embeddings(
-                criterion, candidate_attributes, attr_vectors, top_k
-            )
-            _, state = _evaluate_duration_records(criterion, retrieved, as_of_date)
-            return retrieved, state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name in ("hybrid", "structured_only"):
-            ret_dur, state = _evaluate_duration_records(
-                criterion, candidate_attributes, as_of_date
+            t0 = time.perf_counter()
+            records = select_records(candidate_attributes, criterion)
+            ret_dur = [a for a in candidate_attributes if str(a.id) in {r.id for r in records}]
+            retrieved = ret_dur[:top_k]
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+
+            t0 = time.perf_counter()
+            cfg = criterion.evaluation_config
+            dur_cfg = DurationConfig(
+                minimum_months=cfg.minimum_months,
+                accepted_work_types=tuple(cfg.accepted_work_types),
+                duration_policy_version=cfg.duration_policy_version,
             )
-            return ret_dur[:top_k], state
+            dur_res = calculate_duration(records, dur_cfg, as_of_date)
+            rule_res = assess_duration(dur_res, cfg.minimum_months)
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
     else:
         # Fact criteria evaluation
         if baseline_name == "keyword":
+            t0 = time.perf_counter()
             retrieved = retrieve_keyword(criterion, candidate_attributes, top_k)
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, retrieved, as_of_date)
-            return retrieved, rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "tfidf":
+            t0 = time.perf_counter()
             retrieved = retrieve_tfidf(criterion, candidate_attributes, top_k)
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, retrieved, as_of_date)
-            return retrieved, rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "whole_cv":
+            t0 = time.perf_counter()
             retrieved = retrieve_whole_cv(
                 criterion, candidate, candidate_attributes, cv_vector, top_k
             )
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, retrieved, as_of_date)
-            return retrieved, rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "attribute_embedding":
+            t0 = time.perf_counter()
             retrieved = retrieve_attribute_embeddings(
                 criterion, candidate_attributes, attr_vectors, top_k
             )
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, retrieved, as_of_date)
-            return retrieved, rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "hybrid":
+            t0 = time.perf_counter()
             structured = match_structured_attributes(criterion, candidate_attributes)
             semantic = retrieve_attribute_embeddings(
                 criterion, candidate_attributes, attr_vectors, top_k
@@ -432,12 +465,21 @@ def evaluate_baseline_case(
                     facts_copy["semantic_only"] = True
                     eval_attrs.append(a.model_copy(update={"facts": facts_copy}))
                     seen_ids.add(a.id)
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, eval_attrs, as_of_date)
-            return eval_attrs[:top_k], rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return eval_attrs[:top_k], rule_res.state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "structured_only":
+            t0 = time.perf_counter()
             structured = match_structured_attributes(criterion, candidate_attributes)
+            t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
+
+            t0 = time.perf_counter()
             rule_res = assess_fact(criterion, structured, as_of_date)
-            return structured[:top_k], rule_res.state
+            t_rules_ms = (time.perf_counter() - t0) * 1000.0
+            return structured[:top_k], rule_res.state, t_retrieval_ms, t_rules_ms
 
     raise ValueError(f"Unknown baseline: {baseline_name}")
 
@@ -574,8 +616,7 @@ def run_benchmark(
                     label = labels[lbl_key]
                     expected_ev = {str(eid) for eid in label.expected_evidence_ids}
 
-                    t0_case = time.perf_counter()
-                    retrieved, pred_state = evaluate_baseline_case(
+                    retrieved, pred_state, t_case_ret_ms, t_case_rules_ms = evaluate_baseline_case(
                         b_name,
                         crit,
                         cand,
@@ -585,9 +626,8 @@ def run_benchmark(
                         eval_date,
                         top_k=5,
                     )
-                    t_case_ms = (time.perf_counter() - t0_case) * 1000.0
-                    t_rules_ms += t_case_ms * 0.4
-                    t_retrieval_ms += t_case_ms * 0.6
+                    t_rules_ms += t_case_rules_ms
+                    t_retrieval_ms += t_case_ret_ms
 
                     retrieved_ids = [str(a.id) for a in retrieved]
                     r5 = recall_at_k(expected_ev, retrieved_ids, 5)

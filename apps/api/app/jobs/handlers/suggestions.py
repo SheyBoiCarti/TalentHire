@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
 
@@ -11,6 +10,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config
+from app.common.time import utcnow
 from app.errors import AppError
 from app.integrations.ai.errors import ProviderError
 from app.integrations.ai.factory import build_llm
@@ -39,10 +39,6 @@ DEFINED_KINDS.add(KIND_VACANCY_SUGGEST)
 
 MAX_INPUT_CHARS = 100_000
 PROMPT_PATH = Path("prompts/draft_v1.txt")
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def load_draft_prompt() -> str:
@@ -143,7 +139,7 @@ def handle_vacancy_suggest(first: Any, second: Any) -> None:
                 job.safe_error = stale_error
                 job.lease_token = None
                 job.lease_until = None
-                job.updated_at = _utcnow()
+                job.updated_at = utcnow()
                 session.flush()
             return
 

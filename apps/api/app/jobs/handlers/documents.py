@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 import uuid
-from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import config
+from app.common.time import utcnow
 from app.errors import AppError
 from app.integrations.ai.factory import build_llm
 from app.integrations.ai.ports import LLMProvider, ProviderConfig
@@ -28,10 +28,6 @@ from app.modules.settings.secrets import SecretStore
 
 KIND_DOCUMENT_EXTRACT = "document.extract"
 DEFINED_KINDS.add(KIND_DOCUMENT_EXTRACT)
-
-
-def _utcnow() -> datetime:
-    return datetime.now(UTC)
 
 
 def _resolve_llm_provider(ctx: Any, stored_llm: dict[str, Any]) -> LLMProvider:
@@ -120,7 +116,7 @@ def handle_document_extract(first: Any, second: Any) -> None:
                 job.safe_error = stale_error
                 job.lease_token = None
                 job.lease_until = None
-                job.updated_at = _utcnow()
+                job.updated_at = utcnow()
                 session.flush()
             return
 
