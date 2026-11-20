@@ -15,7 +15,7 @@ from sqlalchemy.engine import URL, make_url
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(frozen=True, extra="ignore")
-    app_env: Literal["local", "test"] = "local"
+    app_env: Literal["local", "test", "production"] = "local"
     db_url: str = Field(
         default="postgresql+psycopg://talentvector:talentvector_local@db:5432/talentvector",
         validation_alias=AliasChoices("DATABASE_URL", "db_url"),

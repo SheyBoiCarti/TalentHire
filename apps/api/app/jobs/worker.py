@@ -9,22 +9,26 @@ from typing import Any
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.errors import AppError
+from app.integrations.ai.ports import EmbeddingProvider, LLMProvider
 from app.jobs.queue import Queue
 from app.jobs.registry import HandlerRegistry
 from app.jobs.schemas import Lease
+from app.modules.documents.storage import DocumentStore
+from app.modules.settings.service import SettingsService
 
 logger = logging.getLogger(__name__)
 
 Handler = Callable[[Lease, "WorkerContext"], None]
+ProviderFactory = Callable[..., Any] | LLMProvider | EmbeddingProvider
 
 
 @dataclass
 class WorkerContext:
     factory: sessionmaker[Session]
     queue: Queue
-    settings_service: Any = None
-    provider_factory: Any = None
-    document_store: Any = None
+    settings_service: SettingsService | None = None
+    provider_factory: ProviderFactory | None = None
+    document_store: DocumentStore | None = None
     cancellation: Event = field(default_factory=Event)
     active_lease: Lease | None = None
 
@@ -34,6 +38,7 @@ def run_once(context: WorkerContext, registry: HandlerRegistry | None = None) ->
 
     Returns False when idle and True when a dispatch was attempted.
     """
+    context.cancellation.clear()
     reg = registry if registry is not None else context.queue.registry
     context.queue.reclaim()
     lease = context.queue.claim(kinds=reg.kinds())

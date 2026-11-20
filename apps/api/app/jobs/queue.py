@@ -41,9 +41,7 @@ class Queue:
 
     def _now(self) -> datetime:
         if self.clock is not None:
-            if callable(self.clock):
-                return self.clock()
-            return self.clock
+            return self.clock()
         return datetime.now(UTC)
 
     @property

@@ -23,7 +23,7 @@ KIND_CANDIDATE_DELETE = "candidate.delete"
 DEFINED_KINDS.add(KIND_CANDIDATE_DELETE)
 
 
-def handle_candidate_delete(lease: Lease, ctx: Any) -> None:
+def handle_candidate_delete(lease: Lease, ctx: Any, timeout: float = 25.0) -> None:
     candidate_id = uuid.UUID(str(lease.payload["candidate_id"]))
     store: DocumentStore = (
         ctx.document_store
@@ -45,20 +45,28 @@ def handle_candidate_delete(lease: Lease, ctx: Any) -> None:
             owned_keys = [k for k in doc_keys if k is not None]
 
     # 2. Wait for bounded parser completion if any active jobs running for candidate
-    deadline = time.time() + 25.0
-    while time.time() < deadline:
+    deadline = time.time() + timeout
+    running_jobs: list[uuid.UUID] = []
+    while True:
         with ctx.factory() as session:
-            running_jobs = session.scalars(
-                select(Job.id).where(
-                    Job.candidate_id == candidate_id,
-                    Job.id != lease.job_id,
-                    Job.status == "running",
-                )
-            ).all()
+            running_jobs = list(
+                session.scalars(
+                    select(Job.id).where(
+                        Job.candidate_id == candidate_id,
+                        Job.id != lease.job_id,
+                        Job.status == "running",
+                    )
+                ).all()
+            )
         if not running_jobs:
+            break
+        if time.time() >= deadline:
             break
         ctx.queue.heartbeat(lease)
         time.sleep(0.5)
+
+    if running_jobs:
+        raise AppError("active_jobs_remaining", 409, "Active jobs still processing for candidate")
 
     # 3. For each owned key: validate UUID and unlink; missing file is success
     for key in owned_keys:

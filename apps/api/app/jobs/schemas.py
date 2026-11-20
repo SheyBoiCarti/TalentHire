@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class JobRead(BaseModel):
@@ -18,7 +18,7 @@ class JobRead(BaseModel):
     available_at: datetime
     safe_error: str | None = None
     result: dict[str, Any] | None = None
-    job_id: UUID | None = None
+    job_id: UUID | None = Field(default=None, description="Deprecated: use id instead")
 
 
 @dataclass(frozen=True)
