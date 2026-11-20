@@ -3,6 +3,7 @@ WORKDIR /workspace/apps/web
 COPY apps/web/e2e/package.json apps/web/e2e/package-lock.json ./
 RUN npm ci && npm cache clean --force && chown -R pwuser:pwuser /workspace
 COPY --chown=pwuser:pwuser apps/web/playwright.config.ts ./
+COPY --chown=pwuser:pwuser tests/fixtures /workspace/tests/fixtures
 COPY --chown=pwuser:pwuser apps/web/tests/fixtures ./tests/fixtures
 COPY --chown=pwuser:pwuser apps/web/tests/e2e ./tests/e2e
 USER pwuser
