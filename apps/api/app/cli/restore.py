@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -42,6 +43,12 @@ def restore(
     source_path = Path(source).resolve()
     target_docs = Path(target_documents).resolve()
 
+    # Target database identifier validation against SQL injection
+    if not isinstance(target_db, str) or not re.match(r"^[a-zA-Z0-9_]+$", target_db):
+        raise AppError(
+            "invalid_target", 400, "Target database name must be alphanumeric with underscores only"
+        )
+
     # 1. Guard against restoring over running/default data
     default_db_name = (
         target_engine.url.database if target_engine.url.database else config.settings.database_url.database
@@ -71,8 +78,26 @@ def restore(
 
     db_entry = manifest.get("database_dump")
     docs_entry = manifest.get("documents_tar")
-    if not db_entry or not docs_entry:
+    if not isinstance(db_entry, dict) or not isinstance(docs_entry, dict):
         raise AppError("corrupted_manifest", 400, "Manifest missing required dump/tar entries")
+
+    for entry in (db_entry, docs_entry):
+        fname = entry.get("filename")
+        if (
+            not isinstance(fname, str)
+            or not fname
+            or "/" in fname
+            or "\\" in fname
+        ):
+            raise AppError("corrupted_manifest", 400, "Manifest contains invalid file paths")
+        try:
+            if Path(fname).name != fname:
+                raise AppError("corrupted_manifest", 400, "Manifest contains invalid file paths")
+            resolved_file = (source_path / fname).resolve()
+            if not resolved_file.is_relative_to(source_path.resolve()):
+                raise AppError("corrupted_manifest", 400, "Manifest contains invalid file paths")
+        except (ValueError, OSError) as exc:
+            raise AppError("corrupted_manifest", 400, "Manifest contains invalid file paths") from exc
 
     dump_file = source_path / db_entry["filename"]
     tar_file = source_path / docs_entry["filename"]
@@ -201,6 +226,9 @@ def restore(
         "profile_count": pv_count,
         "candidate_count": cand_count,
     }
+
+
+restore_backup = restore
 
 
 def main() -> None:

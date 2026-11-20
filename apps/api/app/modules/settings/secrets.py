@@ -15,18 +15,32 @@ from pathlib import Path
 
 from app.errors import AppError
 
-MISSING = AppError("secret_ref_missing", 404, "Secret reference is unknown")
-UNSAFE = AppError("secret_store_unsafe", 500, "Secret storage is not safe to use")
-CORRUPT = AppError("secret_store_corrupt", 500, "Secret storage is unreadable")
+
+def missing_error() -> AppError:
+    return AppError("secret_ref_missing", 404, "Secret reference is unknown")
+
+
+def unsafe_error() -> AppError:
+    return AppError("secret_store_unsafe", 500, "Secret storage is not safe to use")
+
+
+def corrupt_error() -> AppError:
+    return AppError("secret_store_corrupt", 500, "Secret storage is unreadable")
+
+
+# Backward compatibility references
+MISSING = missing_error()
+UNSAFE = unsafe_error()
+CORRUPT = corrupt_error()
 
 
 def _validated_ref(ref: str) -> str:
     try:
         canonical = str(uuid.UUID(ref))
     except (ValueError, AttributeError, TypeError):
-        raise MISSING from None
+        raise missing_error() from None
     if ref != canonical:
-        raise MISSING
+        raise missing_error()
     return canonical
 
 
@@ -40,63 +54,79 @@ class SecretStore:
         try:
             info = os.stat(self.path.parent, follow_symlinks=False)
         except FileNotFoundError:
-            raise UNSAFE from None
+            raise unsafe_error() from None
         if (
             not stat.S_ISDIR(info.st_mode)
             or info.st_mode & 0o077 != 0
             or info.st_uid != os.getuid()
         ):
-            raise UNSAFE
+            raise unsafe_error()
 
     def _open_lock(self, flags: int) -> int:
         self._validate_parent()
         lock_path = self.path.with_suffix(".lock")
         try:
-            info = os.stat(lock_path, follow_symlinks=False)
-        except FileNotFoundError:
-            pass
+            lock_fd = os.open(lock_path, flags | os.O_NOFOLLOW, 0o600)
         except OSError:
-            raise UNSAFE from None
-        else:
+            raise unsafe_error() from None
+        try:
+            info = os.fstat(lock_fd)
             if (
                 not stat.S_ISREG(info.st_mode)
                 or info.st_mode & 0o777 != 0o600
                 or info.st_uid != os.getuid()
             ):
-                raise UNSAFE
-        try:
-            return os.open(lock_path, flags | os.O_NOFOLLOW, 0o600)
-        except OSError:
-            raise UNSAFE from None
+                raise unsafe_error()
+        except Exception:
+            os.close(lock_fd)
+            raise
+        return lock_fd
 
-    def _validate_existing(self) -> None:
-        try:
-            info = os.stat(self.path, follow_symlinks=False)
-        except FileNotFoundError:
-            return
+    def _validate_existing(self, fd: int | None = None) -> None:
+        if fd is not None:
+            try:
+                info = os.fstat(fd)
+            except OSError:
+                raise unsafe_error() from None
+        else:
+            try:
+                info = os.stat(self.path, follow_symlinks=False)
+            except FileNotFoundError:
+                return
+            except OSError:
+                raise unsafe_error() from None
         if (
             not stat.S_ISREG(info.st_mode)
             or info.st_mode & 0o777 != 0o600
             or info.st_uid != os.getuid()
         ):
-            raise UNSAFE
+            raise unsafe_error()
 
     def _read(self) -> dict[str, str]:
-        self._validate_existing()
         try:
             source_fd = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW)
         except FileNotFoundError:
             return {}
-        with os.fdopen(source_fd) as source:
+        except OSError:
+            raise unsafe_error() from None
+
+        try:
+            self._validate_existing(source_fd)
+            source = os.fdopen(source_fd)
+        except Exception:
+            os.close(source_fd)
+            raise
+
+        with source:
             raw = source.read()
         try:
             values = json.loads(raw)
         except (ValueError, UnicodeError, RecursionError):
-            raise CORRUPT from None
+            raise corrupt_error() from None
         if not isinstance(values, dict) or any(
             not isinstance(key, str) or not isinstance(value, str) for key, value in values.items()
         ):
-            raise CORRUPT
+            raise corrupt_error()
         return values
 
     def _mutate(self, update: Callable[[dict[str, str]], object]) -> object:
@@ -107,7 +137,12 @@ class SecretStore:
             values = self._read()
             result = update(values)
             target_fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(target_fd, "w") as target:
+            try:
+                target = os.fdopen(target_fd, "w")
+            except Exception:
+                os.close(target_fd)
+                raise
+            with target:
                 json.dump(values, target, separators=(",", ":"))
                 target.flush()
                 os.fsync(target.fileno())
@@ -144,7 +179,7 @@ class SecretStore:
             values = self._read()
             key = values.get(validated)
             if key is None:
-                raise MISSING
+                raise missing_error()
             return key
         finally:
             os.close(lock_fd)

@@ -28,8 +28,18 @@ from app.modules.settings.models import AISetting
 from app.modules.vacancies.models import Vacancy
 from app.pagination import decode_cursor, encode_cursor
 
-VACANCY_MISSING = AppError("not_found", 404, "Vacancy not found")
-VACANCY_CLOSED = AppError("vacancy_closed", 409, "Closed vacancies cannot accept applications")
+
+def vacancy_missing_error() -> AppError:
+    return AppError("not_found", 404, "Vacancy not found")
+
+
+def vacancy_closed_error() -> AppError:
+    return AppError("vacancy_closed", 409, "Closed vacancies cannot accept applications")
+
+
+# Backward compatibility references
+VACANCY_MISSING = vacancy_missing_error()
+VACANCY_CLOSED = vacancy_closed_error()
 
 
 def _read(session: Session, application: Application) -> ApplicationRead:
@@ -202,9 +212,9 @@ class ApplicationService:
                 select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
             ).scalar_one_or_none()
             if vacancy is None:
-                raise VACANCY_MISSING
+                raise vacancy_missing_error()
             if vacancy.status != "open":
-                raise VACANCY_CLOSED
+                raise vacancy_closed_error()
             require_active(session, candidate_id, lock=True)
             inserted_id = session.execute(
                 pg_insert(Application)
@@ -246,7 +256,7 @@ class ApplicationService:
     ) -> ApplicationList:
         with self.factory() as session:
             if session.get(Vacancy, vacancy_id) is None:
-                raise VACANCY_MISSING
+                raise vacancy_missing_error()
             statement = (
                 select(Application)
                 .join(Candidate, Candidate.id == Application.candidate_id)
