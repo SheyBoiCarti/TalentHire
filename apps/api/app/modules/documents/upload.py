@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import uuid
 from pathlib import Path
 from typing import cast
@@ -29,27 +30,38 @@ from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
 from app.modules.vacancies.models import Vacancy
 
+logger = logging.getLogger(__name__)
+
+
+def _load_manifest_hashes(p: Path) -> set[str]:
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        hashes = set(data.get("allowed_sha256", []))
+        for file_info in data.get("files", {}).values():
+            if isinstance(file_info, dict) and "sha256" in file_info:
+                hashes.add(file_info["sha256"])
+            elif isinstance(file_info, str):
+                hashes.add(file_info)
+        return hashes
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+        return set()
+
 
 def _get_demo_allowed_hashes() -> set[str]:
+    if config.settings.demo_manifest_path is not None and config.settings.demo_manifest_path.is_file():
+        hashes = _load_manifest_hashes(config.settings.demo_manifest_path)
+        if hashes:
+            return hashes
+
     candidates = [
-        Path("tests/fixtures/demo_manifest.json"),
-        Path("/workspace/apps/api/tests/fixtures/demo_manifest.json"),
+        config.settings.synthetic_fixtures_root / "demo_manifest.json",
         Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_manifest.json",
-        Path(__file__).resolve().parents[5] / "apps" / "api" / "tests" / "fixtures" / "demo_manifest.json",
     ]
     for p in candidates:
         if p.is_file():
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                hashes = set(data.get("allowed_sha256", []))
-                for file_info in data.get("files", {}).values():
-                    if isinstance(file_info, dict) and "sha256" in file_info:
-                        hashes.add(file_info["sha256"])
-                    elif isinstance(file_info, str):
-                        hashes.add(file_info)
+            hashes = _load_manifest_hashes(p)
+            if hashes:
                 return hashes
-            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-                continue
     return set()
 
 
@@ -90,11 +102,15 @@ class UploadService:
             settings_row = session.get(AISetting, 1)
             _check_llm_ready(settings_row)
 
-    def upload(
+    def process_batch(
         self,
         vacancy_id: uuid.UUID,
         spooled_files: list[StagedFile],
     ) -> UploadBatch:
+        max_files = config.settings.max_upload_files
+        if len(spooled_files) > max_files:
+            raise AppError("too_many_files", 413, f"Upload batch exceeds maximum allowed limit of {max_files} files")
+
         # Initial request-wide preflight
         self.preflight(vacancy_id)
 
@@ -274,10 +290,13 @@ class UploadService:
                             job_id=job.id,
                         )
                     )
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
+                logger.exception(
+                    "Upload processing failed for file %s: %s", staged.filename, exc  # noqa: TRY401
+                )
                 if committed_key is not None:
                     self.store.unlink(committed_key)
-                error_code = getattr(exc, "code", "processing_failed")
+                error_code = getattr(exc, "code", None) or "processing_failed"
                 receipts.append(
                     UploadReceipt(
                         ordinal=idx,
@@ -288,3 +307,5 @@ class UploadService:
                 )
 
         return UploadBatch(receipts=receipts)
+
+    upload = process_batch

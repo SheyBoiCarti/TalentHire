@@ -57,9 +57,12 @@ async def parse_multipart_stream(
     stream: AsyncGenerator[bytes, None],
     boundary: bytes,
     tmp_dir: Path,
-    max_files: int = 20,
+    max_files: int | None = None,
     max_request_bytes: int = 201 * 1024 * 1024,
 ) -> list[SpooledUpload]:
+    effective_max_files = (
+        max_files if max_files is not None else config.settings.max_upload_files
+    )
     delimiter = b"--" + boundary
     delim_crlf = b"\r\n" + delimiter
     delim_lf = b"\n" + delimiter
@@ -134,8 +137,8 @@ async def parse_multipart_stream(
             content_type = msg.get_content_type()
             spooled: SpooledTemporaryFile[bytes] | None = None
             if filename is not None:
-                if len(files) >= max_files:
-                    raise AppError("too_many_files", 413, f"Maximum {max_files} files allowed")
+                if len(files) >= effective_max_files:
+                    raise AppError("too_many_files", 413, f"Maximum {effective_max_files} files allowed")
                 spooled = SpooledTemporaryFile(max_size=1024 * 1024, dir=str(tmp_dir))  # noqa: SIM115
 
             # Step B: Read body until delim_crlf or delim_lf
@@ -222,7 +225,7 @@ async def upload_documents(
         request.stream(),
         boundary=boundary,
         tmp_dir=store.tmp_dir,
-        max_files=20,
+        max_files=config.settings.max_upload_files,
         max_request_bytes=201 * 1024 * 1024,
     )
 

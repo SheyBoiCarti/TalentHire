@@ -39,12 +39,15 @@ def sniff_media_type(target: Path | bytes) -> str:
     raise AppError("unsupported_media_type", 422, "File is not a supported PDF or DOCX document")
 
 
+def _clean_basename(filename: str) -> str:
+    """Strip directory path components (both unix and windows) and remove control characters."""
+    basename = filename.replace("\\", "/").split("/")[-1].strip()
+    return re.sub(r"[\x00-\x1f\x7f-\x9f]", "", basename)
+
+
 def sanitize_filename(filename: str) -> str:
     """Sanitize filename removing path traversal, control characters, bounding length."""
-    # Strip any directory path components (both unix and windows)
-    basename = filename.replace("\\", "/").split("/")[-1].strip()
-    # Remove control characters
-    sanitized = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", basename)
+    sanitized = _clean_basename(filename)
     # Strip whitespace and trailing dots
     sanitized = sanitized.strip(" .")
     if not sanitized:
@@ -60,16 +63,14 @@ def sanitize_filename(filename: str) -> str:
 
 def candidate_name_from_filename(filename: str) -> str:
     """Derive initial candidate display name from CV filename."""
-    basename = filename.replace("\\", "/").split("/")[-1].strip()
+    basename = _clean_basename(filename)
     # Strip common document extensions
     for ext in (".pdf", ".docx", ".doc", ".txt"):
         if basename.lower().endswith(ext):
             basename = basename[: -len(ext)]
             break
-    # Remove control characters
-    sanitized = re.sub(r"[\x00-\x1f\x7f-\x9f]", "", basename)
     # Clean up leading/trailing separators
-    sanitized = re.sub(r"^[\s_\-.]+|[\s_\-.]+$", "", sanitized)
+    sanitized = re.sub(r"^[\s_\-.]+|[\s_\-.]+$", "", basename)
     if not sanitized:
         return "Unnamed candidate"
     if len(sanitized) > 200:

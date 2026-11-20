@@ -19,6 +19,13 @@ from pypdf import PdfReader
 
 from app.modules.documents.security import validate_zip_safety
 
+EXIT_GENERIC_ERROR = 1
+EXIT_ENCRYPTED_PDF = 2
+EXIT_PAGE_LIMIT_EXCEEDED = 3
+EXIT_EMPTY_DOCUMENT = 4
+EXIT_CHARACTER_LIMIT_EXCEEDED = 5
+EXIT_CORRUPTED_DOCUMENT = 6
+
 
 def apply_limits() -> None:
     """Set strict OS resource limits before parsing untrusted documents."""
@@ -32,12 +39,12 @@ def parse_pdf(input_path: Path) -> list[dict[str, Any]]:
     try:
         reader = PdfReader(str(input_path), strict=True)
     except Exception:  # noqa: BLE001
-        sys.exit(6)
+        sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
     if reader.is_encrypted:
-        sys.exit(2)
+        sys.exit(EXIT_ENCRYPTED_PDF)
     if len(reader.pages) > 20:
-        sys.exit(3)
+        sys.exit(EXIT_PAGE_LIMIT_EXCEEDED)
 
     blocks: list[dict[str, Any]] = []
     ordinal = 0
@@ -47,7 +54,7 @@ def parse_pdf(input_path: Path) -> list[dict[str, Any]]:
         try:
             text = page.extract_text() or ""
         except Exception:  # noqa: BLE001
-            sys.exit(6)
+            sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
         page_blocks = [b.strip() for b in re.split(r"\n{2,}", text) if b.strip()]
         if not page_blocks and text.strip():
@@ -60,9 +67,9 @@ def parse_pdf(input_path: Path) -> list[dict[str, Any]]:
             total_chars += len(b_text)
 
     if not blocks:
-        sys.exit(4)
+        sys.exit(EXIT_EMPTY_DOCUMENT)
     if total_chars > 200_000:
-        sys.exit(5)
+        sys.exit(EXIT_CHARACTER_LIMIT_EXCEEDED)
     return blocks
 
 
@@ -70,18 +77,18 @@ def parse_docx(input_path: Path) -> list[dict[str, Any]]:
     try:
         validate_zip_safety(input_path)
     except Exception:  # noqa: BLE001
-        sys.exit(6)
+        sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
     try:
         archive = zipfile.ZipFile(str(input_path), "r")
     except Exception:  # noqa: BLE001
-        sys.exit(6)
+        sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
     with archive:
         try:
             doc_xml = archive.read("word/document.xml")
         except KeyError:
-            sys.exit(6)
+            sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
         parser = etree.XMLParser(
             resolve_entities=False,
@@ -94,10 +101,10 @@ def parse_docx(input_path: Path) -> list[dict[str, Any]]:
         try:
             root = etree.fromstring(doc_xml, parser)
         except Exception:  # noqa: BLE001
-            sys.exit(6)
+            sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
         if root.getroottree().docinfo.doctype:
-            sys.exit(6)
+            sys.exit(EXIT_CORRUPTED_DOCUMENT)
 
         body_elements = root.xpath('//*[local-name()="body"]')
         container = body_elements[0] if body_elements else root
@@ -134,9 +141,9 @@ def parse_docx(input_path: Path) -> list[dict[str, Any]]:
                                 total_chars += len(text)
 
         if not blocks:
-            sys.exit(4)
+            sys.exit(EXIT_EMPTY_DOCUMENT)
         if total_chars > 200_000:
-            sys.exit(5)
+            sys.exit(EXIT_CHARACTER_LIMIT_EXCEEDED)
         return blocks
 
 
@@ -152,6 +159,8 @@ def main() -> None:
 
     # Test mode: env inspection
     if args.test_env or args.type == "env":
+        if os.getenv("APP_ENV") != "test":
+            sys.exit(EXIT_GENERIC_ERROR)
         output_path = Path(args.output)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(dict(os.environ)))

@@ -13,6 +13,7 @@ import pytest
 from app.errors import AppError
 from app.modules.documents.parsers import parse_file
 from app.modules.documents.security import (
+    _clean_basename,
     candidate_name_from_filename,
     format_rfc5987_content_disposition,
     sanitize_filename,
@@ -48,7 +49,7 @@ def test_child_env_has_no_parent_secrets_or_db_env(tmp_path: Path, monkeypatch: 
     ]
     proc = subprocess.run(
         cmd,
-        env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin", "APP_ENV": "test"},
         check=False,
         capture_output=True,
         text=True,
@@ -60,7 +61,60 @@ def test_child_env_has_no_parent_secrets_or_db_env(tmp_path: Path, monkeypatch: 
     assert "DATABASE_URL" not in child_env
     assert "LLM_API_KEY" not in child_env
     assert "APP_SECRET" not in child_env
-    assert set(child_env.keys()).issubset({"PATH", "LC_CTYPE"})
+    assert set(child_env.keys()).issubset({"PATH", "LC_CTYPE", "APP_ENV"})
+
+
+def test_child_env_dump_rejected_when_not_test_env(tmp_path: Path) -> None:
+    out_file = tmp_path / "env_out.json"
+    cmd = [
+        sys.executable,
+        "-m",
+        "app.modules.documents.parser_child",
+        "--output",
+        str(out_file),
+        "--test-env",
+    ]
+    # Without APP_ENV
+    proc = subprocess.run(
+        cmd,
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin"},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc.returncode != 0
+    assert not out_file.exists()
+
+    # With APP_ENV="production"
+    proc_prod = subprocess.run(
+        cmd,
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin", "APP_ENV": "production"},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc_prod.returncode != 0
+    assert not out_file.exists()
+
+    # With --type env and APP_ENV="production"
+    cmd_type_env = [
+        sys.executable,
+        "-m",
+        "app.modules.documents.parser_child",
+        "--output",
+        str(out_file),
+        "--type",
+        "env",
+    ]
+    proc_type = subprocess.run(
+        cmd_type_env,
+        env={"PATH": "/usr/local/bin:/usr/bin:/bin", "APP_ENV": "production"},
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert proc_type.returncode != 0
+    assert not out_file.exists()
 
 
 def test_parser_timeout_kills_and_reaps_process_group(tmp_path: Path) -> None:
@@ -110,7 +164,7 @@ def test_xml_dtd_and_external_entities_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(AppError) as exc_info2:
         parse_file(bad_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document", working_directory=tmp_path)
-    assert exc_info2.value.code == "parser_failed"
+    assert exc_info2.value.code == "corrupted_document"
 
 
 def test_external_relationships_rejected(tmp_path: Path) -> None:
@@ -155,7 +209,7 @@ def test_encrypted_pdf_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(AppError) as exc_info:
         parse_file(enc_pdf, "application/pdf", working_directory=tmp_path)
-    assert exc_info.value.code == "parser_failed"
+    assert exc_info.value.code == "encrypted_pdf"
     assert exc_info.value.status == 422
 
 
@@ -165,7 +219,42 @@ def test_scan_pdf_empty_text_rejected(tmp_path: Path) -> None:
 
     with pytest.raises(AppError) as exc_info:
         parse_file(scan_pdf, "application/pdf", working_directory=tmp_path)
-    assert exc_info.value.code == "parser_failed"
+    assert exc_info.value.code == "empty_document"
+    assert exc_info.value.status == 422
+
+
+def test_page_limit_exceeded_rejected(tmp_path: Path) -> None:
+    large_pdf = tmp_path / "pages25.pdf"
+    large_pdf.write_bytes(make_pdf("Page content", pages=25))
+
+    with pytest.raises(AppError) as exc_info:
+        parse_file(large_pdf, "application/pdf", working_directory=tmp_path)
+    assert exc_info.value.code == "page_limit_exceeded"
+    assert exc_info.value.status == 422
+
+
+def test_character_limit_exceeded_rejected(tmp_path: Path) -> None:
+    large_docx = tmp_path / "large.docx"
+    text = ["Candidate experience description for software engineering role " + str(i) for i in range(4000)]
+    large_docx.write_bytes(make_docx(paragraphs=text))
+
+    with pytest.raises(AppError) as exc_info:
+        parse_file(
+            large_docx,
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            working_directory=tmp_path,
+        )
+    assert exc_info.value.code == "character_limit_exceeded"
+    assert exc_info.value.status == 422
+
+
+def test_corrupted_document_rejected(tmp_path: Path) -> None:
+    bad_pdf = tmp_path / "corrupt.pdf"
+    bad_pdf.write_bytes(b"%PDF-1.4 garbage binary stream not a valid pdf")
+
+    with pytest.raises(AppError) as exc_info:
+        parse_file(bad_pdf, "application/pdf", working_directory=tmp_path)
+    assert exc_info.value.code == "corrupted_document"
     assert exc_info.value.status == 422
 
 
@@ -216,6 +305,10 @@ def test_security_helpers() -> None:
     )
     with pytest.raises(AppError):
         sniff_media_type(b"plain text content")
+
+    assert _clean_basename("foo/bar/test.pdf") == "test.pdf"
+    assert _clean_basename("foo\\bar\\test.pdf") == "test.pdf"
+    assert _clean_basename("foo/bar/test\x00\x1f\x7f.pdf") == "test.pdf"
 
     assert sanitize_filename("../../../etc/passwd\x00.pdf") == "passwd.pdf"
     assert candidate_name_from_filename("John_Doe_Resume_2026.pdf") == "John_Doe_Resume_2026"

@@ -14,6 +14,14 @@ from app import config
 from app.errors import AppError
 from app.modules.documents.schemas import ParseResult
 
+PARSER_EXIT_CODE_MAP: dict[int, tuple[str, str]] = {
+    2: ("encrypted_pdf", "Document is encrypted and cannot be parsed"),
+    3: ("page_limit_exceeded", "Document exceeds maximum page limit"),
+    4: ("empty_document", "Document contains no extractable text"),
+    5: ("character_limit_exceeded", "Document exceeds maximum character limit"),
+    6: ("corrupted_document", "Document is corrupted or malformed"),
+}
+
 
 def parse_file(
     path: Path,
@@ -78,6 +86,9 @@ def parse_file(
                 ) from None
 
         if return_code != 0:
+            if return_code in PARSER_EXIT_CODE_MAP:
+                err_code, err_msg = PARSER_EXIT_CODE_MAP[return_code]
+                raise AppError(err_code, 422, err_msg)
             raise AppError("parser_failed", 422, "Document could not be parsed safely")
 
         if not output_path.exists():
