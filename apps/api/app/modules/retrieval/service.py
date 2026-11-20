@@ -48,17 +48,17 @@ class RetrievalResult(BaseModel):
 
 def _criterion_query_text(criterion: Criterion) -> str:
     if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
-        return str(criterion.evaluation_config.skill)
+        return str(criterion.evaluation_config.skill or "")
     elif isinstance(criterion, (QualificationCriterion, CertificationCriterion)):
-        return ", ".join(criterion.evaluation_config.accepted_names)
+        return ", ".join(criterion.evaluation_config.accepted_names or [])
     elif isinstance(criterion, TotalWorkExperienceCriterion):
         return str(criterion.name)
     elif isinstance(criterion, RoleRelevantExperienceCriterion):
-        return ", ".join(criterion.evaluation_config.accepted_roles)
+        return ", ".join(criterion.evaluation_config.accepted_roles or [])
     elif isinstance(criterion, IndustrySpecificExperienceCriterion):
-        return ", ".join(criterion.evaluation_config.accepted_industries)
+        return ", ".join(criterion.evaluation_config.accepted_industries or [])
     elif isinstance(criterion, SkillSpecificExperienceCriterion):
-        return str(criterion.evaluation_config.skill)
+        return str(criterion.evaluation_config.skill or "")
     return str(criterion.name)
 
 
@@ -70,29 +70,40 @@ def _match_structured(
     if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
         target = canonical_skill(criterion.evaluation_config.skill)
         for a in attributes:
+            facts = a.facts or {}
             if a.kind == "skill":
-                name = a.facts.get("name") or a.facts.get("canonical_name") or ""
+                name = facts.get("name") or facts.get("canonical_name") or ""
                 if canonical_skill(str(name)) == target:
                     matched.append(a)
 
     elif isinstance(criterion, QualificationCriterion):
-        accepted = {n.strip().casefold() for n in criterion.evaluation_config.accepted_names}
+        accepted = {
+            n.strip().casefold()
+            for n in (criterion.evaluation_config.accepted_names or [])
+            if n
+        }
         for a in attributes:
+            facts = a.facts or {}
             if a.kind in ("education", "certification"):
                 names = [
-                    str(a.facts.get("name", "")).strip().casefold(),
-                    str(a.facts.get("degree", "")).strip().casefold(),
-                    str(a.facts.get("field_of_study", "")).strip().casefold(),
+                    str(facts.get("name") or "").strip().casefold(),
+                    str(facts.get("degree") or "").strip().casefold(),
+                    str(facts.get("field_of_study") or "").strip().casefold(),
                 ]
                 if any(n in accepted for n in names if n):
                     matched.append(a)
 
     elif isinstance(criterion, CertificationCriterion):
-        accepted = {n.strip().casefold() for n in criterion.evaluation_config.accepted_names}
+        accepted = {
+            n.strip().casefold()
+            for n in (criterion.evaluation_config.accepted_names or [])
+            if n
+        }
         for a in attributes:
+            facts = a.facts or {}
             if a.kind == "certification":
-                name = str(a.facts.get("name", "")).strip().casefold()
-                if name in accepted:
+                name = str(facts.get("name") or "").strip().casefold()
+                if name and name in accepted:
                     matched.append(a)
 
     elif isinstance(criterion, TotalWorkExperienceCriterion):
@@ -101,34 +112,46 @@ def _match_structured(
                 matched.append(a)
 
     elif isinstance(criterion, RoleRelevantExperienceCriterion):
-        accepted_roles = {r.strip().casefold() for r in criterion.evaluation_config.accepted_roles}
+        accepted_roles = {
+            r.strip().casefold()
+            for r in (criterion.evaluation_config.accepted_roles or [])
+            if r
+        }
         for a in attributes:
+            facts = a.facts or {}
             if a.kind == "employment":
-                title = str(a.facts.get("title", "")).strip().casefold()
+                title = str(facts.get("title") or "").strip().casefold()
                 role_labels = [
                     str(lbl).strip().casefold()
-                    for lbl in a.facts.get("role_labels", [])
+                    for lbl in (facts.get("role_labels") or [])
+                    if lbl is not None
                 ]
-                if title in accepted_roles or any(lbl in accepted_roles for lbl in role_labels):
+                if (title and title in accepted_roles) or any(lbl in accepted_roles for lbl in role_labels):
                     matched.append(a)
 
     elif isinstance(criterion, IndustrySpecificExperienceCriterion):
-        accepted_ind = {i.strip().casefold() for i in criterion.evaluation_config.accepted_industries}
+        accepted_ind = {
+            i.strip().casefold()
+            for i in (criterion.evaluation_config.accepted_industries or [])
+            if i
+        }
         for a in attributes:
+            facts = a.facts or {}
             if a.kind == "employment":
-                ind = str(a.facts.get("industry", "")).strip().casefold()
-                if ind in accepted_ind:
+                ind = str(facts.get("industry") or "").strip().casefold()
+                if ind and ind in accepted_ind:
                     matched.append(a)
 
     elif isinstance(criterion, SkillSpecificExperienceCriterion):
         target = canonical_skill(criterion.evaluation_config.skill)
         for a in attributes:
+            facts = a.facts or {}
             if a.kind == "employment":
-                skills = a.facts.get("skills", [])
-                if any(canonical_skill(str(s)) == target for s in skills):
+                skills = facts.get("skills") or []
+                if any(canonical_skill(str(s)) == target for s in skills if s is not None):
                     matched.append(a)
             elif a.kind == "skill":
-                name = a.facts.get("name") or a.facts.get("canonical_name") or ""
+                name = facts.get("name") or facts.get("canonical_name") or ""
                 if canonical_skill(str(name)) == target:
                     matched.append(a)
 
@@ -136,13 +159,16 @@ def _match_structured(
         ReviewedAttributeRead(
             id=a.id,
             kind=cast(AttributeKind, a.kind),
-            facts=a.facts,
+            facts=a.facts or {},
             evidence=[
                 EvidenceSpan.model_validate(e) if isinstance(e, dict) else e
                 for e in (a.evidence or [])
+                if e is not None
             ],
             claim_context=(
-                ClaimContext.model_validate(a.claim_context)
+                ClaimContext.model_validate(
+                    {k: v for k, v in a.claim_context.items() if v is not None}
+                )
                 if isinstance(a.claim_context, dict)
                 else (a.claim_context or ClaimContext())
             ),

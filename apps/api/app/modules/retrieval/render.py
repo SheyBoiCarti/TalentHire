@@ -148,9 +148,9 @@ def render_attribute(
         context_dict = {}
 
     context = {
-        "claim_type": str(context_dict.get("claim_type", "self_reported_claim")),
-        "negated": bool(context_dict.get("negated", False)),
-        "responsibility": str(context_dict.get("responsibility", "individual")),
+        "claim_type": str(context_dict.get("claim_type") or "self_reported_claim"),
+        "negated": bool(context_dict.get("negated") or False),
+        "responsibility": str(context_dict.get("responsibility") or "individual"),
     }
 
     # Extract facts
@@ -176,7 +176,7 @@ def render_attribute(
 
     # Determine 'name'
     if kind == "skill":
-        raw_name = str(facts_dict.get("name", "")).strip()
+        raw_name = str(facts_dict.get("name") or "").strip()
         canonical = canonical_skill(raw_name)
         name = canonical
         filtered_facts["canonical_name"] = canonical

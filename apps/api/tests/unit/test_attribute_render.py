@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from typing import Any
 
 import pytest
 
@@ -137,3 +138,137 @@ def test_render_attribute_requires_scoreable():
 
     with pytest.raises(ValueError, match="Cannot render unscoreable attribute"):
         render_attribute(attr)
+
+
+@pytest.mark.parametrize(
+    ("kind", "facts", "expected_name"),
+    [
+        (
+            "skill",
+            {"name": "Python", "category": None, "proficiency": None, "years_of_experience": None},
+            "python",
+        ),
+        (
+            "employment",
+            {
+                "title": "Backend Engineer",
+                "employer": "Acme",
+                "work_type": None,
+                "start_date": None,
+                "end_date": None,
+                "ongoing": None,
+                "industry": None,
+                "role_labels": None,
+                "skills": None,
+                "location": None,
+                "description": None,
+            },
+            "Backend Engineer",
+        ),
+        (
+            "education",
+            {
+                "institution": "MIT",
+                "degree": "BSc",
+                "field_of_study": None,
+                "start_date": None,
+                "end_date": None,
+                "grade": None,
+            },
+            "BSc",
+        ),
+        (
+            "certification",
+            {
+                "name": "AWS Solutions Architect",
+                "issuer": None,
+                "issue_date": None,
+                "expiry_date": None,
+                "credential_id": None,
+            },
+            "AWS Solutions Architect",
+        ),
+        (
+            "project",
+            {
+                "name": "TalentHire",
+                "description": None,
+                "role": None,
+                "start_date": None,
+                "end_date": None,
+                "skills": None,
+            },
+            "TalentHire",
+        ),
+        (
+            "achievement",
+            {
+                "title": "Top Performer",
+                "description": None,
+                "date": None,
+                "issuer": None,
+            },
+            "Top Performer",
+        ),
+    ],
+)
+def test_render_attribute_with_null_context_and_null_facts(
+    kind: str, facts: dict[str, Any], expected_name: str
+) -> None:
+    attr = {
+        "id": uuid.uuid4(),
+        "kind": kind,
+        "facts": facts,
+        "evidence": [],
+        "claim_context": {"claim_type": None, "responsibility": None, "negated": None},
+        "scoreable": True,
+        "confirmed": True,
+    }
+
+    rendered = render_attribute(attr)
+    assert "None" not in rendered
+
+    parsed = json.loads(rendered)
+    assert parsed["kind"] == kind
+    assert parsed["name"] == expected_name
+    assert parsed["context"] == {
+        "claim_type": "self_reported_claim",
+        "negated": False,
+        "responsibility": "individual",
+    }
+    for v in parsed["facts"].values():
+        assert v is not None
+        assert v != "None"
+
+
+@pytest.mark.parametrize(
+    ("kind", "facts"),
+    [
+        ("skill", {"name": None, "category": None}),
+        ("employment", {"title": None, "employer": None, "role": None}),
+        ("education", {"degree": None, "field_of_study": None, "institution": None}),
+        ("certification", {"name": None, "issuer": None}),
+        ("project", {"name": None, "description": None}),
+        ("achievement", {"title": None, "description": None}),
+    ],
+)
+def test_render_attribute_with_all_null_facts(kind: str, facts: dict[str, Any]) -> None:
+    attr = {
+        "id": uuid.uuid4(),
+        "kind": kind,
+        "facts": facts,
+        "evidence": [],
+        "claim_context": {"claim_type": None, "responsibility": None},
+        "scoreable": True,
+        "confirmed": True,
+    }
+
+    rendered = render_attribute(attr)
+    assert "None" not in rendered
+
+    parsed = json.loads(rendered)
+    assert parsed["context"]["claim_type"] == "self_reported_claim"
+    assert parsed["context"]["responsibility"] == "individual"
+    assert parsed["context"]["negated"] is False
+    assert parsed["name"] == ""
+

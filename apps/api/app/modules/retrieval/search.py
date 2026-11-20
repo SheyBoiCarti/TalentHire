@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -14,6 +15,8 @@ from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
 
+logger = logging.getLogger(__name__)
+
 
 class SearchHit(BaseModel):
     """Semantic search hit with attribute ID and cosine distance metadata."""
@@ -22,6 +25,30 @@ class SearchHit(BaseModel):
 
     attribute_id: UUID
     distance: float
+
+
+def _mark_failed(
+    session: Session,
+    profile_id: UUID,
+    generation_id: UUID,
+    idx: ProfileIndex | None = None,
+) -> None:
+    try:
+        bind = session.get_bind()
+        if bind is not None:
+            connect_fn = getattr(bind, "connect", None)
+            if callable(connect_fn):
+                with connect_fn() as conn:
+                    conn.execute(
+                        text("UPDATE profile_indexes SET state = 'failed' WHERE profile_version_id = :p AND generation_id = :g"),
+                        {"p": str(profile_id), "g": str(generation_id)},
+                    )
+                    conn.commit()
+    except Exception as err:  # noqa: BLE001
+        logger.debug("Failed to update profile index state out-of-band: %s", err)
+    if idx is not None:
+        idx.state = "failed"
+    session.flush()
 
 
 def require_ready(session: Session, profile_id: UUID, generation_id: UUID) -> None:
@@ -75,8 +102,7 @@ def require_ready(session: Session, profile_id: UUID, generation_id: UUID) -> No
     )
 
     if idx.expected_count != scoreable_count:
-        idx.state = "failed"
-        session.commit()
+        _mark_failed(session, profile_id, generation_id, idx)
         raise AppError("index_integrity", 409, "Index integrity failure")
 
     actual_count = (
@@ -90,8 +116,7 @@ def require_ready(session: Session, profile_id: UUID, generation_id: UUID) -> No
     )
 
     if actual_count != idx.expected_count:
-        idx.state = "failed"
-        session.commit()
+        _mark_failed(session, profile_id, generation_id, idx)
         raise AppError("index_integrity", 409, "Index integrity failure")
 
     if actual_count > 0:
@@ -106,8 +131,7 @@ def require_ready(session: Session, profile_id: UUID, generation_id: UUID) -> No
             or 0
         )
         if mismatched_dims > 0:
-            idx.state = "failed"
-            session.commit()
+            _mark_failed(session, profile_id, generation_id, idx)
             raise AppError("index_integrity", 409, "Index integrity failure")
 
 
