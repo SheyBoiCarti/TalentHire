@@ -17,7 +17,6 @@ from app.integrations.ai.mock import synthetic_context
 from app.integrations.ai.ports import EmbeddingProvider, ProviderConfig
 from app.modules.candidates.profile_models import ProfileAttribute
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.documents.schema import AttributeKind, ClaimContext, EvidenceSpan
 from app.modules.evaluation.matching import (
     canonical_skill,
     matches_certification,
@@ -118,29 +117,7 @@ def _match_structured(
                 if canonical_skill(str(name)) == target:
                     matched.append(a)
 
-    return [
-        ReviewedAttributeRead(
-            id=a.id,
-            kind=cast(AttributeKind, a.kind),
-            facts=a.facts or {},
-            evidence=[
-                EvidenceSpan.model_validate(e) if isinstance(e, dict) else e
-                for e in (a.evidence or [])
-                if e is not None
-            ],
-            claim_context=(
-                ClaimContext.model_validate(
-                    {k: v for k, v in a.claim_context.items() if v is not None}
-                )
-                if isinstance(a.claim_context, dict)
-                else (a.claim_context or ClaimContext())
-            ),
-            confirmed=a.confirmed,
-            scoreable=a.scoreable,
-            unscoreable_reason=None if a.scoreable else "not_scoreable",
-        )
-        for a in matched
-    ]
+    return [ReviewedAttributeRead.from_model(a) for a in matched]
 
 
 class RetrievalService:

@@ -34,9 +34,9 @@ class SuggestionService:
 
     def request(self, vacancy_id: UUID) -> JobRead:
         with self.factory() as session:
-            # Lock order: settings -> vacancy -> queue
+            # Settings read without lock to avoid global contention; lock order: vacancy -> queue
             setting = session.execute(
-                select(AISetting).where(AISetting.id == 1).with_for_update()
+                select(AISetting).where(AISetting.id == 1)
             ).scalar_one_or_none()
             if setting is None or setting.llm is None:
                 raise AppError("ai_not_configured", 409, "LLM capability is not configured")

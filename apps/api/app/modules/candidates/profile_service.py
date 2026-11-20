@@ -23,7 +23,6 @@ from app.modules.candidates.service import require_active
 from app.modules.documents.evidence import validate_evidence
 from app.modules.documents.extraction import _is_facts_valid
 from app.modules.documents.models import SourceBlock
-from app.modules.documents.schema import ClaimContext, EvidenceSpan
 from app.modules.retrieval.index import enqueue_index
 from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
@@ -68,40 +67,7 @@ class ProfileService:
                 .order_by(ProfileAttribute.created_at, ProfileAttribute.id)
             ).all()
 
-            read_attrs: list[ReviewedAttributeRead] = []
-            for attr in attrs:
-                evidence_spans = [
-                    EvidenceSpan.model_validate(e) if isinstance(e, dict) else e
-                    for e in (attr.evidence or [])
-                ]
-                claim_ctx = (
-                    ClaimContext.model_validate(attr.claim_context)
-                    if isinstance(attr.claim_context, dict)
-                    else (attr.claim_context or ClaimContext())
-                )
-                unscoreable_reason: str | None = None
-                if not attr.scoreable:
-                    if not evidence_spans:
-                        unscoreable_reason = "missing_evidence"
-                    elif not _is_facts_valid(attr.kind, attr.facts):
-                        unscoreable_reason = "unsupported_facts"
-                    elif claim_ctx.claim_type == "ambiguous":
-                        unscoreable_reason = "ambiguous_claim"
-                    else:
-                        unscoreable_reason = "unsupported_claim"
-
-                read_attrs.append(
-                    ReviewedAttributeRead(
-                        id=attr.id,
-                        kind=attr.kind,
-                        facts=attr.facts,
-                        evidence=evidence_spans,
-                        claim_context=claim_ctx,
-                        confirmed=attr.confirmed,
-                        scoreable=attr.scoreable,
-                        unscoreable_reason=unscoreable_reason,
-                    )
-                )
+            read_attrs = [ReviewedAttributeRead.from_model(attr) for attr in attrs]
 
             setting = session.get(AISetting, 1)
             active_gen_id = setting.active_generation_id if setting is not None else None

@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Text
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKeyConstraint, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -18,6 +18,13 @@ class Candidate(Base):
     __tablename__ = "candidates"
     __table_args__ = (
         CheckConstraint("status IN ('active','deleting')", name="ck_candidates_status"),
+        ForeignKeyConstraint(
+            ["approved_profile_version_id", "id"],
+            ["profile_versions.id", "profile_versions.candidate_id"],
+            name="fk_candidates_approved_profile",
+            deferrable=True,
+            initially="DEFERRED",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

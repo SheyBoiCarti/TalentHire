@@ -18,7 +18,6 @@ from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.documents.schema import AttributeKind, ClaimContext, EvidenceSpan
 from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
 from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.models import Evaluation
@@ -59,23 +58,7 @@ def _utcnow() -> datetime:
 
 
 def _to_reviewed_read(a: ProfileAttribute) -> ReviewedAttributeRead:
-    return ReviewedAttributeRead(
-        id=a.id,
-        kind=cast(AttributeKind, a.kind),
-        facts=a.facts,
-        evidence=[
-            EvidenceSpan.model_validate(e) if isinstance(e, dict) else e
-            for e in (a.evidence or [])
-        ],
-        claim_context=(
-            ClaimContext.model_validate(a.claim_context)
-            if isinstance(a.claim_context, dict)
-            else (a.claim_context or ClaimContext())
-        ),
-        confirmed=a.confirmed,
-        scoreable=a.scoreable,
-        unscoreable_reason=None if a.scoreable else "not_scoreable",
-    )
+    return ReviewedAttributeRead.from_model(a)
 
 
 def handle_application_evaluate(first: Any, second: Any) -> None:
@@ -147,7 +130,7 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             .where(ProfileAttribute.profile_version_id == profile_id)
             .order_by(ProfileAttribute.id.asc())
         ).all()
-        candidate_attributes = [_to_reviewed_read(a) for a in raw_attrs]
+        candidate_attributes = [ReviewedAttributeRead.from_model(a) for a in raw_attrs]
 
     # 2. Build inputs and compute fingerprint
     inputs = EvaluationInputs(

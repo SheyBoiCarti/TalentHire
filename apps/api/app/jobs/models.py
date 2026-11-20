@@ -4,7 +4,16 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Integer, Text, UniqueConstraint
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,6 +33,8 @@ class Job(Base):
             name="ck_jobs_status",
         ),
         UniqueConstraint("kind", "idempotency_key", name="uq_jobs_kind_idempotency_key"),
+        Index("ix_jobs_candidate_id", "candidate_id"),
+        Index("ix_jobs_payload_application_id", text("(payload->>'application_id')")),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
