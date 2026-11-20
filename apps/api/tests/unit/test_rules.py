@@ -299,3 +299,65 @@ def test_evidence_ids_sorted_stable():
     attr2 = skill("SQL", attr_id=FIXED_ATTR_ID_1)
     res = assess_fact(sql_presence_criterion(), [attr1, attr2])
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1), str(FIXED_ATTR_ID_2))
+
+
+def test_semantic_only_skill_context_produces_needs_review():
+    """ISSUE-016: Semantic-only skill hit matches and triggers needs_review with reason='semantic_only'."""
+    attr = ReviewedAttributeRead(
+        id=FIXED_ATTR_ID_1,
+        kind="skill",
+        facts={"name": "Relational DBs", "semantic_only": True},
+        evidence=[
+            EvidenceSpan(block_id="b1", start=0, end=10, excerpt="Relational DBs experience")
+        ],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    res = assess_fact(sql_context_criterion(), [attr])
+    assert res.state == "needs_review"
+    assert res.points is None
+    assert res.reasons == ("semantic_only",)
+    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
+    assert res.facts.get("ambiguous_count") == 1
+
+
+def test_semantic_only_skill_presence_produces_needs_review():
+    """ISSUE-016: Semantic-only skill match on presence criterion produces needs_review / semantic_only."""
+    attr = ReviewedAttributeRead(
+        id=FIXED_ATTR_ID_1,
+        kind="skill",
+        facts={"name": "RDBMS", "semantic_only": True},
+        evidence=[
+            EvidenceSpan(block_id="b1", start=0, end=10, excerpt="RDBMS experience")
+        ],
+        claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    res = assess_fact(sql_presence_criterion(), [attr])
+    assert res.state == "needs_review"
+    assert res.points is None
+    assert res.reasons == ("semantic_only",)
+    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
+
+
+def test_exact_match_takes_precedence_over_semantic_only_in_context():
+    """When an exact contextual match is present, it is supported despite semantic-only hit."""
+    attr_exact = skill("SQL", claim_type="contextual_evidence", responsibility="individual", attr_id=FIXED_ATTR_ID_1)
+    attr_semantic = ReviewedAttributeRead(
+        id=FIXED_ATTR_ID_2,
+        kind="skill",
+        facts={"name": "Postgres-related", "semantic_only": True},
+        evidence=[
+            EvidenceSpan(block_id="b1", start=0, end=10, excerpt="Related tool")
+        ],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    res = assess_fact(sql_context_criterion(), [attr_exact, attr_semantic])
+    assert res.state == "supported"
+    assert res.points == 100
+    assert res.reasons == ("individual_contribution",)
+    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)

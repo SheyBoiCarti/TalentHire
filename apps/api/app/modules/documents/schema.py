@@ -9,7 +9,17 @@ from typing import Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Precision = Literal["day", "month", "year", "unknown"]
-WorkType = Literal["full_time", "part_time", "contract", "internship", "freelance", "unknown"]
+WorkType = Literal[
+    "full_time",
+    "part_time",
+    "contract",
+    "internship",
+    "freelance",
+    "self_employed",
+    "volunteer",
+    "permanent",
+    "unknown",
+]
 ClaimType = Literal["self_reported_claim", "contextual_evidence", "ambiguous"]
 Responsibility = Literal["individual", "team", "unknown"]
 AttributeKind = Literal["skill", "employment", "education", "certification", "project", "achievement"]

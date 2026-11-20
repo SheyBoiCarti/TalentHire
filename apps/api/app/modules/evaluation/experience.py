@@ -12,7 +12,7 @@ from typing import cast
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.evaluation.duration import Endpoint, Precision, Relevance, WorkRecord
-from app.modules.evaluation.types import canonical_skill
+from app.modules.evaluation.matching import canonical_skill, matches_industry, matches_role
 from app.modules.vacancies.criteria import (
     Criterion,
     IndustrySpecificExperienceCriterion,
@@ -45,48 +45,41 @@ def select_records(
         e_prec = end_dict.get("precision", "unknown") if isinstance(end_dict, dict) else getattr(end_dict, "precision", "unknown")
 
         ongoing = bool(facts.get("ongoing", False))
-        work_type = str(facts.get("work_type", "unknown"))
+        work_type = str(facts.get("work_type") or "unknown")
 
         start_endpoint = Endpoint(value=s_val, precision=cast(Precision, s_prec))
         end_endpoint = Endpoint(value=e_val, precision=cast(Precision, e_prec))
 
-        claim_ctx = getattr(a, "claim_context", None)
-        conflicting = bool(getattr(claim_ctx, "negated", False))
+        claim_ctx = a.claim_context
+        conflicting = bool(claim_ctx.negated if claim_ctx else False)
 
         relevance: Relevance = "include"
 
         # 1. Total work experience: all evidenced employment
         if isinstance(criterion, TotalWorkExperienceCriterion):
-            if not getattr(a, "scoreable", False):
+            if not a.scoreable:
                 relevance = "exclude"
-            elif not getattr(a, "confirmed", False):
+            elif not a.confirmed:
                 relevance = "unresolved"
             else:
                 relevance = "include"
 
         # 2. Role-relevant experience: accepted exact title or approved role labels
         elif isinstance(criterion, RoleRelevantExperienceCriterion):
-            accepted_roles = {r.strip().casefold() for r in criterion.evaluation_config.accepted_roles}
-            title = str(facts.get("title", "")).strip().casefold()
-            role_labels = [str(lbl).strip().casefold() for lbl in facts.get("role_labels", [])]
-
-            matched = (title in accepted_roles) or any(lbl in accepted_roles for lbl in role_labels)
-            if not matched or not getattr(a, "scoreable", False):
+            matched = matches_role(criterion.evaluation_config.accepted_roles, a)
+            if not matched or not a.scoreable:
                 relevance = "exclude"
-            elif not getattr(a, "confirmed", False):
+            elif not a.confirmed:
                 relevance = "unresolved"
             else:
                 relevance = "include"
 
         # 3. Industry-specific experience: accepted industry term
         elif isinstance(criterion, IndustrySpecificExperienceCriterion):
-            accepted_ind = {i.strip().casefold() for i in criterion.evaluation_config.accepted_industries}
-            ind = str(facts.get("industry", "")).strip().casefold()
-
-            if ind in accepted_ind:
-                if not getattr(a, "scoreable", False):
+            if matches_industry(criterion.evaluation_config.accepted_industries, a):
+                if not a.scoreable:
                     relevance = "exclude"
-                elif not getattr(a, "confirmed", False):
+                elif not a.confirmed:
                     relevance = "unresolved"
                 else:
                     relevance = "include"
@@ -96,13 +89,13 @@ def select_records(
         # 4. Skill-specific experience: dated evidenced work linkage to skill
         elif isinstance(criterion, SkillSpecificExperienceCriterion):
             target = canonical_skill(criterion.evaluation_config.skill)
-            raw_skills = facts.get("skills", [])
-            skills = [canonical_skill(str(s)) for s in raw_skills]
+            raw_skills = facts.get("skills") or []
+            skills = [canonical_skill(str(s)) for s in raw_skills if s is not None]
 
             if target in skills:
-                if not getattr(a, "scoreable", False):
+                if not a.scoreable:
                     relevance = "exclude"
-                elif not getattr(a, "confirmed", False):
+                elif not a.confirmed:
                     relevance = "unresolved"
                 else:
                     relevance = "include"

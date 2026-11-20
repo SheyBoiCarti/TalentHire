@@ -17,6 +17,7 @@ WorkType = Literal[
     "self_employed",
     "internship",
     "volunteer",
+    "permanent",
 ]
 Priority = Literal["mandatory", "preferred", "optional"]
 
@@ -37,7 +38,7 @@ class CredentialConfig(_Strict):
 
 class DurationConfig(_Strict):
     minimum_months: StrictInt = Field(ge=0, le=1200)
-    accepted_work_types: Annotated[list[WorkType], Field(min_length=1, max_length=7)]
+    accepted_work_types: Annotated[list[WorkType], Field(min_length=1, max_length=8)]
     duration_policy_version: Literal["calendar_month_union_v1"]
 
 

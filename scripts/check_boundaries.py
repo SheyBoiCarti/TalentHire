@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 FORBIDDEN = ("httpx", "fastapi", "starlette", "sqlalchemy", "psycopg", "requests", "app.integrations", "app.db", "app.config", "app.jobs", "app.workers")
-PURE = ("modules/evaluation/types.py", "modules/evaluation/rules.py", "modules/evaluation/duration.py", "modules/evaluation/experience.py", "modules/evaluation/scoring.py", "modules/vacancies/criteria.py")
+PURE = ("modules/evaluation/types.py", "modules/evaluation/rules.py", "modules/evaluation/duration.py", "modules/evaluation/experience.py", "modules/evaluation/scoring.py", "modules/evaluation/matching.py", "modules/vacancies/criteria.py")
 
 
 def check(root: Path, seeds: list[Path]) -> list[str]:

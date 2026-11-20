@@ -9,6 +9,17 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.modules.evaluation.matching import ALIAS_REVISION, ALIASES_V1, canonical_skill
+
+__all__ = [
+    "ALIASES_V1",
+    "ALIAS_REVISION",
+    "POINTS",
+    "VALID_STATES",
+    "RuleResult",
+    "canonical_skill",
+]
+
 POINTS: dict[str, int | None] = {
     "supported": 100,
     "partially_supported": 50,
@@ -19,25 +30,6 @@ POINTS: dict[str, int | None] = {
 }
 
 VALID_STATES = frozenset(POINTS.keys())
-
-ALIAS_REVISION = "aliases_v1"
-
-# Static v1 alias dictionary: maps postgres, postgresql -> postgresql;
-# js, javascript -> javascript; java -> java; sql -> sql.
-ALIASES_V1: dict[str, str] = {
-    "postgres": "postgresql",
-    "postgresql": "postgresql",
-    "js": "javascript",
-    "javascript": "javascript",
-    "java": "java",
-    "sql": "sql",
-}
-
-
-def canonical_skill(value: str) -> str:
-    """Normalize skill name using static dictionary; strip and casefold only."""
-    cleaned = (value or "").strip().casefold()
-    return ALIASES_V1.get(cleaned, cleaned)
 
 
 @dataclass(frozen=True)

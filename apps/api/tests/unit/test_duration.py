@@ -79,6 +79,46 @@ def test_ongoing_current_month_start_is_empty():
     assert len(bounds.upper) == 0
 
 
+def test_ongoing_current_year_year_only_precision_lower_bound_zero():
+    """ISSUE-017: Ongoing role starting in current year with year-only precision produces 0 lower bound."""
+    record = WorkRecord(
+        id="r_year_ongoing",
+        start=Endpoint("2026", "year"),
+        end=Endpoint(None, "unknown"),
+        ongoing=True,
+        work_type="full_time",
+        relevance="include",
+        evidence_ids=("e1",),
+    )
+    bounds = period_bounds(record, date(2026, 6, 15))
+    # June 2026 evaluated -> completed cap is May 2026 (5 months into the year).
+    # Since year 2026 admits start months after May 2026, confirmed lower bound must be 0.
+    assert len(bounds.lower) == 0
+    assert bounds.lower == frozenset()
+    # Upper bound considers earliest possible start (Jan 2026 to May 2026 = 5 months).
+    assert bounds.upper is not None
+    assert len(bounds.upper) == 5
+
+
+def test_ongoing_prior_year_year_only_precision():
+    """Ongoing role starting in prior year with year precision has positive lower bound."""
+    record = WorkRecord(
+        id="r_prior_year_ongoing",
+        start=Endpoint("2025", "year"),
+        end=Endpoint(None, "unknown"),
+        ongoing=True,
+        work_type="full_time",
+        relevance="include",
+        evidence_ids=("e1",),
+    )
+    bounds = period_bounds(record, date(2026, 6, 15))
+    # Latest possible start is Dec 2025, completed cap is May 2026 -> 6 months (Dec 2025 to May 2026).
+    assert len(bounds.lower) == 6
+    # Earliest possible start is Jan 2025 -> 17 months (Jan 2025 to May 2026).
+    assert bounds.upper is not None
+    assert len(bounds.upper) == 17
+
+
 def test_overlapping_intervals_union_without_double_counting():
     r1 = WorkRecord("r1", Endpoint("2022-01", "month"), Endpoint("2023-12", "month"), False, "full_time", "include", ("e1",))
     r2 = WorkRecord("r2", Endpoint("2023-01", "month"), Endpoint("2024-12", "month"), False, "full_time", "include", ("e2",))

@@ -10,7 +10,7 @@ import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
 
@@ -33,6 +33,14 @@ class WeightedResult:
     result: RuleResult
 
 
+def _format_metric_decimal(val: Decimal | None) -> str | None:
+    if val is None:
+        return None
+    if val == val.to_integral():
+        return str(val.to_integral())
+    return str(val)
+
+
 @dataclass(frozen=True)
 class Metrics:
     """Aggregated match and coverage metrics for an evaluation."""
@@ -45,8 +53,8 @@ class Metrics:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "assessed_match": str(self.assessed_match) if self.assessed_match is not None else None,
-            "demonstrated_match": str(self.demonstrated_match) if self.demonstrated_match is not None else None,
+            "assessed_match": _format_metric_decimal(self.assessed_match),
+            "demonstrated_match": _format_metric_decimal(self.demonstrated_match),
             "coverage": self.coverage,
             "mandatory_unresolved": self.mandatory_unresolved,
             "coverage_review": self.coverage_review,
@@ -54,8 +62,13 @@ class Metrics:
 
 
 def aggregate(items: Sequence[WeightedResult]) -> Metrics:
-    """Aggregate weighted criterion results into match metrics with strict precision."""
-    active = [i for i in items if i.weight > 0]
+    """Aggregate weighted criterion results into match metrics with strict precision.
+
+    An active criterion is one with weight > 0 or priority != "optional" (aligning with
+    frontend criteria editor requirements and vacancy validation). If active criteria
+    exist, their weights must sum to 100.
+    """
+    active = [i for i in items if i.weight > 0 or i.priority != "optional"]
     if active and sum(i.weight for i in active) != 100:
         raise ValueError("Active weights must total 100")
 
@@ -64,8 +77,16 @@ def aggregate(items: Sequence[WeightedResult]) -> Metrics:
     total = sum(Decimal(i.weight) * Decimal(i.result.points) for i in assessed if i.result.points is not None)
 
     return Metrics(
-        assessed_match=total / Decimal(coverage) if coverage else None,
-        demonstrated_match=total / Decimal(100) if coverage else None,
+        assessed_match=(
+            (total / Decimal(coverage)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if coverage
+            else None
+        ),
+        demonstrated_match=(
+            (total / Decimal(100)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if coverage
+            else None
+        ),
         coverage=coverage,
         mandatory_unresolved=any(
             i.priority == "mandatory" and i.result.state != "supported" for i in active

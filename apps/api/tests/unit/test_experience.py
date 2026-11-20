@@ -285,3 +285,150 @@ def test_projects_and_education_never_employment():
     )
     records = select_records([proj], crit)
     assert len(records) == 0
+
+
+def test_work_type_none_coercion_routes_to_unresolved():
+    """ISSUE-009: When facts has work_type: None, it coerces to 'unknown' and routes to unresolved_ids."""
+    attr = ReviewedAttributeRead(
+        id=UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+        kind="employment",
+        facts={
+            "title": "Engineer",
+            "work_type": None,
+            "start_date": {"value": "2022-01", "precision": "month"},
+            "end_date": {"value": "2022-12", "precision": "month"},
+        },
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=8, excerpt="Engineer")],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    crit = TotalWorkExperienceCriterion(
+        id=FIXED_CRITERION_ID,
+        name="General work",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="total_work_experience",
+        evaluation_config=CriteriaDurationConfig(
+            minimum_months=12,
+            accepted_work_types=["full_time", "contract"],
+            duration_policy_version="calendar_month_union_v1",
+        ),
+    )
+    records = select_records([attr], crit)
+    assert len(records) == 1
+    assert records[0].work_type == "unknown"
+
+    config = DurationConfig(minimum_months=12, accepted_work_types=("full_time", "contract"))
+    res = calculate_duration(records, config, date(2025, 1, 1))
+    assert "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" in res.unresolved_ids
+    assert "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa" not in res.excluded_ids
+    assert res.reasons["aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"] == "unknown_work_type"
+
+
+def test_null_facts_parsing_does_not_crash():
+    """ISSUE-018: Null/None values in facts dictionary should be parsed safely."""
+    attr = ReviewedAttributeRead(
+        id=UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+        kind="employment",
+        facts={
+            "title": None,
+            "work_type": None,
+            "role_labels": None,
+            "skills": None,
+            "industry": None,
+            "start_date": None,
+            "end_date": None,
+            "ongoing": None,
+        },
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=5, excerpt="Title")],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    role_crit = RoleRelevantExperienceCriterion(
+        id=FIXED_CRITERION_ID,
+        name="Developer role",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="role_relevant_experience",
+        evaluation_config=RoleConfig(
+            minimum_months=12,
+            accepted_work_types=["full_time"],
+            duration_policy_version="calendar_month_union_v1",
+            accepted_roles=["software developer"],
+        ),
+    )
+    records = select_records([attr], role_crit)
+    assert len(records) == 1
+    assert records[0].relevance == "exclude"
+
+    skill_crit = SkillSpecificExperienceCriterion(
+        id=FIXED_CRITERION_ID,
+        name="Python experience",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="skill_specific_experience",
+        evaluation_config=ScopedSkillConfig(
+            minimum_months=12,
+            accepted_work_types=["full_time"],
+            duration_policy_version="calendar_month_union_v1",
+            skill="Python",
+        ),
+    )
+    records_skill = select_records([attr], skill_crit)
+    assert len(records_skill) == 1
+    assert records_skill[0].relevance == "exclude"
+
+
+def test_facts_with_none_elements_in_lists():
+    """ISSUE-018: Lists containing None elements in facts should not raise TypeError."""
+    attr = ReviewedAttributeRead(
+        id=UUID("cccccccc-cccc-cccc-cccc-cccccccccccc"),
+        kind="employment",
+        facts={
+            "title": "Software Developer",
+            "work_type": "full_time",
+            "role_labels": [None, "software developer"],
+            "skills": [None, "Python"],
+            "start_date": {"value": "2022-01", "precision": "month"},
+            "end_date": {"value": "2022-12", "precision": "month"},
+        },
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=8, excerpt="Software")],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+        confirmed=True,
+        scoreable=True,
+    )
+    role_crit = RoleRelevantExperienceCriterion(
+        id=FIXED_CRITERION_ID,
+        name="Developer role",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="role_relevant_experience",
+        evaluation_config=RoleConfig(
+            minimum_months=12,
+            accepted_work_types=["full_time"],
+            duration_policy_version="calendar_month_union_v1",
+            accepted_roles=["software developer"],
+        ),
+    )
+    records = select_records([attr], role_crit)
+    assert len(records) == 1
+    assert records[0].relevance == "include"
+
+    skill_crit = SkillSpecificExperienceCriterion(
+        id=FIXED_CRITERION_ID,
+        name="Python experience",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="skill_specific_experience",
+        evaluation_config=ScopedSkillConfig(
+            minimum_months=12,
+            accepted_work_types=["full_time"],
+            duration_policy_version="calendar_month_union_v1",
+            skill="Python",
+        ),
+    )
+    records_skill = select_records([attr], skill_crit)
+    assert len(records_skill) == 1
+    assert records_skill[0].relevance == "include"

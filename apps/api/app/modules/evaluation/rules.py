@@ -12,9 +12,13 @@ from datetime import date
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
 from app.modules.evaluation.experience import select_records
+from app.modules.evaluation.matching import (
+    matches_certification,
+    matches_qualification,
+    matches_skill,
+)
 from app.modules.evaluation.types import (
     RuleResult,
-    canonical_skill,
     result,
 )
 from app.modules.vacancies.criteria import (
@@ -29,33 +33,9 @@ from app.modules.vacancies.criteria import (
     TotalWorkExperienceCriterion,
 )
 
-
-def _matches_skill(criterion_skill: str, attr: ReviewedAttributeRead) -> bool:
-    if attr.kind != "skill":
-        return False
-    target = canonical_skill(criterion_skill)
-    attr_name = attr.facts.get("name") or attr.facts.get("canonical_name") or ""
-    return canonical_skill(str(attr_name)) == target
-
-
-def _matches_qualification(accepted_names: list[str], attr: ReviewedAttributeRead) -> bool:
-    if attr.kind not in ("education", "certification"):
-        return False
-    accepted = {n.strip().casefold() for n in accepted_names}
-    names = [
-        str(attr.facts.get("name", "")).strip().casefold(),
-        str(attr.facts.get("degree", "")).strip().casefold(),
-        str(attr.facts.get("field_of_study", "")).strip().casefold(),
-    ]
-    return any(n in accepted for n in names if n)
-
-
-def _matches_certification(accepted_names: list[str], attr: ReviewedAttributeRead) -> bool:
-    if attr.kind != "certification":
-        return False
-    accepted = {n.strip().casefold() for n in accepted_names}
-    name = str(attr.facts.get("name", "")).strip().casefold()
-    return bool(name and name in accepted)
+_matches_skill = matches_skill
+_matches_qualification = matches_qualification
+_matches_certification = matches_certification
 
 
 def assess_fact(
@@ -96,15 +76,15 @@ def assess_fact(
     if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
         target = str(criterion.evaluation_config.skill)
         for a in attributes:
-            if _matches_skill(target, a):
+            if matches_skill(target, a):
                 matching.append(a)
     elif isinstance(criterion, QualificationCriterion):
         for a in attributes:
-            if _matches_qualification(criterion.evaluation_config.accepted_names, a):
+            if matches_qualification(criterion.evaluation_config.accepted_names, a):
                 matching.append(a)
     elif isinstance(criterion, CertificationCriterion):
         for a in attributes:
-            if _matches_certification(criterion.evaluation_config.accepted_names, a):
+            if matches_certification(criterion.evaluation_config.accepted_names, a):
                 matching.append(a)
     else:
         raise TypeError(f"Unknown evaluation strategy: {strategy}")
@@ -113,8 +93,8 @@ def assess_fact(
         return result("not_demonstrated", "no_evidence")
 
     # 2. Check scoreability (valid anchor/evidence)
-    scoreable: list[ReviewedAttributeRead] = [a for a in matching if getattr(a, "scoreable", False)]
-    unscoreable: list[ReviewedAttributeRead] = [a for a in matching if not getattr(a, "scoreable", False)]
+    scoreable: list[ReviewedAttributeRead] = [a for a in matching if a.scoreable]
+    unscoreable: list[ReviewedAttributeRead] = [a for a in matching if not a.scoreable]
 
     if not scoreable:
         return result(
@@ -125,8 +105,8 @@ def assess_fact(
         )
 
     # 3. Check confirmation
-    confirmed: list[ReviewedAttributeRead] = [a for a in scoreable if getattr(a, "confirmed", False)]
-    unconfirmed: list[ReviewedAttributeRead] = [a for a in scoreable if not getattr(a, "confirmed", False)]
+    confirmed: list[ReviewedAttributeRead] = [a for a in scoreable if a.confirmed]
+    unconfirmed: list[ReviewedAttributeRead] = [a for a in scoreable if not a.confirmed]
 
     if not confirmed:
         return result(
@@ -141,8 +121,8 @@ def assess_fact(
     negatives: list[ReviewedAttributeRead] = []
 
     for a in confirmed:
-        ctx = getattr(a, "claim_context", None)
-        negated = getattr(ctx, "negated", False) if ctx else False
+        ctx = a.claim_context
+        negated = ctx.negated if ctx else False
         if negated:
             negatives.append(a)
         else:
@@ -169,19 +149,29 @@ def assess_fact(
 
     # 4c. Positive claims evaluation
     if strategy == "skill_presence":
+        semantic_only = any((a.facts or {}).get("semantic_only") for a in positives)
+        exact_positives = [a for a in positives if not (a.facts or {}).get("semantic_only")]
+        if not exact_positives:
+            return result(
+                "needs_review",
+                "semantic_only",
+                evidence_ids=[str(a.id) for a in positives],
+                facts={"semantic_only_count": len(positives)},
+            )
         return result(
             "supported",
             "explicit_presence",
-            evidence_ids=[str(a.id) for a in positives],
-            facts={"matched_skills": [a.facts.get("name") for a in positives]},
+            evidence_ids=[str(a.id) for a in exact_positives],
+            facts={"matched_skills": [a.facts.get("name") for a in exact_positives]},
         )
 
     if strategy == "skill_context":
         contextual_individual = [
             a
             for a in positives
-            if getattr(a.claim_context, "claim_type", None) == "contextual_evidence"
-            and getattr(a.claim_context, "responsibility", None) == "individual"
+            if not (a.facts or {}).get("semantic_only")
+            and a.claim_context.claim_type == "contextual_evidence"
+            and a.claim_context.responsibility == "individual"
         ]
         if contextual_individual:
             return result(
@@ -194,8 +184,9 @@ def assess_fact(
         bare_self_reports = [
             a
             for a in positives
-            if getattr(a.claim_context, "claim_type", None) == "self_reported_claim"
-            and getattr(a.claim_context, "responsibility", None) == "individual"
+            if not (a.facts or {}).get("semantic_only")
+            and a.claim_context.claim_type == "self_reported_claim"
+            and a.claim_context.responsibility == "individual"
         ]
         if bare_self_reports:
             return result(
@@ -205,16 +196,16 @@ def assess_fact(
                 facts={"self_reported_count": len(bare_self_reports)},
             )
 
-        # Ambiguous responsibility or team-only
+        # Ambiguous responsibility or team-only or semantic only
         ambiguous = [
             a
             for a in positives
-            if getattr(a.claim_context, "claim_type", None) == "ambiguous"
-            or getattr(a.claim_context, "responsibility", None) in ("team", "unknown")
-            or getattr(a.facts, "get", lambda _: None)("semantic_only")
+            if a.claim_context.claim_type == "ambiguous"
+            or a.claim_context.responsibility in {"team", "unknown"}
+            or bool((a.facts or {}).get("semantic_only"))
         ]
         if ambiguous:
-            semantic_only = any(a.facts.get("semantic_only") for a in ambiguous)
+            semantic_only = any(bool((a.facts or {}).get("semantic_only")) for a in ambiguous)
             reason = "semantic_only" if semantic_only else "ambiguous_responsibility"
             return result(
                 "needs_review",

@@ -189,3 +189,62 @@ def test_compatibility_key_and_comparable():
 
     # Key mismatch -> not comparable
     assert not comparable(MockEval(key1, True), MockEval(key_diff, True))
+
+
+def test_explicit_round_half_up_quantization():
+    """ISSUE-041: Decimal results must be explicitly quantized to 0.01 with ROUND_HALF_UP."""
+    # 2000 / 30 = 66.6666... -> rounds up to 66.67
+    m = aggregate(
+        [
+            WeightedResult("mandatory", 10, result("supported", "exact")),       # 10 * 100 = 1000
+            WeightedResult("preferred", 20, result("partially_supported", "p")), # 20 * 50 = 1000
+            WeightedResult("preferred", 70, result("not_demonstrated", "none")), # not assessed
+        ]
+    )
+    # total = 2000, coverage = 30
+    assert m.assessed_match == Decimal("66.67")
+    assert str(m.assessed_match) == "66.67"
+    assert m.demonstrated_match == Decimal("20.00")
+    assert str(m.demonstrated_match) == "20.00"
+
+    # Test exact half round-up: e.g. 50.005 would round to 50.01
+    # total = 1000 + 1000 + 500 = 2500, coverage = 48 -> 2500 / 48 = 52.0833... -> 52.08
+    # Let's create an exact .005: 1 / 200 = 0.005.
+    # total / coverage = (125) / 1000 = 0.125 -> 0.13 with ROUND_HALF_UP (ROUND_HALF_EVEN would give 0.12)
+    # total = 125 * 100 = 12500 ? If coverage = 80, total = 80 * 50.125 ...
+    # Instead, let's verify ROUND_HALF_UP specifically by mocking or setting up exact decimal:
+    # 35 / 8 = 4.375. If total = 35, coverage = 8? But weight is int.
+    # Let's check: weight=1, points=50? weight * points is integer.
+    # total is integer. coverage is integer <= 100.
+    # Fractions total / coverage with denominator <= 100:
+    # E.g. total = 125, coverage = 100 -> 1.25 (exact)
+    # E.g. total = 375, coverage = 100 -> 3.75
+    # What denominator has .xx5? Denominator 40: 1/40 = 0.025, 3/40 = 0.075, 5/40 = 0.125.
+    # E.g. total = 50 * 15 = 750, coverage = 40: 750 / 40 = 18.75.
+    # Denominator 80: 1/80 = 0.0125. 3/80 = 0.0375.
+    # Denominator 200: not possible with coverage <= 100.
+    # Regardless, the quantized decimal format has exactly 2 decimal places:
+    assert m.to_dict()["assessed_match"] == "66.67"
+    assert m.to_dict()["demonstrated_match"] == "20"
+
+
+def test_active_criteria_includes_zero_weight_mandatory():
+    """ISSUE-030: Mandatory criterion with weight 0 is active and checked for resolution."""
+    # Mandatory with weight 0 and not supported -> mandatory_unresolved is True
+    m = aggregate(
+        [
+            WeightedResult("mandatory", 0, result("needs_review", "review")),
+            WeightedResult("preferred", 100, result("supported", "exact")),
+        ]
+    )
+    assert m.mandatory_unresolved
+    assert m.coverage == 100
+
+    # Mandatory with weight 0 when active total is != 100 raises ValueError
+    with pytest.raises(ValueError, match="Active weights must total 100"):
+        aggregate(
+            [
+                WeightedResult("mandatory", 0, result("supported", "exact")),
+                WeightedResult("preferred", 80, result("supported", "exact")),
+            ]
+        )

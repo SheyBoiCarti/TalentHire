@@ -2,26 +2,7 @@
 
 from __future__ import annotations
 
-ALIAS_REVISION = "v1"
+from app.modules.evaluation.matching import ALIAS_REVISION, ALIASES_V1, canonical_skill
 
-# Static v1 alias dictionary: maps postgres, postgresql -> postgresql;
-# js, javascript -> javascript; java -> java; sql -> sql.
-ALIASES_V1: dict[str, str] = {
-    "postgres": "postgresql",
-    "postgresql": "postgresql",
-    "js": "javascript",
-    "javascript": "javascript",
-    "java": "java",
-    "sql": "sql",
-}
+__all__ = ["ALIASES_V1", "ALIAS_REVISION", "canonical_skill"]
 
-
-def canonical_skill(value: str) -> str:
-    """Normalize skill name to canonical form.
-
-    Static v1 alias dictionary: maps postgres, postgresql -> postgresql;
-    js, javascript -> javascript; java -> java; sql -> sql.
-    Unknown names: strip and casefold only (never fuzzy match).
-    """
-    cleaned = (value or "").strip().casefold()
-    return ALIASES_V1.get(cleaned, cleaned)

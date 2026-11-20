@@ -201,8 +201,10 @@ def period_bounds(record: WorkRecord, as_of_date: date) -> PeriodBounds:
         if not valid_S:
             return PeriodBounds(frozenset(), frozenset(), None)
 
-        lo = range(max(valid_S), completed_cap + 1) if max(valid_S) <= completed_cap else ()
-        hi = range(min(valid_S), completed_cap + 1) if min(valid_S) <= completed_cap else ()
+        # If any valid start date in S exceeds completed_cap (e.g. year-only precision in current year),
+        # the latest possible start month could be after completed_cap, so confirmed lower bound is 0.
+        lo = range(max(S), completed_cap + 1) if max(S) <= completed_cap else range(0)
+        hi = range(min(valid_S), completed_cap + 1)
         return PeriodBounds(frozenset(lo), frozenset(hi), None)
 
     # Closed record
@@ -220,10 +222,10 @@ def period_bounds(record: WorkRecord, as_of_date: date) -> PeriodBounds:
             return PeriodBounds(frozenset(), frozenset(), "inverted_dates")
 
     # Lower bound: max(S) to min(E)
-    lo = range(max(S), min(E) + 1) if max(S) <= min(E) else ()
+    lo_closed = range(max(S), min(E) + 1) if max(S) <= min(E) else range(0)
     # Upper bound: min(S) to max(E)
-    hi = range(min(S), max(E) + 1) if min(S) <= max(E) else ()
-    return PeriodBounds(frozenset(lo), frozenset(hi), None)
+    hi_closed = range(min(S), max(E) + 1) if min(S) <= max(E) else range(0)
+    return PeriodBounds(frozenset(lo_closed), frozenset(hi_closed), None)
 
 
 def calculate_duration(
