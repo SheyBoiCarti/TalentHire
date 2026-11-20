@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { components } from '../../../../../../packages/api-types';
+import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';

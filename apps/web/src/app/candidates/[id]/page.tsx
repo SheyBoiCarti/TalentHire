@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { components } from '../../../../../../packages/api-types';
+import type { components } from '@api-types';
 import { ProfileReview } from '@/components/profile-review';
 import { ApiError, request } from '@/lib/api';
 

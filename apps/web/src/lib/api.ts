@@ -10,7 +10,7 @@ export class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function execute(path: string, init: RequestInit = {}): Promise<Response> {
   if (!path.startsWith('/') || path.startsWith('//')) throw new Error('API paths must be relative');
   let response: Response;
   try { response = await fetch('/api/v1' + path, { ...init, cache: 'no-store' }); }
@@ -28,5 +28,23 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     }
     throw new ApiError('request_failed', response.status, 'The request could not be completed', init.method ?? 'GET');
   }
-  return response.status === 204 ? undefined as T : response.json() as Promise<T>;
+  return response;
+}
+
+/**
+ * Executes an HTTP request expecting no response body (such as 204 No Content).
+ */
+export async function requestVoid(path: string, init: RequestInit = {}): Promise<void> {
+  await execute(path, init);
+}
+
+/**
+ * Executes an HTTP request expecting a JSON response body of type T.
+ *
+ * Callers expecting a non-empty payload should provide the type argument T.
+ * For endpoints returning 204 No Content, use `requestVoid()` instead.
+ */
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await execute(path, init);
+  return response.status === 204 ? (undefined as unknown as T) : (response.json() as Promise<T>);
 }

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useMemo, useState } from 'react';
-import type { components } from '../../../../packages/api-types';
+import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 
 type Criterion = components['schemas']['CriteriaRead']['criteria'][number];

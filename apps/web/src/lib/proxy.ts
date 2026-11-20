@@ -51,7 +51,9 @@ export async function proxy(request: Request, path: string[]): Promise<Response>
   for (const name of fetchHeaders) {
     const value = request.headers.get(name); if (value !== null) headers.set('x-tv-original-' + name, value);
   }
-  const init: RequestInit & { duplex?: 'half' } = { method: request.method, headers, redirect: 'manual', cache: 'no-store', signal: request.signal };
+  const timeoutSignal = AbortSignal.timeout(60_000);
+  const signal = request.signal ? AbortSignal.any([request.signal, timeoutSignal]) : timeoutSignal;
+  const init: RequestInit & { duplex?: 'half' } = { method: request.method, headers, redirect: 'manual', cache: 'no-store', signal };
   if (!['GET', 'HEAD'].includes(request.method) && request.body) { init.body = request.body; init.duplex = 'half'; }
   try {
     const upstream = await fetch(target, init);
@@ -59,7 +61,8 @@ export async function proxy(request: Request, path: string[]): Promise<Response>
     for (const name of ['content-type', 'content-disposition', 'accept-ranges', 'content-range', 'etag']) {
       const value = upstream.headers.get(name); if (value !== null) responseHeaders.set(name, value);
     }
-    return new Response(request.method === 'HEAD' ? null : upstream.body, { status: upstream.status, headers: responseHeaders });
+    const hasNoBody = [204, 205, 304].includes(upstream.status) || request.method === 'HEAD';
+    return new Response(hasNoBody ? null : upstream.body, { status: upstream.status, headers: responseHeaders });
   } catch {
     return error(502, 'upstream_unavailable', 'The API is temporarily unavailable');
   }

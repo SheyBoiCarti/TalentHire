@@ -14,6 +14,24 @@ beforeAll(async () => {
     const hash = createHash('sha256'); let bytes = 0;
     for await (const chunk of req) { bytes += chunk.length; hash.update(chunk); }
     received = { bytes, hash: hash.digest('hex'), headers: req.headers, method: req.method, url: req.url };
+    if (req.url?.startsWith('/api/v1/status/204')) {
+      res.writeHead(204, { etag: '"empty-204"' });
+      res.end();
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/status/205')) {
+      res.writeHead(205);
+      res.end();
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/status/304')) {
+      res.writeHead(304, { etag: '"cached-304"' });
+      res.end();
+      return;
+    }
+    if (req.url?.startsWith('/api/v1/hang')) {
+      return;
+    }
     res.writeHead(206, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="synthetic.bin"', 'content-range': 'bytes 0-5/6', 'accept-ranges': 'bytes', etag: '"synthetic"', 'set-cookie': 'secret=x', location: 'https://evil.test', 'x-private': 'no' });
     res.end(binary);
   });
@@ -94,4 +112,66 @@ test('invalid operator upstream URL yields safe502', async () => {
   vi.stubEnv('API_INTERNAL_URL', 'invalid URL');
   const response = await proxy(request('GET'), ['health']);
   expect(response.status).toBe(502); vi.stubEnv('API_INTERNAL_URL',url);
+});
+
+test('204 No Content upstream response succeeds with 204 status and null body', async () => {
+  const response = await proxy(request('GET', {}, undefined, '/status/204'), ['status', '204']);
+  expect(response.status).toBe(204);
+  expect(response.body).toBeNull();
+  expect(response.headers.get('etag')).toBe('"empty-204"');
+});
+
+test.each([204, 205, 304])('status %i upstream response passes null body even if upstream has stream body', async status => {
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array([1, 2, 3]));
+      controller.close();
+    },
+  });
+  const mockUpstream = {
+    status,
+    headers: new Headers({ etag: `"${status}-etag"` }),
+    body: stream,
+  } as unknown as Response;
+  vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(mockUpstream);
+  const response = await proxy(request('GET'), ['health']);
+  expect(response.status).toBe(status);
+  expect(response.body).toBeNull();
+  expect(response.headers.get('etag')).toBe(`"${status}-etag"`);
+});
+
+test('proxy request timeout triggers 502 upstream_unavailable response', async () => {
+  const timeoutSpy = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(
+    AbortSignal.abort(new DOMException('The operation timed out.', 'TimeoutError')),
+  );
+  const response = await proxy(request('GET'), ['health']);
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: { code: 'upstream_unavailable', message: 'The API is temporarily unavailable' },
+  });
+  expect(timeoutSpy).toHaveBeenCalledWith(60_000);
+});
+
+test('proxy respects client abort signal', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  const req = new Request('http://localhost:3000/api/v1/health', {
+    method: 'GET',
+    headers: { host: 'localhost:3000' },
+    signal: controller.signal,
+  });
+  const response = await proxy(req, ['health']);
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: { code: 'upstream_unavailable', message: 'The API is temporarily unavailable' },
+  });
+});
+
+test('upstream request timeout when upstream hangs triggers 502', async () => {
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(AbortSignal.timeout(50));
+  const response = await proxy(request('GET', {}, undefined, '/hang'), ['hang']);
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({
+    error: { code: 'upstream_unavailable', message: 'The API is temporarily unavailable' },
+  });
 });

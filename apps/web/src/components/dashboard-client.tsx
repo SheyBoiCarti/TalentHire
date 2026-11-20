@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import type { components } from '../../../../packages/api-types';
+import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 

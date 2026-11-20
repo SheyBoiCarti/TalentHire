@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import type { components } from '../../../../../packages/api-types';
+import type { components } from '@api-types';
 import { AiProviderForm } from '@/components/ai-provider-form';
 import { EmbeddingStatus } from '@/components/embedding-status';
 import { Button } from '@/components/ui/button';
