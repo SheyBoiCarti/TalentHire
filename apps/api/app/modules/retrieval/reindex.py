@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import func, select
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
@@ -16,7 +16,7 @@ from app.jobs.models import Job
 from app.jobs.schemas import JobRead
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
-from app.modules.retrieval.index import enqueue_index
+from app.modules.retrieval.index import KIND_PROFILE_INDEX, enqueue_index
 from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
 
@@ -58,100 +58,58 @@ class ReindexService:
 
             gen_id = setting.active_generation_id
 
-            total_approved = (
-                session.scalar(
-                    select(func.count(ProfileVersion.id))
-                    .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
-                    .where(
-                        ProfileVersion.status == "approved",
-                        Candidate.status == "active",
-                        Candidate.approved_profile_version_id == ProfileVersion.id,
-                    )
-                )
-                or 0
-            )
-
-            ready_count = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(ProfileIndex)
-                    .join(ProfileVersion, ProfileVersion.id == ProfileIndex.profile_version_id)
-                    .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
-                    .where(
-                        ProfileIndex.generation_id == gen_id,
-                        ProfileIndex.state == "ready",
-                        ProfileVersion.status == "approved",
-                        Candidate.status == "active",
-                        Candidate.approved_profile_version_id == ProfileVersion.id,
-                    )
-                )
-                or 0
-            )
-
-            running_count = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(ProfileIndex)
-                    .join(ProfileVersion, ProfileVersion.id == ProfileIndex.profile_version_id)
-                    .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
-                    .where(
-                        ProfileIndex.generation_id == gen_id,
-                        ProfileIndex.state == "running",
-                        ProfileVersion.status == "approved",
-                        Candidate.status == "active",
-                        Candidate.approved_profile_version_id == ProfileVersion.id,
-                    )
-                )
-                or 0
-            )
-
-            failed_count = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(ProfileIndex)
-                    .join(ProfileVersion, ProfileVersion.id == ProfileIndex.profile_version_id)
-                    .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
-                    .where(
-                        ProfileIndex.generation_id == gen_id,
+            job_key = func.concat(ProfileVersion.id, ":", gen_id, ":", setting.embedding_revision)
+            # A terminal job with an unfinished index can occur after expired
+            # leases or an earlier reconciliation. Make that work retryable in the UI.
+            state = case(
+                (ProfileIndex.state == "ready", "ready"),
+                (
+                    or_(
                         ProfileIndex.state == "failed",
-                        ProfileVersion.status == "approved",
-                        Candidate.status == "active",
-                        Candidate.approved_profile_version_id == ProfileVersion.id,
-                    )
-                )
-                or 0
+                        Job.status.in_(("failed", "cancelled", "succeeded")),
+                    ),
+                    "failed",
+                ),
+                (or_(ProfileIndex.state == "running", Job.status == "running"), "running"),
+                else_="pending",
             )
-
-            explicit_pending = (
-                session.scalar(
-                    select(func.count())
-                    .select_from(ProfileIndex)
-                    .join(ProfileVersion, ProfileVersion.id == ProfileIndex.profile_version_id)
+            counts: dict[str, int] = {
+                status: count
+                for status, count in session.execute(
+                    select(state, func.count())
+                    .select_from(ProfileVersion)
                     .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
+                    .outerjoin(
+                        ProfileIndex,
+                        and_(
+                            ProfileIndex.profile_version_id == ProfileVersion.id,
+                            ProfileIndex.generation_id == gen_id,
+                        ),
+                    )
+                    .outerjoin(
+                        Job,
+                        and_(Job.kind == KIND_PROFILE_INDEX, Job.idempotency_key == job_key),
+                    )
                     .where(
-                        ProfileIndex.generation_id == gen_id,
-                        ProfileIndex.state == "pending",
                         ProfileVersion.status == "approved",
                         Candidate.status == "active",
                         Candidate.approved_profile_version_id == ProfileVersion.id,
                     )
+                    .group_by(state)
                 )
-                or 0
-            )
-            unindexed = max(0, total_approved - (ready_count + running_count + failed_count))
-            pending_count = max(explicit_pending, unindexed)
+            }
 
             return ReindexStatusRead(
-                pending=pending_count,
-                running=running_count,
-                ready=ready_count,
-                failed=failed_count,
-                total=total_approved,
+                pending=counts.get("pending", 0),
+                running=counts.get("running", 0),
+                ready=counts.get("ready", 0),
+                failed=counts.get("failed", 0),
+                total=sum(counts.values()),
                 generation_id=gen_id,
             )
 
     def retry(self) -> JobRead:
-        """Reset failed indexes and enqueue a reconciliation job for the active generation."""
+        """Enqueue a reconciliation sweep that retries failed work in bounded chunks."""
         now = datetime.now(UTC)
         with self.factory() as session:
             setting = session.execute(
@@ -162,20 +120,15 @@ class ReindexService:
 
             gen_id = setting.active_generation_id
 
-            failed_indexes = session.scalars(
-                select(ProfileIndex).where(
-                    ProfileIndex.generation_id == gen_id,
-                    ProfileIndex.state == "failed",
-                )
-            ).all()
-            for idx in failed_indexes:
-                idx.state = "pending"
-                idx.updated_at = now
-
-            reconcile_key = f"{gen_id}:{setting.embedding_revision}:retry_{uuid.uuid4().hex[:8]}"
+            retry_id = uuid.uuid4().hex
+            reconcile_key = f"{gen_id}:{setting.embedding_revision}:retry:{retry_id}"
             job = Job(
                 kind=KIND_GENERATION_RECONCILE,
-                payload={"generation_id": str(gen_id), "after_profile_id": None},
+                payload={
+                    "generation_id": str(gen_id),
+                    "after_profile_id": None,
+                    "retry_id": retry_id,
+                },
                 candidate_id=None,
                 idempotency_key=reconcile_key,
                 status="queued",
@@ -204,6 +157,8 @@ class ReindexService:
         generation_id: UUID,
         after_profile_id: UUID | None = None,
         limit: int = 50,
+        *,
+        retry_terminal: bool = False,
     ) -> tuple[int, UUID | None]:
         """Reconcile one batch of up to `limit` approved active profiles."""
         stmt = (
@@ -236,7 +191,7 @@ class ReindexService:
                 continue
 
             # Idempotently enqueue missing or non-ready profile index
-            enqueue_index(session, p_id, generation_id)
+            enqueue_index(session, p_id, generation_id, retry_terminal=retry_terminal)
 
         last_id = batch[-1][0] if count == limit else None
         return count, last_id

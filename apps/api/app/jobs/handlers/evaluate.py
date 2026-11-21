@@ -76,13 +76,17 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
     generation_id = uuid.UUID(payload["generation_id"])
     as_of_date = date.fromisoformat(payload["as_of_date"])
     desired_input_revision = payload["desired_input_revision"]
-    embedding_revision = payload.get("embedding_revision")
+    embedding_revision = lease.embedding_revision
+    if embedding_revision is None:
+        embedding_revision = payload.get("embedding_revision")
 
     # 1. Preflight read outside long transaction
     with ctx.factory() as session:
         setting = session.get(AISetting, 1)
         if setting is None or setting.active_generation_id != generation_id:
             raise AppError("obsolete_input", 409, "Embedding generation changed")
+        if setting.embedding_revision != embedding_revision:
+            raise AppError("obsolete_input", 409, "Embedding revision changed")
 
         cand = session.get(Candidate, candidate_id)
         if cand is None or cand.status == "deleting":
@@ -181,7 +185,13 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             r = assess_duration(dur_res, cfg.minimum_months)
         else:
             # Fact criteria: hybrid retrieval
-            retrieval_res = retrieval_service.retrieve(profile_id, c, top_k=5)
+            retrieval_res = retrieval_service.retrieve(
+                profile_id,
+                c,
+                top_k=5,
+                pinned_generation_id=generation_id,
+                pinned_embedding_revision=embedding_revision,
+            )
             # Merge structured with any semantic hits
             eval_attrs = list(retrieval_res.structured)
             seen_ids = {a.id for a in eval_attrs}

@@ -38,6 +38,7 @@ def handle_generation_reconcile(first: Any, second: Any) -> None:
         if payload.get("after_profile_id")
         else None
     )
+    retry_id = payload.get("retry_id")
 
     reindex_service = ReindexService(ctx.factory)
 
@@ -46,27 +47,30 @@ def handle_generation_reconcile(first: Any, second: Any) -> None:
             select(AISetting).where(AISetting.id == 1).with_for_update()
         ).scalar_one_or_none()
         if setting is None or setting.active_generation_id != generation_id:
-            raise AppError("obsolete_generation", 409, "Generation is no longer active")
+            raise AppError("obsolete_input", 409, "Generation is no longer active")
         if (
             lease.embedding_revision is not None
             and setting.embedding_revision != lease.embedding_revision
         ):
-            raise AppError("obsolete_revision", 409, "Embedding revision changed")
+            raise AppError("stale_revision", 409, "Embedding revision changed")
 
     def write(session: Session) -> dict[str, Any]:
         count, next_cursor = reindex_service.reconcile_chunk(
-            session, generation_id, after_profile_id, limit=50
+            session, generation_id, after_profile_id, limit=50, retry_terminal=retry_id is not None
         )
         if next_cursor is not None:
             setting = session.get(AISetting, 1)
             emb_rev = setting.embedding_revision if setting else 0
             next_key = f"{generation_id}:{emb_rev}:{next_cursor}"
+            if retry_id is not None:
+                next_key = f"{next_key}:retry:{retry_id}"
             ctx.queue.enqueue(
                 session,
                 kind=KIND_GENERATION_RECONCILE,
                 payload={
                     "generation_id": str(generation_id),
                     "after_profile_id": str(next_cursor),
+                    "retry_id": retry_id,
                 },
                 key=next_key,
                 embedding_revision=emb_rev,

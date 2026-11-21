@@ -214,7 +214,7 @@ describe('rankCurrent', () => {
     expect(ranked.map((r) => r.id)).toEqual(['app-100', 'app-over', 'app-under', 'app-zero']);
   });
 
-  it('infers key from first current row when selectedKey is omitted', () => {
+  it('withholds ranking when the active compatibility key is unavailable', () => {
     const rowA = {
       id: 'app-a',
       current_evaluation: evaluation({ applicationId: 'app-a', demonstratedMatch: '70.00' }),
@@ -232,8 +232,6 @@ describe('rankCurrent', () => {
       current_evaluation: evaluation({ applicationId: 'app-c', demonstratedMatch: '80.00' }),
     };
 
-    // Without selectedKey, key is inferred from rowA (rules_v1), excluding rowB (rules_v2)
-    const ranked = rankCurrent([rowA, rowB, rowC]);
-    expect(ranked.map((r) => r.id)).toEqual(['app-c', 'app-a']);
+    expect(rankCurrent([rowA, rowB, rowC], null)).toEqual([]);
   });
 });

@@ -97,6 +97,16 @@
             "title": "Index Status",
             "type": "string"
           },
+          "latest_historical_evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvaluationRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "latest_job": {
             "anyOf": [
               {
@@ -295,13 +305,21 @@
           "revision": {
             "title": "Revision",
             "type": "integer"
+          },
+          "supported_providers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Supported Providers",
+            "type": "array"
           }
         },
         "required": [
           "config",
           "has_key",
           "revision",
-          "ready"
+          "ready",
+          "supported_providers"
         ],
         "title": "CapabilitySettings",
         "type": "object"
@@ -913,6 +931,33 @@
         "title": "CriterionResultRead",
         "type": "object"
       },
+      "DemoRead": {
+        "properties": {
+          "cv_filenames": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cv Filenames",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "vacancy_id": {
+            "format": "uuid",
+            "title": "Vacancy Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "vacancy_id",
+          "title",
+          "cv_filenames"
+        ],
+        "title": "DemoRead",
+        "type": "object"
+      },
       "DurationConfig": {
         "additionalProperties": false,
         "properties": {
@@ -925,11 +970,12 @@
                 "freelance",
                 "self_employed",
                 "internship",
-                "volunteer"
+                "volunteer",
+                "permanent"
               ],
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "minItems": 1,
             "title": "Accepted Work Types",
             "type": "array"
@@ -1386,11 +1432,12 @@
                 "freelance",
                 "self_employed",
                 "internship",
-                "volunteer"
+                "volunteer",
+                "permanent"
               ],
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "minItems": 1,
             "title": "Accepted Work Types",
             "type": "array"
@@ -1492,6 +1539,8 @@
                 "type": "null"
               }
             ],
+            "deprecated": true,
+            "description": "Deprecated: use id instead",
             "title": "Job Id"
           },
           "kind": {
@@ -2226,11 +2275,12 @@
                 "freelance",
                 "self_employed",
                 "internship",
-                "volunteer"
+                "volunteer",
+                "permanent"
               ],
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "minItems": 1,
             "title": "Accepted Work Types",
             "type": "array"
@@ -2317,11 +2367,12 @@
                 "freelance",
                 "self_employed",
                 "internship",
-                "volunteer"
+                "volunteer",
+                "permanent"
               ],
               "type": "string"
             },
-            "maxItems": 7,
+            "maxItems": 8,
             "minItems": 1,
             "title": "Accepted Work Types",
             "type": "array"
@@ -2356,6 +2407,18 @@
       "SettingsRead": {
         "additionalProperties": false,
         "properties": {
+          "active_generation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Generation Id"
+          },
           "embedding": {
             "$ref": "#/components/schemas/CapabilitySettings"
           },
@@ -2365,7 +2428,8 @@
         },
         "required": [
           "llm",
-          "embedding"
+          "embedding",
+          "active_generation_id"
         ],
         "title": "SettingsRead",
         "type": "object"
@@ -3508,6 +3572,84 @@
         "summary": "Read Candidate",
         "tags": [
           "candidates"
+        ]
+      }
+    },
+    "/api/v1/demo/software-engineer": {
+      "get": {
+        "operationId": "read_demo_api_v1_demo_software_engineer_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Demo",
+        "tags": [
+          "synthetic demo"
+        ]
+      },
+      "post": {
+        "operationId": "open_demo_api_v1_demo_software_engineer_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Open Demo",
+        "tags": [
+          "synthetic demo"
+        ]
+      }
+    },
+    "/api/v1/demo/software-engineer/cvs/{filename}": {
+      "get": {
+        "operationId": "download_demo_cv_api_v1_demo_software_engineer_cvs__filename__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "filename",
+            "required": true,
+            "schema": {
+              "title": "Filename",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {}
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Demo Cv",
+        "tags": [
+          "synthetic demo"
         ]
       }
     },

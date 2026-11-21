@@ -58,4 +58,23 @@ test.describe('settings', () => {
     await expect(page.getByText(/Connection check failed/i)).toBeVisible();
     await expect(page.getByText('Not configured')).toHaveCount(2);
   });
+
+  test('filters provider options and requires fresh consent after changing destinations', async ({ page }) => {
+    await page.goto('/settings');
+    const llm = page.getByRole('form', { name: 'Language model settings' });
+    const embeddings = page.getByRole('form', { name: 'Embedding model settings' });
+    await expect(llm.locator('#llm-provider option[value="nvidia"]')).toHaveCount(0);
+    await expect(embeddings.locator('#embedding-provider option[value="nvidia"]')).toHaveCount(1);
+    await expect(embeddings.locator('#embedding-provider option[value="anthropic"]')).toHaveCount(0);
+    await expect(embeddings.locator('#embedding-provider option[value="openrouter"]')).toHaveCount(0);
+    await expect(llm.locator('#llm-provider option[value="mock"]')).toHaveText('Mock');
+
+    await llm.locator('#llm-provider').selectOption('custom');
+    await llm.locator('#llm-base-url').fill('https://first.example.test/v1');
+    await llm.locator('#llm-consent').check();
+    await llm.locator('#llm-api-key').fill('synthetic-first-destination-key');
+    await llm.locator('#llm-base-url').fill('https://second.example.test/v1');
+    await expect(llm.locator('#llm-consent')).not.toBeChecked();
+    await expect(llm.locator('#llm-api-key')).toHaveValue('');
+  });
 });

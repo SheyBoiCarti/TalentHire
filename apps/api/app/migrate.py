@@ -6,6 +6,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import Engine, text
 
+from app import config
 from app.db import engine
 from app.locks import MIGRATION_LOCK
 
@@ -27,4 +28,5 @@ def upgrade(database: Engine = engine) -> None:
 
 
 if __name__ == "__main__":
-    upgrade()
+    with config.writer_lock(config.settings):
+        upgrade()

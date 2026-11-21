@@ -19,6 +19,7 @@ from app.jobs.handlers.evaluate import handle_application_evaluate
 from app.jobs.queue import Queue
 from app.jobs.registry import registry
 from app.jobs.schemas import JobRead
+from app.jobs.worker import WorkerContext, run_once
 from app.main import create_app
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
@@ -29,6 +30,9 @@ from app.modules.evaluation.schemas import EvaluationRead
 from app.modules.evaluation.service import EvaluationService
 from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
 from app.modules.settings.models import AISetting
+from app.modules.settings.schemas import ProbeResult, ProviderWrite
+from app.modules.settings.secrets import SecretStore
+from app.modules.settings.service import PROBERS, SettingsService
 from app.modules.vacancies.criteria import (
     SkillConfig,
     SkillContextCriterion,
@@ -432,6 +436,110 @@ def test_batch_evaluation_and_partial_failures(db_factory: Any):
     assert receipts[1].application_id == app2_id
     assert receipts[1].status == "rejected"
     assert receipts[1].error == "no_approved_profile"
+
+
+def test_batch_scope_rejects_other_vacancies_in_request_order(client, db_factory: Any):
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+        other_vacancy = Vacancy(title="Other vacancy")
+        session.add(other_vacancy)
+        session.flush()
+        outside = Application(vacancy_id=other_vacancy.id, candidate_id=env["candidate"].id)
+        session.add(outside)
+        session.flush()
+        foreign_id = str(outside.id)
+
+    ids = [foreign_id, str(env["application_id"]), str(uuid.uuid4())]
+    missing = client.post(f"/api/v1/vacancies/{uuid.uuid4()}/evaluate", json={"application_ids": ids})
+    assert missing.status_code == 404
+    response = client.post(
+        f"/api/v1/vacancies/{env['vacancy'].id}/evaluate", json={"application_ids": ids}
+    )
+    assert response.status_code == 202
+    receipts = response.json()
+    assert [receipt["application_id"] for receipt in receipts] == ids
+    assert [receipt["error"] for receipt in receipts] == [
+        "application_not_found", None, "application_not_found",
+    ]
+    assert [receipt["status"] for receipt in receipts] == ["rejected", "queued", "rejected"]
+
+
+def test_embedding_rotation_fences_queued_evaluation_without_invalidating_cache(db_factory: Any):
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+    with db_factory.begin() as session:
+        app_id = _setup_test_environment(session)["application_id"]
+
+    requested_date = date(2025, 1, 1)
+    old_job = service.request(app_id, as_of_date=requested_date)
+    assert isinstance(old_job, JobRead)
+    with db_factory.begin() as session:
+        session.get(AISetting, 1).embedding_revision += 1
+
+    calls: list[str] = []
+
+    class CountingProvider(MockEmbeddingProvider):
+        def embed_query(self, text: str) -> list[float]:
+            calls.append(text)
+            return super().embed_query(text)
+
+    ctx = WorkerContext(db_factory, queue, provider_factory=CountingProvider())
+    assert run_once(ctx)
+    retired = queue.read(old_job.id)
+    assert retired.status == "cancelled"
+    assert retired.safe_error == "obsolete_input"
+    assert calls == []
+
+    new_job = service.request(app_id, as_of_date=requested_date)
+    assert isinstance(new_job, JobRead)
+    assert new_job.id != old_job.id
+    assert run_once(ctx)
+    assert queue.read(new_job.id).status == "succeeded"
+    assert calls == ["SQL", "SQL"]
+    before_rotation = service.request(app_id, as_of_date=requested_date)
+    with db_factory.begin() as session:
+        session.get(AISetting, 1).embedding_revision += 1
+    after_rotation = service.request(app_id, as_of_date=requested_date)
+    assert isinstance(after_rotation, EvaluationRead)
+    assert before_rotation == after_rotation
+
+
+def test_clear_then_replace_embeddings_keeps_snapshot_available_as_history(
+    client, db_factory, tmp_path, monkeypatch
+):
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session)
+    app_id = env["application_id"]
+    job = service.request(app_id)
+    assert isinstance(job, JobRead)
+    assert run_once(WorkerContext(db_factory, queue, provider_factory=MockEmbeddingProvider()))
+    complete = queue.read(job.id)
+    assert complete.status == "succeeded"
+    evaluation_id = complete.result["evaluation_id"]
+    assert client.get(f"/api/v1/evaluations/{evaluation_id}").json()["current"] is True
+
+    cleared = client.request("DELETE", "/api/v1/settings/embedding", json={"expected_revision": 1})
+    assert cleared.status_code == 200
+    assert cleared.json()["active_generation_id"] is None
+    assert client.get(f"/api/v1/evaluations/{evaluation_id}").json()["current"] is False
+
+    monkeypatch.setitem(PROBERS, "embedding", lambda *_: ProbeResult(ok=True, dimension=2))
+    setting_service = SettingsService(db_factory, SecretStore(tmp_path / "secrets.json"))
+    new_settings = setting_service.save(
+        "embedding", ProviderWrite(provider="ollama", model="replacement", hosted=False),
+        expected_revision=2,
+    )
+    assert new_settings.active_generation_id not in (None, env["generation"].id)
+    applications = client.get(f"/api/v1/vacancies/{env['vacancy'].id}/applications")
+    assert applications.status_code == 200
+    item = applications.json()["items"][0]
+    assert item["current_evaluation_id"] is None
+    assert item["current_evaluation"] is None
+    assert item["latest_historical_evaluation"]["id"] == evaluation_id
+    assert item["latest_historical_evaluation"]["current"] is False
+    assert client.get(f"/api/v1/evaluations/{evaluation_id}").json()["current"] is False
 
 
 def test_invalidation_clears_current_pointer(db_factory: Any):

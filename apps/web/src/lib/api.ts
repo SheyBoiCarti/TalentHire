@@ -48,3 +48,23 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   const response = await execute(path, init);
   return response.status === 204 ? (undefined as unknown as T) : (response.json() as Promise<T>);
 }
+
+/** Follow the server's opaque cursors before publishing a complete list. */
+export async function requestAll<T extends { id: string }>(path: string, signal: AbortSignal): Promise<T[]> {
+  const items = new Map<string, T>();
+  const seenCursors = new Set<string>();
+  let cursor: string | null = null;
+  do {
+    const url: string = cursor ? `${path}?cursor=${encodeURIComponent(cursor)}` : path;
+    const page: { items: T[]; next_cursor?: string | null } = await request(url, { signal });
+    for (const item of page.items) {
+      if (!items.has(item.id)) items.set(item.id, item);
+    }
+    cursor = page.next_cursor ?? null;
+    if (cursor && seenCursors.has(cursor)) {
+      throw new ApiError('invalid_cursor', 0, 'Pagination did not advance');
+    }
+    if (cursor) seenCursors.add(cursor);
+  } while (cursor);
+  return Array.from(items.values());
+}

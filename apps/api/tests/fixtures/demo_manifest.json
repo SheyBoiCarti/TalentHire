@@ -30,10 +30,232 @@
         "SQL",
         "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"sql\",\"name\":\"SQL\"},\"kind\":\"skill\",\"name\":\"sql\"}"
       ]
+    },
+    "Mira Chen.pdf": {
+      "sha256": "3d1014652b254dbbf0e5515a8ac783debb0e6acf7ee8f3ab4cb471a5203f98bb",
+      "size_bytes": 1111,
+      "display_name": "Mira Chen",
+      "blocks_sha256": "f26d03aff43ddf5e866ee841233ca5820d962193afff49647748af3f991c7881",
+      "claims": [
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Python"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 125,
+              "end": 194,
+              "excerpt": "I built Python services that reconcile stock across three warehouses."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Automated testing"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 195,
+              "end": 269,
+              "excerpt": "I wrote automated testing suites for order retries and database rollbacks."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "REST APIs"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 270,
+              "end": 349,
+              "excerpt": "I designed REST APIs for stock reservations and documented their failure modes."
+            }
+          ]
+        }
+      ],
+      "vector_inputs": [
+        "Python",
+        "Automated testing",
+        "REST APIs",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
+      ]
+    },
+    "Noah Patel.pdf": {
+      "sha256": "a03cdba1cd4a42b0a00447d1b065c44db4f9f14527ef0d4055d01a11c2ed971a",
+      "size_bytes": 1052,
+      "display_name": "Noah Patel",
+      "blocks_sha256": "0ce63958571dd2aba54c0bda8a8a60b23b93d6340254841447bee262320f0cc5",
+      "claims": [
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Python"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 116,
+              "end": 184,
+              "excerpt": "I implemented Python workers that generate weekly inventory reports."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Automated testing"
+          },
+          "claim_context": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 185,
+              "end": 211,
+              "excerpt": "Skills: automated testing."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "REST APIs"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 212,
+              "end": 290,
+              "excerpt": "I built REST APIs for equipment bookings with input validation and audit logs."
+            }
+          ]
+        }
+      ],
+      "vector_inputs": [
+        "Python",
+        "Automated testing",
+        "REST APIs",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
+        "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
+      ]
+    },
+    "Elena Ruiz.pdf": {
+      "sha256": "6e89cb60f101c694ec378ed4bdcfcbe1f455fd238cd43c26c4df3a42b36ae45b",
+      "size_bytes": 1096,
+      "display_name": "Elena Ruiz",
+      "blocks_sha256": "124a2fd3fb1c2b3790fa142fcb98801855178f63a8bdf3ad38e048aebcadcfe9",
+      "claims": [
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Python"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 114,
+              "end": 179,
+              "excerpt": "I developed Python services to import and validate shipping data."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "Automated testing"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 180,
+              "end": 252,
+              "excerpt": "I implemented automated testing for import errors and duplicate records."
+            }
+          ]
+        },
+        {
+          "kind": "skill",
+          "facts": {
+            "name": "REST APIs"
+          },
+          "claim_context": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "team",
+            "negated": false
+          },
+          "evidence": [
+            {
+              "block_anchor": "pdf:p1:b1",
+              "start": 253,
+              "end": 334,
+              "excerpt": "Our team delivered REST APIs for shipping quotes; my contribution is unspecified."
+            }
+          ]
+        }
+      ],
+      "vector_inputs": [
+        "Python",
+        "Automated testing",
+        "REST APIs",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
+        "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"team\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
+      ]
     }
   },
   "allowed_sha256": [
-    "d3bc99f87e927819c29d93c2efa7f62c061d6480cac42a7d9cb69d7c8c8a62f5"
+    "d3bc99f87e927819c29d93c2efa7f62c061d6480cac42a7d9cb69d7c8c8a62f5",
+    "3d1014652b254dbbf0e5515a8ac783debb0e6acf7ee8f3ab4cb471a5203f98bb",
+    "a03cdba1cd4a42b0a00447d1b065c44db4f9f14527ef0d4055d01a11c2ed971a",
+    "6e89cb60f101c694ec378ed4bdcfcbe1f455fd238cd43c26c4df3a42b36ae45b"
   ],
   "allowed_text_sha256": [
     "a7056a455639d1c7deec82ee787db24a0c1878e2792b4597709f0facf7cc7b35",
@@ -49,5 +271,47 @@
     "Built SQL reports.",
     "SQL",
     "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"sql\",\"name\":\"SQL\"},\"kind\":\"skill\",\"name\":\"sql\"}"
-  ]
+  ],
+  "software_engineer": {
+    "vacancy_id": "95f84d90-6210-4e0e-8b90-97fd866dbe3b",
+    "title": "Software Engineer",
+    "description": "Join the fictional Alder Harbor team to build the backend for an inventory and ordering platform.\n\nBuild and operate Python services that process inventory changes. Write automated testing for business rules and failure paths. Design and maintain REST APIs for internal tools and partner integrations.\n\nFor this synthetic demo, assess each applicant's own contributions using the CV excerpts.",
+    "criteria": [
+      {
+        "id": "67f6e2f7-9732-50a1-bbca-2cb0ea4aef38",
+        "name": "Python backend development",
+        "evaluation_strategy": "skill_context",
+        "evaluation_config": {
+          "skill": "Python"
+        },
+        "priority": "mandatory",
+        "weight": 40
+      },
+      {
+        "id": "4ba8c227-5bb1-5fec-86d5-937be55f6954",
+        "name": "Automated testing",
+        "evaluation_strategy": "skill_context",
+        "evaluation_config": {
+          "skill": "Automated testing"
+        },
+        "priority": "preferred",
+        "weight": 30
+      },
+      {
+        "id": "814dfb06-a6b1-5418-a3bd-235dcb84b678",
+        "name": "REST API development",
+        "evaluation_strategy": "skill_context",
+        "evaluation_config": {
+          "skill": "REST APIs"
+        },
+        "priority": "mandatory",
+        "weight": 30
+      }
+    ],
+    "cv_filenames": [
+      "Mira Chen.pdf",
+      "Noah Patel.pdf",
+      "Elena Ruiz.pdf"
+    ]
+  }
 }

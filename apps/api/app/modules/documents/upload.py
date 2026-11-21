@@ -74,6 +74,8 @@ def _check_llm_ready(setting_row: AISetting | None) -> None:
         raise AppError("ai_not_configured", 409, "Stored LLM settings are invalid")
     if stored.config.hosted and not stored.config.destination_consent:
         raise AppError("ai_not_configured", 409, "Hosted LLM requires destination consent")
+    if stored.config.hosted and stored.key_ref is None:
+        raise AppError("ai_not_configured", 409, "Hosted LLM requires an API key")
 
 
 def _check_vacancy(vacancy: Vacancy | None) -> None:

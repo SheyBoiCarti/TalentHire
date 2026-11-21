@@ -224,7 +224,7 @@ def test_read_batch_single_and_multiple_applications():
         elif "FROM profile_indexes" in stmt_str or "from profile_indexes" in stmt_str.lower():
             result.all.return_value = [idx1]
         elif "FROM evaluations" in stmt_str or "from evaluations" in stmt_str.lower():
-            result.all.return_value = [eval1]
+            result.__iter__.return_value = [] if "DISTINCT ON" in stmt_str else [eval1]
         elif "FROM jobs" in stmt_str or "from jobs" in stmt_str.lower():
             result.all.return_value = [job1, job2]
             result.__iter__.return_value = [job1, job2]

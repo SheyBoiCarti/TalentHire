@@ -23,7 +23,7 @@ type EvaluationRead = components['schemas']['EvaluationRead'];
 interface ApplicantTableProps {
   vacancy: VacancyRead;
   applications: ApplicationRead[];
-  activeEmbeddingGenerationId?: string | null;
+  activeEmbeddingGenerationId: string | null;
 }
 
 export function ApplicantTable({
@@ -33,24 +33,19 @@ export function ApplicantTable({
 }: ApplicantTableProps) {
   const queryClient = useQueryClient();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [detailAppId, setDetailAppId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ id: string; historical: boolean } | null>(null);
   const [isComparing, setIsComparing] = useState(false);
   const [rowErrors, setRowErrors] = useState<Map<string, string>>(new Map());
   const [rowReceipts, setRowReceipts] = useState<Map<string, EvaluateReceipt>>(new Map());
   const [generalMessage, setGeneralMessage] = useState<string | null>(null);
 
-  const fallbackGenerationId =
-    activeEmbeddingGenerationId ??
-    applications.find((a) => a.current_evaluation?.current)?.current_evaluation?.compatibility_key
-      .embedding_generation_id;
-
   const activeKey: CompatibilityKey | null =
-    vacancy.active_criteria && fallbackGenerationId
+    vacancy.active_criteria && activeEmbeddingGenerationId
       ? {
           vacancy_id: vacancy.id,
           criteria_version_id: vacancy.active_criteria.id,
-          embedding_generation_id: fallbackGenerationId,
-          rule_version: 'rules_v1',
+          embedding_generation_id: activeEmbeddingGenerationId,
+          rule_version: 'rules_v2',
           scoring_version: 'scoring_v1',
         }
       : null;
@@ -142,8 +137,8 @@ export function ApplicantTable({
 
   const historicalStale: ApplicationRead[] = applications.filter(
     (app) =>
-      app.current_evaluation &&
-      !app.current_evaluation.current &&
+      app.latest_historical_evaluation &&
+      !app.current_evaluation &&
       !pendingIds.has(app.id) &&
       !failedIds.has(app.id)
   );
@@ -174,6 +169,7 @@ export function ApplicantTable({
   const unassessed: ApplicationRead[] = applications.filter(
     (app) =>
       !app.current_evaluation &&
+      !app.latest_historical_evaluation &&
       !pendingIds.has(app.id) &&
       !failedIds.has(app.id)
   );
@@ -259,7 +255,7 @@ export function ApplicantTable({
                   receipt={rowReceipts.get(app.id)}
                   isEvaluating={evaluateSingle.isPending}
                   onEvaluate={(id) => evaluateSingle.mutate(id)}
-                  onViewEvaluation={(id) => setDetailAppId(id)}
+                  onViewEvaluation={(id, historical = false) => setDetail({ id, historical })}
                 />
               ))}
             </tbody>
@@ -269,7 +265,7 @@ export function ApplicantTable({
     );
   }
 
-  const detailApp = detailAppId ? applications.find((a) => a.id === detailAppId) : null;
+  const detailApp = detail ? applications.find((a) => a.id === detail.id) : null;
   const compareApps = Array.from(selectedIds)
     .map((id) => applications.find((a) => a.id === id))
     .filter((a): a is ApplicationRead => Boolean(a));
@@ -332,7 +328,8 @@ export function ApplicantTable({
         <EvaluationDetail
           application={detailApp}
           vacancyId={vacancy.id}
-          onClose={() => setDetailAppId(null)}
+          historical={detail?.historical}
+          onClose={() => setDetail(null)}
         />
       )}
 
@@ -340,6 +337,7 @@ export function ApplicantTable({
         <ComparisonView
           app1={compareApps[0]}
           app2={compareApps[1]}
+          activeKey={activeKey}
           onClose={() => setIsComparing(false)}
         />
       )}

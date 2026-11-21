@@ -89,6 +89,8 @@ def enqueue_index(
     profile_id: UUID,
     generation_id: UUID,
     queue: Queue | None = None,
+    *,
+    retry_terminal: bool = False,
 ) -> JobRead:
     """Upsert profile_indexes and enqueue profile.index job.
 
@@ -194,23 +196,6 @@ def enqueue_index(
             result=job.result,
         )
 
-    # expected_count > 0
-    if idx is None:
-        idx = ProfileIndex(
-            profile_version_id=profile_id,
-            generation_id=generation_id,
-            state="pending",
-            expected_count=expected_count,
-            created_at=now,
-            updated_at=now,
-        )
-        session.add(idx)
-    else:
-        idx.state = "pending"
-        idx.expected_count = expected_count
-        idx.updated_at = now
-    session.flush()
-
     if queue is not None:
         q = queue
     else:
@@ -225,11 +210,29 @@ def enqueue_index(
         "candidate_id": str(candidate_id),
     }
 
-    return q.enqueue(
+    queued = q.enqueue(
         session,
         kind=KIND_PROFILE_INDEX,
         payload=payload,
         key=key,
         candidate_id=candidate_id,
         embedding_revision=embedding_rev,
+        retry_terminal=retry_terminal,
     )
+    if idx is None:
+        session.add(
+            ProfileIndex(
+                profile_version_id=profile_id,
+                generation_id=generation_id,
+                state="pending",
+                expected_count=expected_count,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    elif queued.status == "queued" and idx.state != "ready":
+        idx.state = "pending"
+        idx.expected_count = expected_count
+        idx.updated_at = now
+    session.flush()
+    return queued

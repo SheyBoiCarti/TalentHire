@@ -59,16 +59,14 @@ from benchmarks.labels import (
     verify_manifest,
 )
 from benchmarks.metrics import (
-    anchor_validity_rate,
     criterion_agreement,
     macro_average,
-    precision_recall,
     recall_at_k,
     reciprocal_rank,
-    unsupported_claim_rate,
 )
 
 EMBEDDING_DIM = 32
+REAL_MODE_UNAVAILABLE = "Real mode requires configured inference and independent extraction labels"
 
 
 def deterministic_text_embedding(text: str, dim: int = EMBEDDING_DIM) -> list[float]:
@@ -493,6 +491,10 @@ def run_benchmark(
     as_of_date: date | None = None,
 ) -> dict[str, Any]:
     """Execute full benchmark suite against specified dataset and split."""
+    if mode == "real":
+        raise ValueError(REAL_MODE_UNAVAILABLE)
+    if mode != "mock":
+        raise ValueError(f"Unknown benchmark mode: {mode}")
     ds_path = Path(dataset_path).resolve()
     ds_dir = ds_path.parent
 
@@ -554,27 +556,6 @@ def run_benchmark(
             a.id: deterministic_text_embedding(attribute_to_text(a)) for a in attrs
         }
     t_embed_ms = (time.perf_counter() - t0_embed) * 1000.0
-
-    # Extraction metrics calculation
-    t0_extract = time.perf_counter()
-    ext_tp, ext_fp, ext_fn = 0, 0, 0
-    total_claims, unsupp_claims = 0, 0
-    total_anchors, valid_anchors = 0, 0
-
-    for cand in candidates_raw:
-        gt = cand.get("extraction_ground_truth", {})
-        ext_tp += gt.get("expected_attributes_count", 0)
-        total_claims += gt.get("total_claims", 0)
-        unsupp_claims += gt.get("unsupported_claims_count", 0)
-        total_anchors += gt.get("total_anchors", 0)
-        valid_anchors += (
-            gt.get("total_anchors", 0) - gt.get("invalid_anchors_count", 0)
-        )
-
-    ext_p, ext_r = precision_recall(ext_tp, ext_fp, ext_fn)
-    unsupp_rate = unsupported_claim_rate(total_claims, unsupp_claims)
-    anchor_rate = anchor_validity_rate(total_anchors, valid_anchors)
-    t_extract_ms = (time.perf_counter() - t0_extract) * 1000.0
 
     # Execute 6 baselines
     baseline_names = [
@@ -705,11 +686,11 @@ def run_benchmark(
         "dataset_path": str(ds_path),
         "split": split_name,
         "mode": mode,
-        "pipeline_only": mode == "mock",
+        "pipeline_only": True,
         "model_quality_certified": False,
         "notes": (
-            "Pipeline-only verification under synthetic mock mode; "
-            "not an assessment of live model quality. Labels explicitly unreviewed."
+            "Synthetic fixtures exercise retrieval and evaluation. "
+            "Extraction is unmeasured because the runner uses fixture attributes."
         ),
         "versions": {
             "alias_revision": ALIAS_REVISION,
@@ -728,19 +709,20 @@ def run_benchmark(
         },
         "baselines": baselines_results,
         "extraction": {
-            "precision": ext_p,
-            "recall": ext_r,
-            "unsupported_claim_rate": unsupp_rate,
-            "anchor_validity_rate": anchor_rate,
-            "total_claims": total_claims,
-            "unsupported_claims": unsupp_claims,
-            "total_anchors": total_anchors,
-            "valid_anchors": valid_anchors,
-            "timings_ms": {"extraction": round(t_extract_ms, 2)},
+            "measured": False,
+            "precision": None,
+            "recall": None,
+            "unsupported_claim_rate": None,
+            "anchor_validity_rate": None,
+            "total_claims": None,
+            "unsupported_claims": None,
+            "total_anchors": None,
+            "valid_anchors": None,
+            "timings_ms": {"extraction": None},
         },
         "timings_ms": {
             "offline_embedding": round(t_embed_ms, 2),
-            "extraction": round(t_extract_ms, 2),
+            "extraction": None,
         },
         "usage": {
             "prompt_tokens": None,
@@ -771,7 +753,7 @@ def main() -> None:
         "--mode",
         choices=["mock", "real"],
         default="mock",
-        help="Inference mode (mock or real)",
+        help="Inference mode (mock is currently available)",
     )
     parser.add_argument("--output", required=True, help="Path to output results JSON")
     parser.add_argument(
@@ -779,6 +761,8 @@ def main() -> None:
         help="Optional JSON string of dated per-token pricing rates",
     )
     args = parser.parse_args()
+    if args.mode == "real":
+        parser.error(REAL_MODE_UNAVAILABLE)
 
     pricing = json.loads(args.pricing_rates) if args.pricing_rates else None
 

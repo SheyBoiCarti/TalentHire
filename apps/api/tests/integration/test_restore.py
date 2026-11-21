@@ -1,5 +1,8 @@
 """T022 integration tests: verified backup and coordinated restore."""
 
+import hashlib
+import json
+import tarfile
 import uuid
 from pathlib import Path
 from typing import Any
@@ -16,6 +19,8 @@ from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersi
 from app.modules.documents.models import Document
 from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
 from app.modules.settings.models import AISetting
+from app.modules.settings.secrets import SecretStore
+from app.modules.settings.service import SettingsService
 
 
 def test_backup_and_restore_cycle(
@@ -28,6 +33,7 @@ def test_backup_and_restore_cycle(
     backup_dir = tmp_path / "backups" / "backup_1"
     target_docs = tmp_path / "restored_documents"
     target_db = f"tv_test_restored_{uuid.uuid4().hex}"
+    invalid_docs_db = f"{target_db}_bad_docs"
 
     doc_key = uuid.uuid4()
     cand_id = uuid.uuid4()
@@ -59,7 +65,7 @@ def test_backup_and_restore_cycle(
             storage_key=doc_key,
             safe_filename="restore.pdf",
             media_type="application/pdf",
-            sha256="restoresha",
+            sha256=hashlib.sha256(doc_bytes).hexdigest(),
             size_bytes=len(doc_bytes),
             status="parsed",
         )
@@ -160,6 +166,14 @@ def test_backup_and_restore_cycle(
         )
     assert exc_info.value.code == "invalid_target"
 
+    target_docs.mkdir()
+    unrelated = target_docs / "keep.txt"
+    unrelated.write_text("keep me")
+    with pytest.raises(AppError, match="must be empty"):
+        restore(backup_dir, target_db, target_docs, engine=db_engine)
+    assert unrelated.read_text() == "keep me"
+    unrelated.unlink()
+
     with pytest.raises(AppError) as exc_info:
         restore(
             source=backup_dir,
@@ -200,6 +214,11 @@ def test_backup_and_restore_cycle(
         assert result["profile_count"] == 1
         assert result["vector_count"] == 1
 
+        other_docs = tmp_path / "another_empty_target"
+        with pytest.raises(AppError, match="already exists"):
+            restore(backup_dir, target_db, other_docs, engine=db_engine)
+        assert not other_docs.exists()
+
         # Verify restored document file
         restored_file = target_docs / "files" / str(doc_key)
         assert restored_file.exists()
@@ -214,11 +233,28 @@ def test_backup_and_restore_cycle(
                 assert st.llm is not None
                 # key_ref must be scrubbed (None)
                 assert st.llm.get("key_ref") is None
+            settings = SettingsService(
+                sessionmaker(restored_engine), SecretStore(tmp_path / "restore-secrets" / "secrets.json"),
+            ).read()
+            assert settings.llm.ready is False
         finally:
             restored_engine.dispose()
+
+        # An otherwise valid archive must still match the restored database.
+        documents_tar = backup_dir / "documents.tar"
+        with tarfile.open(documents_tar, "w"):
+            pass
+        manifest["documents_tar"]["sha256"] = hashlib.sha256(documents_tar.read_bytes()).hexdigest()
+        (backup_dir / "manifest.json").write_text(json.dumps(manifest))
+        invalid_docs = tmp_path / "invalid_documents"
+        with pytest.raises(AppError, match="Document verification failed") as error:
+            restore(backup_dir, invalid_docs_db, invalid_docs, engine=db_engine)
+        assert error.value.code == "parity_failure"
+        assert list(invalid_docs.iterdir()) == []
 
     finally:
         admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
         with admin_engine.connect() as admin_conn:
             admin_conn.execute(text(f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE)'))
+            admin_conn.execute(text(f'DROP DATABASE IF EXISTS "{invalid_docs_db}" WITH (FORCE)'))
         admin_engine.dispose()

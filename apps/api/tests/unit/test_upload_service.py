@@ -187,3 +187,23 @@ async def test_parse_multipart_stream_max_files_enforced(tmp_path: Path) -> None
         )
     assert exc_info.value.code == "too_many_files"
     assert exc_info.value.status == 413
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("body", [
+    b"--boundary--\r\n",
+    (
+        b'--boundary\r\nContent-Disposition: form-data; name="files"; filename="cv.pdf"\r\n\r\n'
+        b"%PDF-1.4 fake\r\n--boundary--\r\n"
+    ),
+])
+async def test_multipart_bound_includes_epilogue(tmp_path: Path, body: bytes) -> None:
+    async def stream() -> AsyncGenerator[bytes, None]:
+        yield body
+        yield b"trailing bytes"
+
+    with pytest.raises(AppError) as error:
+        await parse_multipart_stream(
+            stream(), b"boundary", tmp_path, max_request_bytes=len(body) + 1,
+        )
+    assert error.value.code == "request_too_large"

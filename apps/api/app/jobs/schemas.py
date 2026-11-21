@@ -18,7 +18,9 @@ class JobRead(BaseModel):
     available_at: datetime
     safe_error: str | None = None
     result: dict[str, Any] | None = None
-    job_id: UUID | None = Field(default=None, description="Deprecated: use id instead")
+    job_id: UUID | None = Field(
+        default=None, description="Deprecated: use id instead", deprecated="Use id instead"
+    )
 
 
 @dataclass(frozen=True)

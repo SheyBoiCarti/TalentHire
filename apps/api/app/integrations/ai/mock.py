@@ -17,6 +17,7 @@ from .errors import ProviderError
 from .ports import LLMRequest, Provenance, ProviderConfig, StructuredResult
 
 PROBE_TEXT = "TalentVector synthetic connection probe v1"
+DEMO_MANIFEST_PATH = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_manifest.json"
 _context: ContextVar[Path | None] = ContextVar("synthetic_ai_fixtures", default=None)
 
 
@@ -30,21 +31,40 @@ def synthetic_context(fixtures: Path) -> Iterator[None]:
         _context.reset(token)
 
 
-def _load_demo_manifest() -> dict[str, Any] | None:
-    candidates = [
-        Path("tests/fixtures/demo_manifest.json"),
-        Path("/workspace/apps/api/tests/fixtures/demo_manifest.json"),
-        Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "demo_manifest.json",
-        Path(__file__).resolve().parents[5] / "apps" / "api" / "tests" / "fixtures" / "demo_manifest.json",
-    ]
-    for p in candidates:
-        if p.is_file():
-            try:
-                data = json.loads(p.read_text(encoding="utf-8"))
-                if isinstance(data, dict):
-                    return cast(dict[str, Any], data)
-            except (OSError, json.JSONDecodeError, UnicodeDecodeError):
-                continue
+def load_demo_manifest() -> dict[str, Any] | None:
+    try:
+        data = json.loads(DEMO_MANIFEST_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("synthetic") is True:
+            return cast(dict[str, Any], data)
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _demo_fixture_output(request: LLMRequest, text: str) -> dict[str, Any] | None:
+    manifest = load_demo_manifest()
+    if manifest is None:
+        return None
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    for fixture in manifest["files"].values():
+        if fixture.get("blocks_sha256") != digest:
+            continue
+        attributes = []
+        blocks = {block.id: block.text for block in request.blocks}
+        for claim in fixture["claims"]:
+            evidence = []
+            for span in claim["evidence"]:
+                text_block = blocks.get(span["block_anchor"])
+                if text_block is None or text_block[span["start"]:span["end"]] != span["excerpt"]:
+                    raise ProviderError("invalid_output")
+                evidence.append({
+                    "block_id": span["block_anchor"],
+                    "start": span["start"],
+                    "end": span["end"],
+                    "excerpt": span["excerpt"],
+                })
+            attributes.append({**claim, "evidence": evidence})
+        return {"suggested_display_name": fixture["display_name"], "attributes": attributes}
     return None
 
 
@@ -82,6 +102,7 @@ class MockLLM:
         probe = text == PROBE_TEXT
         is_extract = "attributes" in getattr(schema, "model_fields", {})
         is_suggest = "proposals" in getattr(schema, "model_fields", {})
+        demo_fixture = _demo_fixture_output(request, text) if is_extract else None
         value: dict[str, Any]
         if probe:
             value = {"ok": True}
@@ -139,6 +160,8 @@ class MockLLM:
                     "weight": None,
                 })
             value = {"proposals": proposals}
+        elif demo_fixture is not None:
+            value = demo_fixture
         elif is_extract:
             attrs = []
             for b in request.blocks:
@@ -247,11 +270,14 @@ class MockEmbeddings:
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         manifest = _manifest(self.config)
-        demo_manifest = _load_demo_manifest()
+        demo_manifest = load_demo_manifest()
         allowed_hashes = set(manifest.get("allowed_text_sha256", []))
         if demo_manifest:
             allowed_hashes.update(demo_manifest.get("allowed_text_sha256", []))
         demo_vector_inputs = set(demo_manifest.get("vector_inputs", [])) if demo_manifest else set()
+        if demo_manifest:
+            for fixture in demo_manifest["files"].values():
+                demo_vector_inputs.update(fixture.get("vector_inputs", []))
 
         if not texts or len(texts) > 32:
             raise ProviderError("invalid_output")

@@ -128,14 +128,8 @@ function parseDemonstratedMatch(ev: Evaluation): number | null {
 
 export function rankCurrent<T extends EvaluationItem>(
   rows: T[],
-  selectedKey?: CompatibilityKey | null
+  key: CompatibilityKey | null
 ): T[] {
-  const key =
-    selectedKey ??
-    rows
-      .map(getEvaluation)
-      .find((ev) => Boolean(ev?.current))?.compatibility_key;
-
   if (!key) {
     return [];
   }

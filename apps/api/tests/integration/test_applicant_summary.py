@@ -287,5 +287,7 @@ def test_summary_current_only_when_desired_inputs_valid(client, db):
     res2 = client.get(f"/api/v1/vacancies/{vac.id}/applications")
     assert res2.status_code == 200
     item2 = res2.json()["items"][0]
-    assert item2["current_evaluation"] is not None
-    assert item2["current_evaluation"]["current"] is False
+    assert item2["current_evaluation"] is None
+    historical = item2["latest_historical_evaluation"]
+    assert historical["id"] == str(eval_row.id)
+    assert historical["current"] is False

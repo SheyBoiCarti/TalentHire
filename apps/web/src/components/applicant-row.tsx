@@ -19,7 +19,7 @@ export interface ApplicantRowProps {
   receipt?: EvaluateReceipt;
   isEvaluating: boolean;
   onEvaluate: (id: string) => void;
-  onViewEvaluation: (id: string) => void;
+  onViewEvaluation: (id: string, historical?: boolean) => void;
 }
 
 /**
@@ -37,7 +37,7 @@ export function ApplicantRow({
   onEvaluate,
   onViewEvaluation,
 }: ApplicantRowProps) {
-  const ev = app.current_evaluation;
+  const ev = app.current_evaluation ?? app.latest_historical_evaluation;
 
   const profileBadgeClass =
     app.profile_status === 'approved'
@@ -126,6 +126,7 @@ export function ApplicantRow({
       </td>
       <td className="p-3 text-xs text-[#6e7f71]">
         {ev ? `${ev.as_of_date} UTC` : '—'}
+        {ev && !ev.current && <span className="block">Historical</span>}
       </td>
       <td className="p-3 text-right">
         <div className="flex flex-col items-end gap-1">
@@ -139,6 +140,11 @@ export function ApplicantRow({
             >
               Details
             </Button>
+            {app.current_evaluation && app.latest_historical_evaluation && (
+              <Button type="button" variant="outline" size="sm" onClick={() => onViewEvaluation(app.id, true)}>
+                View latest historical evaluation
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"

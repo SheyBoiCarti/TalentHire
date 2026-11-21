@@ -5,14 +5,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints, model_validator
 
+from app.integrations.ai.factory import EMBEDDING_PROVIDERS, LLM_PROVIDERS
 from app.integrations.ai.transport import FIXED_URLS
 
 if TYPE_CHECKING:
     from app.integrations.ai.ports import ProviderConfig
 
-PROVIDERS = frozenset(
-    {"openai", "openrouter", "anthropic", "gemini", "nvidia", "ollama", "custom", "mock"}
-)
+PROVIDERS = LLM_PROVIDERS | EMBEDDING_PROVIDERS
 Capability = Literal["llm", "embedding"]
 
 
@@ -45,12 +44,19 @@ class CapabilitySettings(BaseModel):
     has_key: bool
     revision: int
     ready: bool
+    supported_providers: list[str]
 
 
 class SettingsRead(BaseModel):
     model_config = ConfigDict(extra="forbid")
     llm: CapabilitySettings
     embedding: CapabilitySettings
+    active_generation_id: UUID | None
+
+
+def provider_destination(provider: str, base_url: str | None) -> str | None:
+    destination = base_url or FIXED_URLS.get(provider)
+    return destination.rstrip("/") if destination else None
 
 
 class AISnapshot(BaseModel):
@@ -71,7 +77,7 @@ class ProbeResult(BaseModel):
 
 
 def _validate_destination(provider: str, base_url: str | None) -> str | None:
-    destination = base_url or FIXED_URLS.get(provider)
+    destination = provider_destination(provider, base_url)
     if destination is None:
         return None
     lowered = destination.lower()
@@ -80,7 +86,7 @@ def _validate_destination(provider: str, base_url: str | None) -> str | None:
         for marker in ("userinfo@", "://user:", "://pass:", "?", "#", "\\", " ")
     ) or not lowered.startswith(("http://", "https://")):
         raise ValueError("Endpoint URLs must be plain HTTP or HTTPS without credentials")
-    return destination.rstrip("/")
+    return destination
 
 
 class ProviderWrite(BaseModel):

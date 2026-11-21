@@ -4,9 +4,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
-import { ApiError, request } from '@/lib/api';
+import { ApiError, request, requestAll } from '@/lib/api';
 
-type VacancyList = components['schemas']['VacancyList'];
 type VacancyRead = components['schemas']['VacancyRead'];
 
 const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
@@ -19,7 +18,7 @@ export default function VacanciesPage() {
 
   const vacancies = useQuery({
     queryKey: ['vacancies'],
-    queryFn: () => request<VacancyList>('/vacancies'),
+    queryFn: ({ signal }) => requestAll<VacancyRead>('/vacancies', signal),
   });
 
   const create = useMutation({
@@ -77,17 +76,18 @@ export default function VacanciesPage() {
         </form>
       </section>
       <section className="workspace-card mb-20" aria-labelledby="vacancy-list">
-        <div className="card-heading"><span className="section-index">02 / OPEN WORK</span><span className="phase-label">{vacancies.data?.items.length ?? 0} total</span></div>
+        <div className="card-heading"><span className="section-index">02 / OPEN WORK</span><span className="phase-label">{vacancies.data && `${vacancies.data.length} total`}</span></div>
         <div className="p-6">
           {vacancies.isError && (
             <p role="alert" className="text-sm text-[#9e4b3e]">Vacancies are unavailable. Check the local services and retry.</p>
           )}
-          {vacancies.data?.items.length === 0 && (
+          {vacancies.isPending && <p role="status">Loading vacancies…</p>}
+          {vacancies.data?.length === 0 && (
             <p className="text-sm text-[#68746a]" id="vacancy-list">No vacancies yet. Create the first one above.</p>
           )}
-          {vacancies.data && vacancies.data.items.length > 0 && (
+          {vacancies.data && vacancies.data.length > 0 && (
             <ul className="grid gap-3" aria-label="Vacancy list">
-              {vacancies.data.items.map((vacancy) => (
+              {vacancies.data.map((vacancy) => (
                 <li key={vacancy.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e9ede5] pb-3 last:border-b-0 last:pb-0">
                   <div>
                     <Link href={`/vacancies/${vacancy.id}`} className="text-sm font-semibold text-[#245346] underline-offset-2 hover:underline">{vacancy.title}</Link>

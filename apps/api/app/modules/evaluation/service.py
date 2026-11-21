@@ -22,7 +22,6 @@ from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.evaluation.models import Evaluation
 from app.modules.evaluation.schemas import (
     EvaluateReceipt,
-    EvaluationMetricsRead,
     EvaluationRead,
 )
 from app.modules.evaluation.scoring import (
@@ -30,7 +29,6 @@ from app.modules.evaluation.scoring import (
     RENDER_REVISION,
     RULE_VERSION,
     SCORING_VERSION,
-    CompatibilityKey,
     EvaluationInputs,
     fingerprint,
 )
@@ -47,31 +45,12 @@ class EvaluationService:
         self.factory = factory
         self.queue = queue
 
-    def _to_read(self, row: Evaluation, current: bool) -> EvaluationRead:
-        metrics_dict = row.metrics or {}
-        return EvaluationRead(
-            id=row.id,
-            application_id=row.application_id,
-            profile_version_id=row.profile_version_id,
-            criteria_version_id=row.criteria_version_id,
-            embedding_generation_id=row.embedding_generation_id,
-            fingerprint=row.fingerprint,
-            compatibility_key=CompatibilityKey.model_validate(row.compatibility_key),
-            as_of_date=row.as_of_date,
-            current=current,
-            results=row.results,
-            metrics=EvaluationMetricsRead(
-                assessed_match=metrics_dict.get("assessed_match"),
-                demonstrated_match=metrics_dict.get("demonstrated_match"),
-                coverage=metrics_dict.get("coverage", 0),
-                mandatory_unresolved=metrics_dict.get("mandatory_unresolved", False),
-                coverage_review=metrics_dict.get("coverage_review", False),
-            ),
-            created_at=row.created_at,
-        )
-
     def request(
-        self, application_id: UUID, as_of_date: date | None = None
+        self,
+        application_id: UUID,
+        as_of_date: date | None = None,
+        *,
+        vacancy_id: UUID | None = None,
     ) -> JobRead | EvaluationRead:
         """Request evaluation for an application.
 
@@ -85,17 +64,16 @@ class EvaluationService:
             setting = session.execute(
                 select(AISetting).where(AISetting.id == 1).with_for_update()
             ).scalar_one_or_none()
-            if setting is None or setting.active_generation_id is None:
-                raise AppError("not_configured", 400, "Embedding generation is not configured")
-
             app_meta = session.execute(
                 select(Application.vacancy_id, Application.candidate_id).where(
                     Application.id == application_id
                 )
             ).first()
-            if app_meta is None:
+            if app_meta is None or (vacancy_id is not None and app_meta.vacancy_id != vacancy_id):
                 raise AppError("application_not_found", 404, "Application not found")
-            vac_id, cand_id = app_meta[0], app_meta[1]
+            vac_id, cand_id = app_meta
+            if setting is None or setting.active_generation_id is None:
+                raise AppError("not_configured", 400, "Embedding generation is not configured")
 
             vac = session.execute(
                 select(Vacancy).where(Vacancy.id == vac_id).with_for_update()
@@ -116,8 +94,12 @@ class EvaluationService:
                 raise AppError("no_approved_profile", 409, "Candidate has no approved profile")
 
             app = session.execute(
-                select(Application).where(Application.id == application_id).with_for_update()
-            ).scalar_one()
+                select(Application)
+                .where(Application.id == application_id, Application.vacancy_id == vac_id)
+                .with_for_update()
+            ).scalar_one_or_none()
+            if app is None:
+                raise AppError("application_not_found", 404, "Application not found")
 
             require_ready(session, cand.approved_profile_version_id, setting.active_generation_id)
 
@@ -154,7 +136,7 @@ class EvaluationService:
                 if app.current_evaluation_id != existing.id:
                     app.current_evaluation_id = existing.id
                     session.flush()
-                return self._to_read(existing, current=True)
+                return EvaluationRead.from_model(existing, current=True)
 
             payload: dict[str, Any] = {
                 "application_id": str(app.id),
@@ -172,7 +154,7 @@ class EvaluationService:
                 session,
                 kind=KIND_APPLICATION_EVALUATE,
                 payload=payload,
-                key=fp,
+                key=f"{fp}:{setting.embedding_revision}",
                 candidate_id=cand.id,
                 embedding_revision=setting.embedding_revision,
                 desired_input_revision=app.desired_input_revision,
@@ -188,11 +170,14 @@ class EvaluationService:
         """Request evaluations for multiple applications (maximum 100)."""
         if len(application_ids) > 100:
             raise AppError("invalid_parameter", 422, "Maximum 100 applications per batch")
+        with self.factory() as session:
+            if session.get(Vacancy, vacancy_id) is None:
+                raise AppError("not_found", 404, "Vacancy not found")
 
         receipts: list[EvaluateReceipt] = []
         for app_id in application_ids:
             try:
-                res = self.request(app_id, as_of_date=as_of_date)
+                res = self.request(app_id, as_of_date=as_of_date, vacancy_id=vacancy_id)
                 if isinstance(res, JobRead):
                     receipts.append(
                         EvaluateReceipt(application_id=app_id, status="queued", job_id=res.id)
@@ -227,8 +212,10 @@ class EvaluationService:
             is_current = (
                 app.current_evaluation_id == eval_row.id
                 and app.desired_input_revision == eval_row.inputs.get("desired_input_revision")
+                and eval_row.embedding_generation_id
+                == session.scalar(select(AISetting.active_generation_id).where(AISetting.id == 1))
             )
-            return self._to_read(eval_row, current=is_current)
+            return EvaluationRead.from_model(eval_row, current=is_current)
 
 
 def get_evaluation_service(

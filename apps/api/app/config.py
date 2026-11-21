@@ -96,6 +96,7 @@ def writer_lock(current: Settings) -> Iterator[None]:
         current.documents_root / ".writer.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600
     )
     from app.db import writer_lock_manager
+    from app.errors import AppError
 
     pg_locked = False
     try:
@@ -105,6 +106,9 @@ def writer_lock(current: Settings) -> Iterator[None]:
         except Exception:
             if current.app_env != "test":
                 raise
+        else:
+            if not pg_locked:
+                raise AppError("maintenance_running", 409, "Exclusive maintenance is running")
         yield
     finally:
         if pg_locked:

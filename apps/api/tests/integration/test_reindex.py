@@ -12,11 +12,15 @@ from sqlalchemy.orm import Session
 
 from app.errors import AppError
 from app.jobs.models import Job
+from app.jobs.queue import Queue
+from app.jobs.registry import registry
+from app.jobs.worker import WorkerContext, run_once
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.documents.models import Document, SourceBlock
 from app.modules.evaluation.models import Evaluation
+from app.modules.retrieval.index import enqueue_index
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.retrieval.reindex import KIND_GENERATION_RECONCILE, ReindexService
 from app.modules.settings import service as settings_service
@@ -198,8 +202,18 @@ def test_interruption_cursor_retry_idempotent(db_factory: Any):
         assert jobs_count_1 == jobs_count_2
 
 
-def test_failed_profile_retry(db_factory: Any):
+@pytest.mark.parametrize("index_state", ["failed", "pending"])
+def test_failed_profile_retry(db_factory: Any, index_state: str):
     gen_id = uuid.uuid4()
+    queue = Queue(db_factory, registry)
+
+    class TestEmbeddings:
+        def embed_documents(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_query(self, text):
+            return [1.0, 0.0]
+
     with db_factory.begin() as session:
         gen = EmbeddingGeneration(
             id=gen_id,
@@ -215,24 +229,41 @@ def test_failed_profile_retry(db_factory: Any):
             session.add(setting)
         setting.active_generation_id = gen_id
         setting.embedding_revision = 1
+        setting.embedding = {
+            "config": {
+                "provider": "mock", "model": "synthetic-v1", "hosted": False,
+                "destination_consent": False, "adapter_revision": "1",
+            }
+        }
 
         _, pv = _create_approved_candidate(session, "Failed Candidate")
-        idx = ProfileIndex(
-            profile_version_id=pv.id,
-            generation_id=gen_id,
-            state="failed",
-            expected_count=1,
-        )
-        session.add(idx)
+        original = enqueue_index(session, pv.id, gen_id, queue)
+        job = session.get(Job, original.id)
+        job.status = "failed"
+        job.attempt = 3
+        idx = session.get(ProfileIndex, (pv.id, gen_id))
+        idx.state = index_state
 
     reindex_service = ReindexService(db_factory)
     job_read = reindex_service.retry()
     assert job_read.kind == KIND_GENERATION_RECONCILE
+    assert reindex_service.status().failed == 1
+
+    context = WorkerContext(db_factory, queue, provider_factory=TestEmbeddings())
+    assert run_once(context)
+    assert queue.read(job_read.id).status == "succeeded"
+    retry = queue.read(original.id)
+    assert retry.status == "queued"
+    assert retry.attempt == 0
 
     with db_factory() as session:
         idx = session.get(ProfileIndex, (pv.id, gen_id))
         assert idx is not None
         assert idx.state == "pending"
+
+    assert run_once(context)
+    assert queue.read(original.id).status == "succeeded"
+    assert reindex_service.status().ready == 1
 
 
 def test_status_reporting(db_factory: Any):

@@ -1,29 +1,38 @@
 'use client';
 
 import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
-import { request } from '@/lib/api';
+import { ApiError, request } from '@/lib/api';
 
 type Health = components['schemas']['HealthRead'];
 type SettingsRead = components['schemas']['SettingsRead'];
+type DemoRead = components['schemas']['DemoRead'];
 
 export interface DashboardClientProps {
   isDemo?: boolean;
 }
 
 export default function DashboardClient({ isDemo = false }: DashboardClientProps) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
   const health = useQuery({ queryKey: ['health'], queryFn: () => request<Health>('/health') });
   const settings = useQuery({
     queryKey: ['settings'],
     queryFn: () => request<SettingsRead>('/settings'),
   });
 
-  const isConfiguredMock =
-    settings.data?.llm?.config?.provider === 'mock' ||
-    settings.data?.embedding?.config?.provider === 'mock';
-  const showDemo = isDemo || isConfiguredMock;
+  const showDemo = settings.data?.llm.supported_providers.includes('mock') ?? isDemo;
+  const demo = useMutation({
+    mutationFn: () => request<DemoRead>('/demo/software-engineer', { method: 'POST' }),
+    onSuccess: (fixture) => {
+      void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      router.push(`/vacancies/${fixture.vacancy_id}`);
+    },
+  });
 
   return (
     <main>
@@ -81,7 +90,15 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
               >
                 AI settings
               </Link>
+              {showDemo && (
+                <Button type="button" variant="outline" disabled={demo.isPending} onClick={() => demo.mutate()}>
+                  {demo.isPending ? 'Opening demo…' : 'Open Software Engineer demo'}
+                </Button>
+              )}
             </div>
+            {demo.isError && (
+              <p role="alert">{demo.error instanceof ApiError ? demo.error.message : 'The demo is unavailable.'}</p>
+            )}
           </div>
           <div className="connection-panel">
             <span className="connection-label">SYSTEM CONNECTION</span>

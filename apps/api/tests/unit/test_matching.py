@@ -64,11 +64,10 @@ def test_matches_skill_canonical_name_fallback():
     assert matches_skill("javascript", attr_canon)
 
 
-def test_matches_skill_semantic_only_allows_match():
-    """ISSUE-016: Semantic-only hits return True regardless of skill name difference."""
+def test_matches_skill_excludes_semantic_only_hit():
     attr_semantic = make_attr("skill", {"name": "Relational DBs", "semantic_only": True})
-    assert matches_skill("sql", attr_semantic)
-    assert matches_skill("python", attr_semantic)
+    assert not matches_skill("sql", attr_semantic)
+    assert not matches_skill("Relational DBs", attr_semantic)
 
 
 def test_matches_skill_rejects_non_skill_without_semantic():

@@ -92,6 +92,33 @@ def test_mixed_batch_has_ordered_owned_receipts(upload_case):
     assert c.client.get(f"/api/v1/jobs/{a['job_id']}").json()["status"] == "queued"
 
 
+def test_corrupt_docx_is_rejected_between_valid_pdfs(upload_case):
+    from io import BytesIO
+    from zipfile import ZIP_STORED, ZipFile
+
+    # Change part of a stored XML member while preserving the recorded checksum.
+    output = BytesIO()
+    with ZipFile(output, "w", compression=ZIP_STORED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("word/document.xml", "<document>synthetic</document>")
+    corrupt = output.getvalue().replace(b"synthetic", b"synthetix", 1)
+    c = upload_case
+    response = c.client.post(
+        f"/api/v1/vacancies/{c.vacancy_id}/uploads",
+        files=[
+            ("files", ("first.pdf", c.pdf_bytes, "application/pdf")),
+            ("files", ("corrupt.docx", corrupt, "application/octet-stream")),
+            ("files", ("last.pdf", c.pdf_bytes, "application/pdf")),
+        ],
+    )
+    assert response.status_code == 202
+    receipts = response.json()["receipts"]
+    assert [receipt["status"] for receipt in receipts] == ["accepted", "rejected", "accepted"]
+    assert receipts[1]["error"] == "invalid_archive"
+    with c.factory() as session:
+        assert session.scalar(select(func.count(Document.id))) == 2
+
+
 def test_oversize_total_late_in_stream_leaves_zero_accepted_rows(upload_case):
     c = upload_case
     # Sending a stream or content-length exceeding 201 MiB

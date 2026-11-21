@@ -8,10 +8,13 @@ import json
 import re
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from sqlalchemy import create_engine, func, select, text
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app import config
@@ -21,6 +24,7 @@ from app.errors import AppError
 from app.migrate import upgrade
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
+from app.modules.documents.models import Document
 from app.modules.retrieval.models import AttributeEmbedding
 
 
@@ -30,6 +34,39 @@ def _sha256(path: Path) -> str:
         while chunk := f.read(65536):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _require_empty_documents(path: Path) -> None:
+    if path.exists() and (not path.is_dir() or any(path.iterdir())):
+        raise AppError("invalid_target", 400, "Target documents directory must be empty")
+
+
+def _restore_documents(archive_path: Path, target: Path, engine: Any) -> None:
+    _require_empty_documents(target)
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".restore-", dir=target) as staging:
+        root = Path(staging)
+        try:
+            with tarfile.open(archive_path, "r:") as archive:
+                for member in archive:
+                    if not (member.isdir() or member.isfile()):
+                        raise AppError("corrupted_backup", 400, "Unsupported documents tar entry")
+                    archive.extract(member, root, filter="data")
+        except (OSError, tarfile.TarError) as exc:
+            raise AppError("corrupted_backup", 400, "Cannot extract documents archive") from exc
+
+        with Session(engine) as session:
+            for key, size, digest in session.execute(
+                select(Document.storage_key, Document.size_bytes, Document.sha256)
+            ):
+                path = root / "files" / str(key)
+                if not path.is_file() or path.stat().st_size != size or _sha256(path) != digest:
+                    raise AppError("parity_failure", 500, f"Document verification failed for {key}")
+
+        if any(path != root for path in target.iterdir()):
+            raise AppError("invalid_target", 400, "Target documents directory must be empty")
+        for path in root.iterdir():
+            path.rename(target / path.name)
 
 
 def restore(
@@ -44,7 +81,7 @@ def restore(
     target_docs = Path(target_documents).resolve()
 
     # Target database identifier validation against SQL injection
-    if not isinstance(target_db, str) or not re.match(r"^[a-zA-Z0-9_]+$", target_db):
+    if not isinstance(target_db, str) or not re.fullmatch(r"[a-zA-Z0-9_]{1,63}", target_db):
         raise AppError(
             "invalid_target", 400, "Target database name must be alphanumeric with underscores only"
         )
@@ -61,10 +98,12 @@ def restore(
         if default_documents_root is not None
         else config.settings.documents_root.resolve()
     )
-    if target_docs == default_docs or target_docs.is_relative_to(default_docs):
+    secrets_root = config.settings.secrets_root.resolve()
+    if any(target_docs.is_relative_to(root) for root in (default_docs, secrets_root)):
         raise AppError(
-            "invalid_target", 400, "Cannot restore over default/running documents directory"
+            "invalid_target", 400, "Cannot restore into runtime documents or secrets storage"
         )
+    _require_empty_documents(target_docs)
 
     # 2. Validate manifest and SHA256 digests
     manifest_file = source_path / "manifest.json"
@@ -76,6 +115,8 @@ def restore(
     except Exception as exc:
         raise AppError("corrupted_manifest", 400, f"Cannot parse manifest: {exc}") from exc
 
+    if not isinstance(manifest, dict):
+        raise AppError("corrupted_manifest", 400, "Manifest must be an object")
     db_entry = manifest.get("database_dump")
     docs_entry = manifest.get("documents_tar")
     if not isinstance(db_entry, dict) or not isinstance(docs_entry, dict):
@@ -105,21 +146,31 @@ def restore(
     if not dump_file.exists() or not tar_file.exists():
         raise AppError("missing_backup_files", 400, "Backup files referenced in manifest not found")
 
-    if _sha256(dump_file) != db_entry["sha256"]:
+    if _sha256(dump_file) != db_entry.get("sha256"):
         raise AppError("corrupted_backup", 400, "Database dump SHA-256 digest mismatch")
 
-    if _sha256(tar_file) != docs_entry["sha256"]:
+    if _sha256(tar_file) != docs_entry.get("sha256"):
         raise AppError("corrupted_backup", 400, "Documents tar SHA-256 digest mismatch")
 
     # 3. Take exclusive maintenance lock on current system
     with maintenance_lock(target_engine):
+        _require_empty_documents(target_docs)
         # 4. Create target fresh database
         admin_url = target_engine.url.set(database="postgres")
         admin_engine = create_engine(admin_url, isolation_level="AUTOCOMMIT")
         try:
             with admin_engine.connect() as admin_conn:
-                admin_conn.execute(text(f'DROP DATABASE IF EXISTS "{target_db}" WITH (FORCE)'))
-                admin_conn.execute(text(f'CREATE DATABASE "{target_db}"'))
+                exists = admin_conn.scalar(
+                    text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": target_db}
+                )
+                if exists:
+                    raise AppError("invalid_target", 400, "Target database already exists")
+                try:
+                    admin_conn.execute(text(f'CREATE DATABASE "{target_db}"'))
+                except DBAPIError as exc:
+                    if getattr(exc.orig, "sqlstate", None) in {"42P04", "23505"}:
+                        raise AppError("invalid_target", 400, "Target database already exists") from exc
+                    raise
         finally:
             admin_engine.dispose()
 
@@ -133,6 +184,7 @@ def restore(
         pg_restore_cmd = [
             "pg_restore",
             "--no-owner",
+            "--single-transaction",
             "-d",
             target_db_url_str,
             str(dump_file),
@@ -150,16 +202,7 @@ def restore(
         try:
             upgrade(restored_engine)
 
-            # 7. Restore documents to target directory
-            target_docs.mkdir(mode=0o700, parents=True, exist_ok=True)
-            tar_cmd = ["tar", "-xf", str(tar_file), "-C", str(target_docs)]
-            try:
-                subprocess.run(tar_cmd, check=True, capture_output=True)
-            except subprocess.CalledProcessError as exc:
-                stderr = exc.stderr.decode("utf-8", errors="replace")
-                raise AppError("restore_failed", 500, f"tar extract failed: {stderr}") from exc
-
-            # 8. Verify vector counts and profile ownership parity
+            # Verify database counts and ownership before publishing documents.
             with Session(restored_engine) as session:
                 vec_count = (
                     session.scalar(select(func.count()).select_from(AttributeEmbedding)) or 0
@@ -193,7 +236,7 @@ def restore(
                         f"Found {orphan_embeddings} orphan attribute embeddings without attribute",
                     )
 
-            # 9. Scrub settings secrets or mark them missing (no fake ready config)
+            # Scrub settings secrets or mark them missing (no fake ready config)
             with restored_engine.begin() as conn:
                 setting = (
                     conn.execute(text("SELECT id, llm, embedding FROM ai_settings WHERE id = 1"))
@@ -215,6 +258,7 @@ def restore(
                         },
                     )
 
+            _restore_documents(tar_file, target_docs, restored_engine)
         finally:
             restored_engine.dispose()
 

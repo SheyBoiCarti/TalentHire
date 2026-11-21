@@ -6,12 +6,14 @@ import email
 import re
 import uuid
 from collections.abc import AsyncGenerator
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from typing import Annotated, BinaryIO, cast
 
 from fastapi import APIRouter, Depends, Request, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -73,7 +75,7 @@ async def parse_multipart_stream(
     total_streamed = 0
     files: list[SpooledUpload] = []
 
-    async def read_next_chunk() -> bool:
+    async def read_next_chunk(*, buffer: bool = True) -> bool:
         nonlocal total_streamed
         try:
             chunk = await stream_iter.__anext__()
@@ -82,9 +84,17 @@ async def parse_multipart_stream(
         total_streamed += len(chunk)
         if total_streamed > max_request_bytes:
             raise AppError("request_too_large", 413, "Request body exceeds size limit")
-        buf.extend(chunk)
+        if buffer:
+            buf.extend(chunk)
         return True
 
+    async def drain_epilogue() -> None:
+        buf.clear()
+        while await read_next_chunk(buffer=False):
+            pass
+
+    spooled: SpooledTemporaryFile[bytes] | None = None
+    completed = False
     try:
         # 1. Preamble & First boundary
         while True:
@@ -102,6 +112,8 @@ async def parse_multipart_stream(
                 break
 
         if buf.startswith(b"--"):
+            await drain_epilogue()
+            completed = True
             return files
         if buf.startswith(b"\r\n"):
             del buf[:2]
@@ -135,7 +147,7 @@ async def parse_multipart_stream(
             msg = email.message_from_bytes(header_bytes)
             filename = msg.get_filename()
             content_type = msg.get_content_type()
-            spooled: SpooledTemporaryFile[bytes] | None = None
+            spooled = None
             if filename is not None:
                 if len(files) >= effective_max_files:
                     raise AppError("too_many_files", 413, f"Maximum {effective_max_files} files allowed")
@@ -156,10 +168,9 @@ async def parse_multipart_stream(
 
                 if pos != -1:
                     if spooled is not None:
-                        spooled.write(buf[:pos])
+                        await run_in_threadpool(spooled.write, buf[:pos])
                     del buf[: pos + match_len]
                     if spooled is not None:
-                        spooled.seek(0)
                         files.append(
                             SpooledUpload(
                                 file=spooled,
@@ -167,13 +178,14 @@ async def parse_multipart_stream(
                                 content_type=content_type,
                             )
                         )
+                        spooled = None
                     break
 
                 # Delimiter not found in current buf
                 if len(buf) > min_keep:
                     flush_len = len(buf) - min_keep
                     if spooled is not None:
-                        spooled.write(buf[:flush_len])
+                        await run_in_threadpool(spooled.write, buf[:flush_len])
                     del buf[:flush_len]
 
                 if not await read_next_chunk():
@@ -192,14 +204,19 @@ async def parse_multipart_stream(
             elif buf.startswith(b"\n"):
                 del buf[:1]
 
+        await drain_epilogue()
+        for upload in files:
+            await run_in_threadpool(upload.file.seek, 0)
+        completed = True
         return files
-    except Exception:
-        for f in files:
-            try:
-                f.file.close()
-            except OSError:
-                pass
-        raise
+    finally:
+        if not completed:
+            if spooled is not None:
+                with suppress(OSError):
+                    spooled.close()
+            for f in files:
+                with suppress(OSError):
+                    f.file.close()
 
 
 @router.post(
@@ -215,7 +232,7 @@ async def upload_documents(
     store = upload_service.store
 
     # 1. Initial preflight (cheap DB check before reading/spooling body)
-    upload_service.preflight(vacancy_id)
+    await run_in_threadpool(upload_service.preflight, vacancy_id)
 
     # 2. Extract boundary and parse multipart stream
     content_type_header = request.headers.get("content-type", "")
@@ -232,6 +249,14 @@ async def upload_documents(
     if not uploaded_files:
         raise AppError("invalid_request", 422, "No files uploaded")
 
+    batch = await run_in_threadpool(_stage_and_upload, upload_service, vacancy_id, uploaded_files)
+    return JSONResponse(status_code=202, content=batch.model_dump(mode="json"))
+
+
+def _stage_and_upload(
+    upload_service: UploadService, vacancy_id: uuid.UUID, uploaded_files: list[SpooledUpload]
+) -> UploadBatch:
+    store = upload_service.store
     staged_files: list[StagedFile] = []
     try:
         for uf in uploaded_files:
@@ -260,8 +285,7 @@ async def upload_documents(
                     continue
                 raise
 
-        batch = upload_service.upload(vacancy_id, staged_files)
-        return JSONResponse(status_code=202, content=batch.model_dump(mode="json"))
+        return upload_service.upload(vacancy_id, staged_files)
     finally:
         for uf in uploaded_files:
             try:

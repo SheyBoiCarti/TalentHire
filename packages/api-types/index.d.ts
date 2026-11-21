@@ -91,6 +91,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/demo/software-engineer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Demo */
+        get: operations["read_demo_api_v1_demo_software_engineer_get"];
+        put?: never;
+        /** Open Demo */
+        post: operations["open_demo_api_v1_demo_software_engineer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/demo/software-engineer/cvs/{filename}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Demo Cv */
+        get: operations["download_demo_cv_api_v1_demo_software_engineer_cvs__filename__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/documents/{document_id}/content": {
         parameters: {
             query?: never;
@@ -515,6 +550,7 @@ export interface components {
             id: string;
             /** Index Status */
             index_status: string;
+            latest_historical_evaluation?: components["schemas"]["EvaluationRead"] | null;
             latest_job?: components["schemas"]["JobRead"] | null;
             /** Profile Id */
             profile_id?: string | null;
@@ -579,6 +615,8 @@ export interface components {
             ready: boolean;
             /** Revision */
             revision: number;
+            /** Supported Providers */
+            supported_providers: string[];
         };
         /** CertificationCriterion */
         CertificationCriterion: {
@@ -793,10 +831,22 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** DemoRead */
+        DemoRead: {
+            /** Cv Filenames */
+            cv_filenames: string[];
+            /** Title */
+            title: string;
+            /**
+             * Vacancy Id
+             * Format: uuid
+             */
+            vacancy_id: string;
+        };
         /** DurationConfig */
         DurationConfig: {
             /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
             /**
              * Duration Policy Version
              * @constant
@@ -966,7 +1016,7 @@ export interface components {
             /** Accepted Industries */
             accepted_industries: string[];
             /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
             /**
              * Duration Policy Version
              * @constant
@@ -1012,7 +1062,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Job Id */
+            /**
+             * Job Id
+             * @deprecated
+             * @description Deprecated: use id instead
+             */
             job_id?: string | null;
             /** Kind */
             kind: string;
@@ -1287,7 +1341,7 @@ export interface components {
             /** Accepted Roles */
             accepted_roles: string[];
             /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
             /**
              * Duration Policy Version
              * @constant
@@ -1322,7 +1376,7 @@ export interface components {
         /** ScopedSkillConfig */
         ScopedSkillConfig: {
             /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer")[];
+            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
             /**
              * Duration Policy Version
              * @constant
@@ -1335,6 +1389,8 @@ export interface components {
         };
         /** SettingsRead */
         SettingsRead: {
+            /** Active Generation Id */
+            active_generation_id: string | null;
             embedding: components["schemas"]["CapabilitySettings"];
             llm: components["schemas"]["CapabilitySettings"];
         };
@@ -1855,6 +1911,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_demo_api_v1_demo_software_engineer_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRead"];
+                };
+            };
+        };
+    };
+    open_demo_api_v1_demo_software_engineer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRead"];
+                };
+            };
+        };
+    };
+    download_demo_cv_api_v1_demo_software_engineer_cvs__filename__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                filename: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
                 };
             };
             /** @description Validation Error */

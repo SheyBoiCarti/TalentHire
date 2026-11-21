@@ -33,14 +33,10 @@ def canonical_skill(value: str) -> str:
 
 
 def matches_skill(criterion_skill: str, attr: ReviewedAttributeRead | Any) -> bool:
-    """Match criterion skill against an attribute.
-
-    Allows attributes marked with `facts.semantic_only = True` to match so they can
-    enter the evaluation pipeline and trigger review branches.
-    """
+    """Match a structured skill attribute against the criterion."""
     facts = getattr(attr, "facts", None) or {}
     if facts.get("semantic_only"):
-        return True
+        return False
     kind = getattr(attr, "kind", None)
     if kind != "skill":
         return False

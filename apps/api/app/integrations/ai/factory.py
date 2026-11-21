@@ -6,8 +6,11 @@ from .llm import HTTPProvider
 from .ports import EmbeddingProvider, LLMProvider, ProviderConfig
 from .transport import Transport
 
+LLM_PROVIDERS = frozenset({"openai", "openrouter", "custom", "anthropic", "gemini", "ollama", "mock"})
+EMBEDDING_PROVIDERS = frozenset({"openai", "custom", "nvidia", "gemini", "ollama", "mock"})
 
-def _validate(config: ProviderConfig, key: str | None, allowed: set[str]) -> None:
+
+def _validate(config: ProviderConfig, key: str | None, allowed: frozenset[str]) -> None:
     if not isinstance(config, ProviderConfig):
         raise ProviderError("missing_config")
     if (
@@ -57,9 +60,7 @@ def _validate(config: ProviderConfig, key: str | None, allowed: set[str]) -> Non
 
 
 def build_llm(config: ProviderConfig, key: str | None) -> LLMProvider:
-    _validate(
-        config, key, {"openai", "openrouter", "custom", "anthropic", "gemini", "ollama", "mock"}
-    )
+    _validate(config, key, LLM_PROVIDERS)
     if config.provider == "mock":
         from .mock import MockLLM
 
@@ -68,7 +69,7 @@ def build_llm(config: ProviderConfig, key: str | None) -> LLMProvider:
 
 
 def build_embeddings(config: ProviderConfig, key: str | None) -> EmbeddingProvider:
-    _validate(config, key, {"openai", "custom", "nvidia", "gemini", "ollama", "mock"})
+    _validate(config, key, EMBEDDING_PROVIDERS)
     if config.provider == "mock":
         from .mock import MockEmbeddings
 

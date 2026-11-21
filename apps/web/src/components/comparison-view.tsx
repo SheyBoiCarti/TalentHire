@@ -5,7 +5,7 @@ import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
 import { ExperienceBreakdown } from '@/components/experience-breakdown';
-import { getStatusLabel, isDurationFacts, sameCompatibility } from '@/lib/evaluation';
+import { getStatusLabel, isDurationFacts, isKeyEqual, type CompatibilityKey } from '@/lib/evaluation';
 import { useEscapeKey } from '@/lib/use-escape-key';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
@@ -14,21 +14,20 @@ type CriterionResultRead = components['schemas']['CriterionResultRead'];
 export interface ComparisonViewProps {
   app1: ApplicationRead;
   app2: ApplicationRead;
+  activeKey: CompatibilityKey | null;
   onClose: () => void;
 }
 
-export function ComparisonView({ app1, app2, onClose }: ComparisonViewProps) {
+export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonViewProps) {
   useEscapeKey(onClose);
 
   const ev1 = app1.current_evaluation;
   const ev2 = app2.current_evaluation;
 
-  // Enforce sameCompatibility + server current guards on live DTOs
-  const isCompatible = useMemo(() => {
-    if (!ev1 || !ev2) return false;
-    if (!ev1.current || !ev2.current) return false;
-    return sameCompatibility(ev1, ev2);
-  }, [ev1, ev2]);
+  const isCompatible = Boolean(
+    activeKey && ev1?.current && ev2?.current &&
+    isKeyEqual(ev1.compatibility_key, activeKey) && isKeyEqual(ev2.compatibility_key, activeKey)
+  );
 
   // Collect union of criterion keys
   const criterionKeys = useMemo(() => {
@@ -73,7 +72,7 @@ export function ComparisonView({ app1, app2, onClose }: ComparisonViewProps) {
               <h3 className="font-semibold text-sm mb-1">Comparison Refused: Incompatible or Stale Evaluations</h3>
               <p>
                 Cannot compare applicants: both applicants must have current evaluation snapshots produced with
-                identical criteria versions and embedding generations.
+                the active criteria version, embedding generation and scoring rules.
               </p>
               <ul className="mt-2 list-disc pl-5">
                 <li>

@@ -22,8 +22,7 @@ lint:
 	docker compose run --rm --no-deps web npm run lint
 	docker compose run --rm --no-deps web npm run typecheck
 contracts:
-	docker compose run --rm --no-deps --user "$$(id -u):$$(id -g)" -v "$(CURDIR)/scripts:/workspace/scripts:ro" -v "$(CURDIR)/packages/api-types:/workspace/packages/api-types" api python /workspace/scripts/export_openapi.py
-	docker compose run --rm --no-deps --user "$$(id -u):$$(id -g)" web npm run contracts
+	python3 scripts/check_contracts.py --write
 contracts-check:
 	python3 scripts/check_contracts.py
 test: test-unit test-integration test-host test-e2e lint contracts-check

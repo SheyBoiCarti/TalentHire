@@ -45,6 +45,25 @@ def test_month_policy(start: str, end: str, precision: str, lower: int, upper: i
     assert len(bounds.upper) == upper
 
 
+@pytest.mark.parametrize(
+    ("start", "end", "possible"),
+    [
+        (Endpoint("2020-07", "month"), Endpoint("2020", "year"), 6),
+        (Endpoint("2020", "year"), Endpoint("2020-07", "month"), 7),
+        (Endpoint("2020-07-15", "day"), Endpoint("2020", "year"), 5),
+        (Endpoint("2020", "year"), Endpoint("2020-07-15", "day"), 6),
+    ],
+)
+def test_mixed_precision_retains_plausible_months(start: Endpoint, end: Endpoint, possible: int):
+    record = WorkRecord("mixed", start, end, False, "full_time", "include", ("e1",))
+    duration = calculate_duration(
+        [record], DurationConfig(possible, ("full_time",)), date(2025, 1, 1)
+    )
+    assert (duration.confirmed_months, duration.possible_months) == (0, possible)
+    assert "inverted_dates" not in duration.reasons.values()
+    assert assess_duration(duration, possible).state == "needs_review"
+
+
 @pytest.mark.parametrize("as_of", [date(2024, 3, 1), date(2024, 3, 31)])
 def test_ongoing_last_completed_month(as_of: date):
     record = WorkRecord(

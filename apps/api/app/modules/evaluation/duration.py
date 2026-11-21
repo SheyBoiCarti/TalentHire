@@ -101,8 +101,11 @@ class DurationResult:
         }
 
 
-def _parse_original_date(val: str, precision: Precision) -> tuple[int, int, int] | None:
-    """Return (year, month, day) tuple from valid string representation."""
+def _source_date_bound(
+    val: str, precision: Precision, *, latest: bool
+) -> tuple[int, int, int] | None:
+    """Return the earliest or latest calendar date admitted by the source precision."""
+    val = val.strip()
     if precision == "day":
         try:
             d = date.fromisoformat(val)
@@ -111,10 +114,13 @@ def _parse_original_date(val: str, precision: Precision) -> tuple[int, int, int]
             return None
     elif precision == "month":
         m = re.match(r"^(\d{4})-(0[1-9]|1[0-2])$", val)
-        return (int(m.group(1)), int(m.group(2)), 1) if m else None
+        if m:
+            year, month = int(m.group(1)), int(m.group(2))
+            return (year, month, monthrange(year, month)[1] if latest else 1)
     elif precision == "year":
         m = re.match(r"^(\d{4})$", val)
-        return (int(m.group(1)), 1, 1) if m else None
+        if m:
+            return (int(m.group(1)), 12, 31) if latest else (int(m.group(1)), 1, 1)
     return None
 
 
@@ -186,11 +192,18 @@ def period_bounds(record: WorkRecord, as_of_date: date) -> PeriodBounds:
             return PeriodBounds(frozenset(), frozenset(), s_err)
         return PeriodBounds(frozenset(), None, s_err)
 
+    # Check source ordering independently of rounding to complete months.
+    inverted = False
+    if record.start.value and record.end.value:
+        earliest_start = _source_date_bound(record.start.value, record.start.precision, latest=False)
+        latest_end = _source_date_bound(record.end.value, record.end.precision, latest=True)
+        inverted = bool(earliest_start and latest_end and earliest_start > latest_end)
+
     if record.ongoing:
         # Check if source end date conflicts with ongoing
         if record.end.value and record.end.precision != "unknown":
             E_check, e_err = endpoint_months(record.end, is_start=False, as_of_date=as_of_date)
-            if not e_err and E_check and max(S) > min(E_check):
+            if not e_err and E_check and inverted:
                 return PeriodBounds(frozenset(), frozenset(), "conflicting_dates")
 
         # Ongoing replaces E with pinned completed month (current month - 1)
@@ -214,12 +227,8 @@ def period_bounds(record: WorkRecord, as_of_date: date) -> PeriodBounds:
             return PeriodBounds(frozenset(), frozenset(), e_err)
         return PeriodBounds(frozenset(), None, e_err)
 
-    # Validate original input ordering before normalization
-    if record.start.value and record.end.value:
-        orig_s = _parse_original_date(record.start.value, record.start.precision)
-        orig_e = _parse_original_date(record.end.value, record.end.precision)
-        if orig_s and orig_e and orig_s > orig_e:
-            return PeriodBounds(frozenset(), frozenset(), "inverted_dates")
+    if inverted:
+        return PeriodBounds(frozenset(), frozenset(), "inverted_dates")
 
     # Lower bound: max(S) to min(E)
     lo_closed = range(max(S), min(E) + 1) if max(S) <= min(E) else range(0)

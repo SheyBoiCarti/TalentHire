@@ -319,7 +319,33 @@ def test_semantic_only_skill_context_produces_needs_review():
     assert res.points is None
     assert res.reasons == ("semantic_only",)
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
-    assert res.facts.get("ambiguous_count") == 1
+    assert res.facts.get("semantic_only_count") == 1
+
+
+def test_semantic_denial_cannot_contradict_or_conflict_with_exact_evidence():
+    semantic_denial = ReviewedAttributeRead(
+        id=FIXED_ATTR_ID_1,
+        kind="skill",
+        facts={"name": "Java", "semantic_only": True},
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=16, excerpt="I never used Java")],
+        claim_context=ClaimContext(
+            claim_type="contextual_evidence", responsibility="individual", negated=True
+        ),
+        confirmed=True,
+        scoreable=True,
+    )
+    exact_claim = semantic_denial.model_copy(update={
+        "id": FIXED_ATTR_ID_2,
+        "facts": {"name": "SQL"},
+        "claim_context": ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+    })
+    criterion = sql_context_criterion()
+    review = assess_fact(criterion, [semantic_denial])
+    assert review.state == "needs_review"
+    assert review.points is None
+    with_exact = assess_fact(criterion, [semantic_denial, exact_claim])
+    assert with_exact.state == "supported"
+    assert with_exact.evidence_ids == (str(FIXED_ATTR_ID_2),)
 
 
 def test_semantic_only_skill_presence_produces_needs_review():

@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.modules.evaluation.scoring import CompatibilityKey
+
+if TYPE_CHECKING:
+    from app.modules.evaluation.models import Evaluation
 
 
 class DurationResult(BaseModel):
@@ -69,6 +72,30 @@ class EvaluationRead(BaseModel):
     results: dict[str, CriterionResultRead]
     metrics: EvaluationMetricsRead
     created_at: datetime
+
+    @classmethod
+    def from_model(cls, evaluation: Evaluation, *, current: bool) -> EvaluationRead:
+        metrics = evaluation.metrics or {}
+        return cls(
+            id=evaluation.id,
+            application_id=evaluation.application_id,
+            profile_version_id=evaluation.profile_version_id,
+            criteria_version_id=evaluation.criteria_version_id,
+            embedding_generation_id=evaluation.embedding_generation_id,
+            fingerprint=evaluation.fingerprint,
+            compatibility_key=CompatibilityKey.model_validate(evaluation.compatibility_key),
+            as_of_date=evaluation.as_of_date,
+            current=current,
+            results=evaluation.results,
+            metrics=EvaluationMetricsRead(
+                assessed_match=metrics.get("assessed_match"),
+                demonstrated_match=metrics.get("demonstrated_match"),
+                coverage=metrics.get("coverage", 0),
+                mandatory_unresolved=metrics.get("mandatory_unresolved", False),
+                coverage_review=metrics.get("coverage_review", False),
+            ),
+            created_at=evaluation.created_at,
+        )
 
 
 class EvaluateRequest(BaseModel):

@@ -17,10 +17,14 @@ const PRESET_DESTINATIONS: Record<string, string> = {
   anthropic: 'https://api.anthropic.com',
   gemini: 'https://generativelanguage.googleapis.com',
   nvidia: 'https://integrate.api.nvidia.com/v1',
+  ollama: 'http://localhost:11434',
 };
 
-const PROVIDERS = ['openai', 'openrouter', 'anthropic', 'gemini', 'nvidia', 'ollama', 'custom', 'mock'];
 const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+
+function providerDestination(provider: string, baseUrl: string): string {
+  return (baseUrl.trim() || PRESET_DESTINATIONS[provider] || '').replace(/\/+$/, '');
+}
 
 export function AiProviderForm({ capability, state }: { capability: 'llm' | 'embedding'; state: CapabilitySettings }) {
   const queryClient = useQueryClient();
@@ -32,17 +36,26 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [apiKey, setApiKey] = useState('');
   const [messages, setMessages] = useState<{ kind: 'ok' | 'error' | 'conflict'; text: string } | null>(null);
   const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
-  const destination = hosted ? (PRESET_DESTINATIONS[provider] ?? baseUrl) : '';
+  const destination = providerDestination(provider, baseUrl);
+  const canReuseKey = state.has_key && provider === state.config?.provider &&
+    hosted === state.config.hosted &&
+    destination === providerDestination(provider, state.config.base_url ?? '');
+
+  function resetDestination() {
+    setConsent(false);
+    setApiKey('');
+    setConfirmModalCount(null);
+    setMessages(null);
+  }
 
   const body = (confirmReindex?: boolean) => ({
     provider,
     model,
-    base_url: baseUrl === '' ? null : baseUrl,
+    base_url: baseUrl.trim() || null,
     hosted,
     destination_consent: hosted && consent,
     hosted_consent_destination: hosted && consent && destination !== '' ? destination : null,
     ...(confirmReindex !== undefined ? { confirm_reindex: confirmReindex } : {}),
-    // A blank key preserves the stored secret; it is never prefilled.
     ...(apiKey === '' ? {} : { api_key: apiKey }),
   });
 
@@ -61,6 +74,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       setConfirmModalCount(null);
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
       void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
       setMessages({ kind: 'ok', text: 'Settings saved and active.' });
     },
     onError: (error) => {
@@ -108,6 +122,8 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     onSuccess: () => {
       setApiKey('');
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
+      void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications'] });
       setMessages({ kind: 'ok', text: 'Configuration cleared.' });
     },
     onError: (error) => {
@@ -134,21 +150,32 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     >
       <div className="grid gap-2">
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-provider`}>Provider</label>
-        <select id={`${capability}-provider`} className={inputClass} value={provider} onChange={(e) => { setProvider(e.target.value); setConsent(false); }}>
-          {PROVIDERS.map((name) => <option key={name} value={name}>{name}</option>)}
+        <select id={`${capability}-provider`} className={inputClass} value={provider} disabled={busy} onChange={(e) => {
+          const next = e.target.value;
+          resetDestination();
+          setProvider(next);
+          setBaseUrl('');
+          setHosted(next !== 'mock' && next !== 'ollama');
+          if (next === 'mock') setModel('synthetic-v1');
+          else if (provider === 'mock') setModel('');
+        }}>
+          {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock' : name}</option>)}
         </select>
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-model`}>Model</label>
         <input id={`${capability}-model`} className={inputClass} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
         {['custom', 'ollama'].includes(provider) && (
           <>
             <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-base-url`}>Base URL</label>
-            <input id={`${capability}-base-url`} className={inputClass} value={baseUrl} maxLength={2048} onChange={(e) => setBaseUrl(e.target.value)} placeholder={provider === 'ollama' ? 'http://localhost:11434/v1' : 'https://your-local-endpoint/v1'} />
+            <input id={`${capability}-base-url`} className={inputClass} value={baseUrl} maxLength={2048} disabled={busy} onChange={(e) => {
+              if (providerDestination(provider, e.target.value) !== destination) resetDestination();
+              setBaseUrl(e.target.value);
+            }} placeholder={provider === 'ollama' ? 'http://localhost:11434/v1' : 'https://your-local-endpoint/v1'} />
           </>
         )}
       </div>
       <div className="grid gap-2 text-sm">
         <label className="flex items-center gap-2" htmlFor={`${capability}-hosted`}>
-          <input id={`${capability}-hosted`} type="checkbox" checked={hosted} onChange={(e) => { setHosted(e.target.checked); setConsent(false); }} /> Hosted provider (data leaves this machine)
+          <input id={`${capability}-hosted`} type="checkbox" checked={hosted} disabled={busy || provider === 'mock'} onChange={(e) => { setHosted(e.target.checked); resetDestination(); }} /> Hosted provider (data leaves this machine)
         </label>
         {hosted && (
           <div className="grid gap-2 rounded-md border border-[#e4e9df] bg-[#fbfbf8] p-3">
@@ -163,7 +190,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           </div>
         )}
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-api-key`}>API key</label>
-        <input id={`${capability}-api-key`} type="password" className={inputClass} value={apiKey} autoComplete="off" onChange={(e) => setApiKey(e.target.value)} placeholder={state.has_key ? 'Stored — leave blank to keep it' : 'Not stored yet'} />
+        <input id={`${capability}-api-key`} type="password" className={inputClass} value={apiKey} autoComplete="off" disabled={busy || provider === 'mock'} onChange={(e) => setApiKey(e.target.value)} placeholder={canReuseKey ? 'Stored for this destination' : 'Enter a key if required'} />
         <p className="text-xs text-[#68746a]">Keys are stored on this machine only and are never shown again.</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">

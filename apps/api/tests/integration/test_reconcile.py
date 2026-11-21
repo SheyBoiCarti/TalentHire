@@ -7,14 +7,46 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import config, db
+from app.cli import maintenance_lock
 from app.cli.reconcile import reconcile_orphans
 from app.errors import AppError
 from app.locks import MAINTENANCE_LOCK_ID
+from app.main import create_app
 from app.modules.candidates.models import Candidate
 from app.modules.documents.models import Document
+from app.workers import main as worker_main
+
+
+def test_exclusive_maintenance_refuses_api_and_worker_startup(db_engine, tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "get_engine", lambda: db_engine)
+    monkeypatch.setattr(config, "settings", config.Settings(
+        app_env="test", documents_root=tmp_path / "docs", secrets_root=tmp_path / "secrets"
+    ))
+
+    def unexpected_worker_loop(*args):
+        pytest.fail("Worker entered runtime while maintenance was active")
+
+    monkeypatch.setattr(worker_main, "configure_logging", lambda *_: None)
+    monkeypatch.setattr(worker_main.signal, "signal", lambda *_: None)
+    monkeypatch.setattr(worker_main, "run_worker_loop", unexpected_worker_loop)
+    monkeypatch.setattr(worker_main, "heartbeat_loop", unexpected_worker_loop)
+    with maintenance_lock(db_engine):
+        with pytest.raises(AppError, match="Exclusive maintenance is running"), TestClient(create_app()):
+            pytest.fail("API entered runtime while maintenance was active")
+        with pytest.raises(AppError, match="Exclusive maintenance is running"):
+            worker_main.main()
+
+    with (
+        TestClient(create_app()),
+        pytest.raises(AppError, match="Runtime writers are running"),
+        maintenance_lock(db_engine),
+    ):
+        pytest.fail("Maintenance entered while the API was active")
 
 
 def test_reconcile_dry_run_vs_apply_and_symlinks(

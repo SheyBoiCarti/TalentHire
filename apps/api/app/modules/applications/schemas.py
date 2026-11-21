@@ -57,6 +57,7 @@ class ApplicationRead(BaseModel):
     profile_status: str
     index_status: str
     current_evaluation: EvaluationRead | None = None
+    latest_historical_evaluation: EvaluationRead | None = None
     latest_job: JobRead | None = None
     review_summary: ReviewSummary | None = None
     created_at: datetime

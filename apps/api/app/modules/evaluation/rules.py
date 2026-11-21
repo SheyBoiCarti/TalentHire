@@ -72,23 +72,32 @@ def assess_fact(
         return assess_duration(dur_res, cfg.minimum_months)
 
     # 1. Collect all matching structured facts
+    semantic = [a for a in attributes if (a.facts or {}).get("semantic_only") and a.scoreable]
+    structured = [a for a in attributes if not (a.facts or {}).get("semantic_only")]
     matching: list[ReviewedAttributeRead] = []
     if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
         target = str(criterion.evaluation_config.skill)
-        for a in attributes:
+        for a in structured:
             if matches_skill(target, a):
                 matching.append(a)
     elif isinstance(criterion, QualificationCriterion):
-        for a in attributes:
+        for a in structured:
             if matches_qualification(criterion.evaluation_config.accepted_names, a):
                 matching.append(a)
     elif isinstance(criterion, CertificationCriterion):
-        for a in attributes:
+        for a in structured:
             if matches_certification(criterion.evaluation_config.accepted_names, a):
                 matching.append(a)
     else:
         raise TypeError(f"Unknown evaluation strategy: {strategy}")
 
+    if semantic and not any(a.scoreable for a in matching):
+        return result(
+            "needs_review",
+            "semantic_only",
+            evidence_ids=[str(a.id) for a in semantic],
+            facts={"semantic_only_count": len(semantic)},
+        )
     if not matching:
         return result("not_demonstrated", "no_evidence")
 
@@ -149,28 +158,18 @@ def assess_fact(
 
     # 4c. Positive claims evaluation
     if strategy == "skill_presence":
-        semantic_only = any((a.facts or {}).get("semantic_only") for a in positives)
-        exact_positives = [a for a in positives if not (a.facts or {}).get("semantic_only")]
-        if not exact_positives:
-            return result(
-                "needs_review",
-                "semantic_only",
-                evidence_ids=[str(a.id) for a in positives],
-                facts={"semantic_only_count": len(positives)},
-            )
         return result(
             "supported",
             "explicit_presence",
-            evidence_ids=[str(a.id) for a in exact_positives],
-            facts={"matched_skills": [a.facts.get("name") for a in exact_positives]},
+            evidence_ids=[str(a.id) for a in positives],
+            facts={"matched_skills": [a.facts.get("name") for a in positives]},
         )
 
     if strategy == "skill_context":
         contextual_individual = [
             a
             for a in positives
-            if not (a.facts or {}).get("semantic_only")
-            and a.claim_context.claim_type == "contextual_evidence"
+            if a.claim_context.claim_type == "contextual_evidence"
             and a.claim_context.responsibility == "individual"
         ]
         if contextual_individual:
@@ -184,8 +183,7 @@ def assess_fact(
         bare_self_reports = [
             a
             for a in positives
-            if not (a.facts or {}).get("semantic_only")
-            and a.claim_context.claim_type == "self_reported_claim"
+            if a.claim_context.claim_type == "self_reported_claim"
             and a.claim_context.responsibility == "individual"
         ]
         if bare_self_reports:
@@ -196,20 +194,17 @@ def assess_fact(
                 facts={"self_reported_count": len(bare_self_reports)},
             )
 
-        # Ambiguous responsibility or team-only or semantic only
+        # Ambiguous or team-only responsibility.
         ambiguous = [
             a
             for a in positives
             if a.claim_context.claim_type == "ambiguous"
             or a.claim_context.responsibility in {"team", "unknown"}
-            or bool((a.facts or {}).get("semantic_only"))
         ]
         if ambiguous:
-            semantic_only = any(bool((a.facts or {}).get("semantic_only")) for a in ambiguous)
-            reason = "semantic_only" if semantic_only else "ambiguous_responsibility"
             return result(
                 "needs_review",
-                reason,
+                "ambiguous_responsibility",
                 evidence_ids=[str(a.id) for a in ambiguous],
                 facts={"ambiguous_count": len(ambiguous)},
             )

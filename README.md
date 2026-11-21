@@ -109,12 +109,20 @@ AI capabilities are independent and optional:
    - **No Silent Downloads:** TalentVector never downloads models automatically or incurs unexpected bandwidth/costs.
 
 ### Synthetic Demo Mode
-To test AI-driven workflows deterministically without real API keys or external costs:
-- Set `APP_DEMO_MODE=synthetic` in your environment or launch using the test compose profile:
-  ```sh
-  docker compose -f compose.yaml -f compose.test.yaml up --build -d
-  ```
-- In demo mode, mock providers (`mock / synthetic-v1`) simulate LLM extraction and vector embeddings using deterministically generated synthetic data.
+
+Start a separate synthetic workspace. If your regular workspace already uses port 3000, stop its web service first.
+
+```sh
+APP_DEMO_MODE=synthetic docker compose -p talentvector-demo up --build -d --wait
+```
+
+1. Open [the local dashboard](http://localhost:3000) and select **Open Software Engineer demo**. This creates the sample vacancy with a criteria draft and configures Mock for any unconfigured AI capability.
+2. Read the job description and approve the draft criteria for Python backend development, automated testing, and REST API development.
+3. Download the three **Synthetic demo CVs** from the vacancy workspace. Select them under **Upload Candidate CVs** and upload them as a batch.
+4. Open **Review profile** for each applicant. Compare the claims with the cited excerpts, confirm the claims, save the correction, and approve the profile.
+5. When the indexes are ready, evaluate the applicants. Mira Chen provides individual evidence for all three requirements. Noah Patel lists automated testing without a work example. Elena Ruiz describes a team API project without specifying her contribution. Open each evaluation to inspect the evidence, or select two applicants and compare them.
+
+The demo runs locally with `mock / synthetic-v1` for extraction and embeddings. It requires no hosted provider, API key, or model download. The bundled vacancy, criteria, and PDF files are in the [demo fixtures](apps/api/tests/fixtures/demo_manifest.json).
 
 ---
 
@@ -147,16 +155,19 @@ The backup creates:
 > **Plaintext Keys Excluded:** For security, local encryption keys in `/data/secrets` are strictly excluded from backups. Retain your external provider API keys securely in your password manager.
 
 ### Restore CLI
-The restore CLI validates manifest SHA-256 digests and restores into a target database and documents directory:
+Stop the writers before restoring. Choose a database name that does not exist and an empty directory that the Compose API user (UID 10001) can write to.
 
 ```sh
-docker compose run --rm -v "$(pwd)/backups:/backups" api \
+docker compose stop api worker web
+docker compose run --rm -v "$(pwd)/backups:/backups:ro" \
+  -v "$(pwd)/restored-docs:/restored-docs" api \
   python -m app.cli.restore \
-    --source /backups/backup_<timestamp> \
+    --source /backups/manual-backup-1 \
     --target-db talentvector_restored \
-    --target-documents /tmp/restored_docs
+    --target-documents /restored-docs
 ```
-Restoring directly over the active database or documents root is intentionally prevented to protect live data.
+
+The CLI verifies the backup digests, database ownership relationships, and each restored document's size and digest. If restoration fails after creating the target database, it retains that database for inspection. Use a fresh target for another attempt.
 
 ### Destructive Reset
 To completely wipe all data and return to an empty, unconfigured installation:

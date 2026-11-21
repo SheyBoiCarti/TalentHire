@@ -9,17 +9,16 @@ import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
 import { ApplicantTable } from '@/components/applicant-table';
-import { ApiError, request } from '@/lib/api';
+import { ApiError, request, requestAll } from '@/lib/api';
 import { applicationsRefetchInterval } from '@/lib/polling';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type CriteriaRead = components['schemas']['CriteriaRead'];
 type ProposedCriterion = components['schemas']['ProposedCriterion'];
-type CandidateList = components['schemas']['CandidateList'];
 type CandidateRead = components['schemas']['CandidateRead'];
-type ApplicationList = components['schemas']['ApplicationList'];
 type ApplicationRead = components['schemas']['ApplicationRead'];
 type SettingsRead = components['schemas']['SettingsRead'];
+type DemoRead = components['schemas']['DemoRead'];
 type Criterion = CriteriaRead['criteria'][number];
 
 const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
@@ -154,15 +153,22 @@ export default function VacancyWorkspacePage() {
   const settings = useQuery({
     queryKey: ['settings'],
     queryFn: () => request<SettingsRead>('/settings'),
+    refetchOnWindowFocus: true,
+  });
+  const demo = useQuery({
+    queryKey: ['software-engineer-demo'],
+    queryFn: () => request<DemoRead>('/demo/software-engineer'),
+    enabled: settings.data?.llm.supported_providers.includes('mock') === true,
   });
   const candidates = useQuery({
     queryKey: ['candidates'],
-    queryFn: () => request<CandidateList>('/candidates'),
+    queryFn: ({ signal }) => requestAll<CandidateRead>('/candidates', signal),
   });
   const applications = useQuery({
     queryKey: ['applications', vacancyId],
-    queryFn: () => request<ApplicationList>(`/vacancies/${vacancyId}/applications`),
-    refetchInterval: (query) => applicationsRefetchInterval(query.state.data?.items),
+    queryFn: ({ signal }) => requestAll<ApplicationRead>(`/vacancies/${vacancyId}/applications`, signal),
+    refetchInterval: (query) => applicationsRefetchInterval(query.state.data),
+    refetchOnWindowFocus: true,
   });
 
   const saveDraft = useMutation({
@@ -198,6 +204,7 @@ export default function VacancyWorkspacePage() {
       setMessage('Criteria approved and made immutable.');
       void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
@@ -248,8 +255,10 @@ export default function VacancyWorkspacePage() {
   const data = vacancy.data;
   const unconfigured = settings.data && (!settings.data.llm.ready || !settings.data.embedding.ready);
   const draftCriteria = data?.latest_draft?.criteria ?? data?.active_criteria?.criteria ?? [];
-  const candidateNames = new Map((candidates.data?.items ?? []).map((candidate) => [candidate.id, candidate.display_name]));
-  const activeCandidate = selectedCandidate || candidates.data?.items[0]?.id || '';
+  const candidateList = candidates.data ?? [];
+  const activeCandidate = candidateList.some((candidate) => candidate.id === selectedCandidate)
+    ? selectedCandidate
+    : candidateList[0]?.id ?? '';
   const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
 
   return (
@@ -370,6 +379,21 @@ export default function VacancyWorkspacePage() {
             <div className="grid gap-5 p-6">
               <h2 id="upload-title" className="text-xl">Upload Candidate CVs</h2>
               <p className="text-sm text-[#68746a]">Upload PDF or DOCX CV documents. Candidates and extraction jobs are created atomically.</p>
+              {demo.data?.vacancy_id === vacancyId && (
+                <div className="rounded-md border border-[#dce2d9] p-4 text-sm">
+                  <h3 className="font-semibold text-[#183930]">Synthetic demo CVs</h3>
+                  <p className="mt-1 text-[#68746a]">Download the sample CVs and upload them below. Open each profile to verify its claims against the source.</p>
+                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
+                    {demo.data.cv_filenames.map((filename) => (
+                      <li key={filename}>
+                        <a className="text-[#245346] underline underline-offset-2" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>
+                          {filename}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <UploadPanel
                 vacancyId={vacancyId}
                 disabled={data.status !== 'open'}
@@ -382,16 +406,18 @@ export default function VacancyWorkspacePage() {
           </section>
 
           <section className="workspace-card mb-20" aria-labelledby="candidates-title">
-            <div className="card-heading"><span className="section-index">05 / CANDIDATES</span><span className="phase-label">{applications.data?.items.length ?? 0} attached</span></div>
+            <div className="card-heading"><span className="section-index">05 / CANDIDATES</span><span className="phase-label">{applications.data && `${applications.data.length} attached`}</span></div>
             <div className="grid gap-5 p-6">
               <h2 id="candidates-title" className="text-xl">Explicit applications</h2>
               <p className="text-sm text-[#68746a]">Candidates are chosen by identity. Names are never matched or merged automatically.</p>
               <div className="grid gap-3 md:grid-cols-2">
                 <div className="grid gap-1">
                   <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="attach-candidate">Candidate</label>
-                  <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={(candidates.data?.items.length ?? 0) === 0}>
-                    {(candidates.data?.items ?? []).map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
+                  <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0}>
+                    {candidateList.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
                   </select>
+                  {candidates.isPending && <p role="status">Loading candidates…</p>}
+                  {candidates.isError && <p role="alert">Candidate selection is unavailable.</p>}
                   <Button type="button" variant="outline" disabled={attach.isPending || activeCandidate === '' || data.status !== 'open'} onClick={() => attach.mutate(activeCandidate)}>Attach candidate</Button>
                 </div>
                 <form
@@ -407,24 +433,32 @@ export default function VacancyWorkspacePage() {
                   <Button type="submit" disabled={createAndAttach.isPending || newCandidate.trim() === '' || data.status !== 'open'}>Create and attach</Button>
                 </form>
               </div>
-              {applications.data && applications.data.items.length > 0 ? (
+              {applications.isPending && <p role="status">Loading attached candidates…</p>}
+              {applications.isError && <p role="alert">Attached candidates are unavailable.</p>}
+              {applications.data && applications.data.length > 0 && (
                 <ul className="grid gap-2" aria-label="Attached candidates">
-                  {applications.data.items.map((application) => (
+                  {applications.data.map((application) => (
                     <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ede5] pt-2 text-sm">
                       <Link href={`/candidates/${application.candidate_id}`} className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]">
-                        {candidateNames.get(application.candidate_id) ?? application.candidate_id}
+                        {application.candidate_display_name}
                       </Link>
                       <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <p className="text-sm text-[#68746a]">No candidates are attached to this vacancy yet.</p>
               )}
 
-              <div className="border-t border-[#e9ede5] pt-6">
-                <ApplicantTable vacancy={data} applications={applications.data?.items ?? []} />
-              </div>
+              {applications.data && (
+                <div className="border-t border-[#e9ede5] pt-6">
+                  <ApplicantTable
+                    vacancy={data}
+                    applications={applications.data}
+                    activeEmbeddingGenerationId={
+                      settings.isSuccess && !settings.isFetching ? settings.data.active_generation_id : null
+                    }
+                  />
+                </div>
+              )}
             </div>
           </section>
         </>

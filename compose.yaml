@@ -27,6 +27,7 @@ services:
       DATABASE_URL: postgresql+psycopg://talentvector:${TV_DB_PASSWORD:-talentvector_local}@db:5432/talentvector
       DOCUMENTS_ROOT: /data/documents
       SECRETS_ROOT: /data/secrets
+      APP_DEMO_MODE: ${APP_DEMO_MODE:-off}
     command: ["/bin/sh", "-c", "python -m app.migrate && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 --no-proxy-headers"]
     volumes: &private-volumes
       - documents:/data/documents

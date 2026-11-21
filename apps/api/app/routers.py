@@ -1,4 +1,4 @@
-from app import health
+from app import demo, health
 from app.jobs.router import router as jobs_router
 from app.modules.applications.router import router as applications_router
 from app.modules.candidates.profile_router import router as profile_router
@@ -18,4 +18,5 @@ ROUTERS = (
     evaluations_router,
     jobs_router,
     documents_router,
+    demo.router,
 )

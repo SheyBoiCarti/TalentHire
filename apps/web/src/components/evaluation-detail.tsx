@@ -20,13 +20,16 @@ type CriterionResultRead = components['schemas']['CriterionResultRead'];
 export interface EvaluationDetailProps {
   application: ApplicationRead;
   vacancyId: string;
+  historical?: boolean;
   onClose?: () => void;
 }
 
-export function EvaluationDetail({ application, vacancyId, onClose }: EvaluationDetailProps) {
+export function EvaluationDetail({ application, vacancyId, historical, onClose }: EvaluationDetailProps) {
   useEscapeKey(onClose);
 
-  const ev = application.current_evaluation;
+  const ev = historical
+    ? application.latest_historical_evaluation
+    : application.current_evaluation ?? application.latest_historical_evaluation;
   const profileId = ev?.profile_version_id ?? application.profile_id ?? application.candidate_id;
 
   const profileQuery = useQuery({

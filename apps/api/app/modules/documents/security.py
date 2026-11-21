@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import io
+import lzma
 import re
 import urllib.parse
 import zipfile
+import zlib
 from pathlib import Path
 
 from app.errors import AppError
@@ -132,7 +134,18 @@ def validate_zip_safety(target: Path | bytes) -> None:
 
             # XML and relationship checks
             if name.endswith((".xml", ".rels")):
-                raw = archive.read(entry)
+                try:
+                    raw = archive.read(entry)
+                except (
+                    zipfile.BadZipFile,
+                    RuntimeError,
+                    OSError,
+                    EOFError,
+                    ValueError,
+                    zlib.error,
+                    lzma.LZMAError,
+                ) as exc:
+                    raise AppError("invalid_archive", 422, "Invalid or corrupt ZIP archive") from exc
                 if b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
                     raise AppError("zip_unsafe", 422, "XML DTD/entity declarations are forbidden")
                 if name.endswith(".rels") and (

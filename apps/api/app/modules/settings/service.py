@@ -14,7 +14,12 @@ from sqlalchemy.orm import Session
 from app import config
 from app.errors import AppError
 from app.integrations.ai.errors import ProviderError
-from app.integrations.ai.factory import build_embeddings, build_llm
+from app.integrations.ai.factory import (
+    EMBEDDING_PROVIDERS,
+    LLM_PROVIDERS,
+    build_embeddings,
+    build_llm,
+)
 from app.integrations.ai.mock import PROBE_TEXT, synthetic_context
 from app.integrations.ai.ports import (
     EmbeddingProvider,
@@ -24,6 +29,7 @@ from app.integrations.ai.ports import (
     ProviderConfig,
 )
 from app.integrations.ai.transport import FIXED_URLS
+from app.modules.applications.invalidation import invalidate_applications
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import (
     AISnapshot,
@@ -34,6 +40,7 @@ from app.modules.settings.schemas import (
     ProviderWrite,
     SettingsRead,
     StoredCapability,
+    provider_destination,
 )
 from app.modules.settings.secrets import SecretStore
 
@@ -165,11 +172,15 @@ class SettingsService:
         self, capability: Capability, row: AISetting | None
     ) -> CapabilitySettings:
         stored = self._stored(capability, row)
+        providers = LLM_PROVIDERS if capability == "llm" else EMBEDDING_PROVIDERS
+        if config.settings.app_demo_mode != "synthetic":
+            providers = providers - {"mock"}
         return CapabilitySettings(
             config=stored.config if stored else None,
             has_key=stored.key_ref is not None if stored else False,
             revision=self._revision(row, capability),
-            ready=stored is not None,
+            ready=stored is not None and (not stored.config.hosted or stored.key_ref is not None),
+            supported_providers=sorted(providers),
         )
 
     # -- contract API --------------------------------------------------------
@@ -180,6 +191,7 @@ class SettingsService:
             return SettingsRead(
                 llm=self._capability_read("llm", row),
                 embedding=self._capability_read("embedding", row),
+                active_generation_id=row.active_generation_id if row is not None else None,
             )
 
     def snapshot(self, capabilities: set[str] | None = None) -> AISnapshot:
@@ -197,22 +209,30 @@ class SettingsService:
                 embedding=emb_stored.config if emb_stored is not None else None,
             )
 
-    def _resolve_key(self, candidate: ProviderWrite, stored: StoredCapability | None) -> str | None:
-        if candidate.clear_key:
-            return None
+    @staticmethod
+    def _reusable_ref(candidate: ProviderWrite, stored: StoredCapability | None) -> str | None:
+        if (
+            not candidate.clear_key
+            and stored is not None
+            and candidate.provider == stored.config.provider
+            and candidate.hosted == stored.config.hosted
+            and provider_destination(candidate.provider, candidate.base_url)
+            == provider_destination(stored.config.provider, stored.config.base_url)
+        ):
+            return stored.key_ref
+        return None
+
+    def _resolve_key(self, candidate: ProviderWrite, reusable_ref: str | None) -> str | None:
         if candidate.api_key is not None and candidate.api_key.get_secret_value().strip():
             return candidate.api_key.get_secret_value()
-        if stored is not None and stored.key_ref is not None:
-            # Blank key preserves the existing secret reference.
-            return self.secret_store.get(stored.key_ref)
-        return None
+        return self.secret_store.get(reusable_ref) if reusable_ref is not None else None
 
     def test(self, capability: Capability, candidate: ProviderWrite) -> ProbeResult:
         if capability not in CAPABILITIES:
             raise AppError("not_found", 404, "Unknown settings capability")
         with self.factory() as session:
             stored = self._stored(capability, session.get(AISetting, 1))
-        key = self._resolve_key(candidate, stored)
+        key = self._resolve_key(candidate, self._reusable_ref(candidate, stored))
         return _run_probe(capability, candidate.provider_config(), key)
 
     def save(
@@ -230,7 +250,8 @@ class SettingsService:
             current_revision = self._revision(row, capability)
         if expected_revision != current_revision:
             raise AppError("stale_revision", 409, "Settings changed, reload and retry")
-        key = self._resolve_key(candidate, stored)
+        reusable_ref = self._reusable_ref(candidate, stored)
+        key = self._resolve_key(candidate, reusable_ref)
         provided = candidate.api_key is not None and candidate.api_key.get_secret_value().strip() != ""
         provider_config = candidate.provider_config()
         # The probe runs outside any transaction and never sends user text.
@@ -241,16 +262,9 @@ class SettingsService:
             )
         if capability == "embedding" and provider_config.dimension is None and result.dimension:
             provider_config = replace(provider_config, dimension=result.dimension)
-        # Only a newly supplied key writes a new ref; a preserved key keeps its
-        # existing reference so old pinned jobs can still resolve it.
         new_ref = self.secret_store.put(key) if provided and key is not None else None
+        final_ref = new_ref if provided else reusable_ref
         try:
-            if provided:
-                final_ref: str | None = new_ref
-            elif candidate.clear_key:
-                final_ref = None
-            else:
-                final_ref = stored.key_ref if stored else None
             self._activate(
                 capability,
                 provider_config,
@@ -259,8 +273,13 @@ class SettingsService:
                 confirm_reindex=confirm_reindex,
             )
         except BaseException:
-            self._discard_unreferenced(new_ref)
+            try:
+                self._discard_unreferenced(new_ref)
+            except AppError:
+                pass
             raise
+        if stored is not None and stored.key_ref != final_ref:
+            self._discard_unreferenced(stored.key_ref)
         return self.read()
 
     def _activate(
@@ -278,7 +297,6 @@ class SettingsService:
 
         from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
         from app.jobs.models import Job
-        from app.modules.applications.invalidation import invalidate_applications
         from app.modules.candidates.profile_models import ProfileVersion
         from app.modules.retrieval.index import compute_embedding_identity
         from app.modules.retrieval.models import EmbeddingGeneration
@@ -312,6 +330,7 @@ class SettingsService:
                 row.llm_revision = row.llm_revision + 1
             else:
                 now = datetime.now(UTC)
+                previous_generation_id = row.active_generation_id
                 if provider_config.dimension and provider_config.dimension > 0:
                     ident, ident_hash = compute_embedding_identity(provider_config)
                     current_gen = (
@@ -365,9 +384,6 @@ class SettingsService:
                         row.active_generation_id = gen.id
                         row.embedding = payload.model_dump(mode="json")
                         row.embedding_revision = row.embedding_revision + 1
-
-                        # Invalidate all current evaluations
-                        invalidate_applications(session, all_current=True)
 
                         # Enqueue durable reconciliation job
                         reconcile_key = f"{gen.id}:{row.embedding_revision}:start"
@@ -428,6 +444,8 @@ class SettingsService:
                 else:
                     row.embedding = payload.model_dump(mode="json")
                     row.embedding_revision = row.embedding_revision + 1
+                if row.active_generation_id != previous_generation_id:
+                    invalidate_applications(session, all_current=True)
             session.commit()
 
     def regenerate_embeddings(
@@ -441,7 +459,6 @@ class SettingsService:
 
         from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
         from app.jobs.models import Job
-        from app.modules.applications.invalidation import invalidate_applications
         from app.modules.candidates.profile_models import ProfileVersion
         from app.modules.retrieval.models import EmbeddingGeneration
 
@@ -515,24 +532,16 @@ class SettingsService:
             session.commit()
         return self.read()
 
-    def _discard_unreferenced(self, new_ref: str | None) -> None:
-        """Remove only the ref this save wrote, if activation failed; never the old one."""
-        if new_ref is None:
+    def _discard_unreferenced(self, ref: str | None) -> None:
+        """Retire a credential after the revision change fences old work."""
+        if ref is None:
             return
-        try:
-            with self.factory() as session:
-                row = session.get(AISetting, 1)
-                refs = set()
-                for capability in ("llm", "embedding"):
-                    stored = self._stored(
-                        "llm" if capability == "llm" else "embedding", row
-                    )
-                    if stored is not None and stored.key_ref is not None:
-                        refs.add(stored.key_ref)
-            if new_ref in self.secret_store.unreferenced(refs):
-                self.secret_store.remove(new_ref)
-        except AppError:
-            pass
+        with self.factory() as session:
+            row = session.get(AISetting, 1)
+            for stored in (self._stored("llm", row), self._stored("embedding", row)):
+                if stored is not None and stored.key_ref == ref:
+                    return
+        self.secret_store.remove(ref)
 
     def clear(self, capability: Capability, expected_revision: int) -> SettingsRead:
         if capability not in CAPABILITIES:
@@ -547,6 +556,7 @@ class SettingsService:
                 session.flush()
             if expected_revision != self._revision(row, capability):
                 raise AppError("stale_revision", 409, "Settings changed, reload and retry")
+            stored = self._stored(capability, row)
             if capability == "llm":
                 row.llm = None
                 row.llm_revision = row.llm_revision + 1
@@ -554,5 +564,8 @@ class SettingsService:
                 row.embedding = None
                 row.embedding_revision = row.embedding_revision + 1
                 row.active_generation_id = None
+                invalidate_applications(session, all_current=True)
             session.commit()
+        if stored is not None:
+            self._discard_unreferenced(stored.key_ref)
         return self.read()

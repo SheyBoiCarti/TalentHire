@@ -72,6 +72,7 @@ class Queue:
         llm_revision: int | None = None,
         embedding_revision: int | None = None,
         desired_input_revision: int | None = None,
+        retry_terminal: bool = False,
     ) -> JobRead:
         if kind not in self.allowed_kinds:
             raise AppError("unknown_job_kind", 400, f"Unknown job kind: {kind}")
@@ -81,7 +82,9 @@ class Queue:
         existing = session.execute(
             select(Job).where(Job.kind == kind, Job.idempotency_key == key)
         ).scalar_one_or_none()
-        if existing is not None:
+        if existing is not None and (
+            not retry_terminal or existing.status in {"queued", "running"}
+        ):
             return self._to_read(existing)
 
         count = session.execute(
@@ -89,6 +92,9 @@ class Queue:
         ).scalar_one()
         if count >= 1000:
             raise AppError("queue_full", 429, "Job queue is full")
+
+        if existing is not None:
+            return self._reset_for_retry(session, existing)
 
         now = self._now()
         job = Job(
@@ -319,7 +325,8 @@ class Queue:
                 job.safe_error = safe_code
                 job.updated_at = now
             else:
-                job.status = "failed"
+                obsolete = isinstance(error, AppError) and safe_code in OBSOLETE_ERROR_CODES
+                job.status = "cancelled" if obsolete else "failed"
                 job.lease_token = None
                 job.lease_until = None
                 job.safe_error = safe_code
@@ -347,17 +354,20 @@ class Queue:
                     f"Only failed jobs can be retried, current status is {job.status}",
                 )
 
-            now = self._now()
-            job.status = "queued"
-            job.attempt = 0
-            job.available_at = now
-            job.safe_error = None
-            job.result = None
-            job.lease_token = None
-            job.lease_until = None
-            job.updated_at = now
-            session.flush()
-            return self._to_read(job)
+            return self._reset_for_retry(session, job)
+
+    def _reset_for_retry(self, session: Session, job: Job) -> JobRead:
+        now = self._now()
+        job.status = "queued"
+        job.attempt = 0
+        job.available_at = now
+        job.safe_error = None
+        job.result = None
+        job.lease_token = None
+        job.lease_until = None
+        job.updated_at = now
+        session.flush()
+        return self._to_read(job)
 
     def read(self, job_id: uuid.UUID) -> JobRead:
         with self.factory() as session:

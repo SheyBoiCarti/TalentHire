@@ -5,6 +5,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+
 from benchmarks.metrics import (
     anchor_validity_rate,
     criterion_agreement,
@@ -14,6 +15,26 @@ from benchmarks.metrics import (
     reciprocal_rank,
     unsupported_claim_rate,
 )
+from benchmarks.run import run_benchmark
+
+
+def test_benchmark_rejects_real_mode_before_writing_files(tmp_path: Path) -> None:
+    output = tmp_path / "report.json"
+    with pytest.raises(ValueError, match="requires configured inference"):
+        run_benchmark(tmp_path / "pilot.json", mode="real", output_path=output)
+    assert not list(tmp_path.iterdir())
+
+
+def test_mock_heldout_report_leaves_extraction_unmeasured() -> None:
+    root = Path(__file__).resolve().parents[4]
+    report = run_benchmark(root / "benchmarks/datasets/pilot.json", split_name="heldout")
+    assert report["pipeline_only"] is True
+    assert report["baselines"]
+    extraction = report["extraction"]
+    assert extraction["measured"] is False
+    assert all(extraction[name] is None for name in (
+        "precision", "recall", "unsupported_claim_rate", "anchor_validity_rate", "total_claims",
+    ))
 
 
 def test_known_retrieval_arithmetic() -> None:

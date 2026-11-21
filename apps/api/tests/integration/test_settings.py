@@ -63,6 +63,54 @@ def test_wrong_expected_revision_is_conflict(client, ok_probes):
     assert second.json()["error"]["code"] == "stale_revision"
 
 
+def test_api_exposes_supported_providers_for_each_capability(client):
+    settings = client.get("/api/v1/settings").json()
+    assert "nvidia" not in settings["llm"]["supported_providers"]
+    assert "nvidia" in settings["embedding"]["supported_providers"]
+    for provider in ("anthropic", "openrouter"):
+        assert provider in settings["llm"]["supported_providers"]
+        assert provider not in settings["embedding"]["supported_providers"]
+    assert "mock" not in settings["llm"]["supported_providers"]
+
+
+def test_test_and_save_scope_blank_keys_to_provider_destination(client, ok_probes, db):
+    from app import config
+    from app.modules.settings.models import AISetting
+
+    first = "https://first.example.test/v1"
+    second = "https://other.example.test/v1"
+    assert put_settings(
+        client, "llm", provider="custom", base_url=first, hosted_consent_destination=first
+    ).status_code == 200
+    ref = db.get(AISetting, 1).llm["key_ref"]
+    base = {
+        "provider": "custom", "model": "synthetic-model", "hosted": True,
+        "destination_consent": True, "api_key": "",
+    }
+    probe_url = "/api/v1/settings/llm/test"
+    assert client.post(probe_url, json={
+        **base, "base_url": first + "/", "hosted_consent_destination": first,
+    }).status_code == 200
+    assert ok_probes[-1] == ("llm", "synthetic-key-123")
+
+    assert client.post(probe_url, json={
+        **base, "base_url": second, "hosted_consent_destination": first,
+    }).status_code == 422
+    assert client.post(probe_url, json={
+        **base, "base_url": second, "hosted_consent_destination": second,
+    }).status_code == 200
+    assert ok_probes[-1] == ("llm", None)
+    saved = put_settings(
+        client, "llm", **base, base_url=second, hosted_consent_destination=second,
+        expected_revision=1,
+    )
+    assert saved.status_code == 200
+    assert ok_probes[-1] == ("llm", None)
+    assert saved.json()["llm"]["has_key"] is False
+    store = SecretStore(config.settings.secrets_root / "secrets.json")
+    assert ref not in store.unreferenced(set())
+
+
 def test_failed_probe_leaves_old_config_and_revision(client, ok_probes, monkeypatch):
     first = put_settings(client, "llm")
     assert first.status_code == 200
@@ -133,7 +181,7 @@ def test_secret_ref_survives_blank_save_and_is_removed_by_clear(client, ok_probe
     assert row.llm["key_ref"] == ref
     assert store.get(ref) == "synthetic-key-123"
 
-    # Clear drops the configuration; the old ref is no longer referenced.
+    # Clear removes the retired credential from the local store.
     assert client.request("DELETE", "/api/v1/settings/llm", json={"expected_revision": 2}).status_code == 200
     db.expire_all()
     row = db.get(AISetting, 1)
@@ -142,7 +190,7 @@ def test_secret_ref_survives_blank_save_and_is_removed_by_clear(client, ok_probe
         for stored in (row.llm, row.embedding)
         if stored is not None and stored.get("key_ref")
     }
-    assert store.unreferenced(active_refs) == {ref}
+    assert store.unreferenced(active_refs) == set()
 
 
 def test_hosted_consent_is_independent_per_capability(client, ok_probes):

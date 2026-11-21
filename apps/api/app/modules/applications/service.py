@@ -9,6 +9,7 @@ from typing import Literal, cast
 from uuid import UUID
 
 from sqlalchemy import or_, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
@@ -21,8 +22,7 @@ from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.candidates.service import require_active
 from app.modules.evaluation.models import Evaluation
-from app.modules.evaluation.schemas import EvaluationMetricsRead, EvaluationRead
-from app.modules.evaluation.scoring import CompatibilityKey
+from app.modules.evaluation.schemas import EvaluationRead
 from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.models import Vacancy
@@ -96,12 +96,30 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
         profile_index_map = {idx.profile_version_id: idx for idx in indices}
 
     # 5. Bulk load Evaluations
-    evaluation_map: dict[UUID, Evaluation] = {}
+    current_by_app: dict[UUID, Evaluation] = {}
     if evaluation_ids:
-        evals = session.scalars(
-            select(Evaluation).where(Evaluation.id.in_(evaluation_ids))
-        ).all()
-        evaluation_map = {e.id: e for e in evals}
+        revisions = {app.id: app.desired_input_revision for app in applications}
+        current = session.scalars(
+            select(Evaluation).where(
+                Evaluation.id.in_(evaluation_ids),
+                Evaluation.embedding_generation_id == active_gen_id,
+            )
+        )
+        current_by_app = {
+            e.application_id: e
+            for e in current
+            if revisions[e.application_id] == e.inputs.get("desired_input_revision")
+        }
+    latest_history = session.scalars(
+        select(Evaluation)
+        .where(
+            Evaluation.application_id.in_(app_ids),
+            Evaluation.id.not_in([e.id for e in current_by_app.values()]),
+        )
+        .ext(distinct_on(Evaluation.application_id))
+        .order_by(Evaluation.application_id, Evaluation.created_at.desc(), Evaluation.id.desc())
+    )
+    history_by_app = {e.application_id: e for e in latest_history}
 
     # 6. Bulk load Jobs
     app_id_strs = [str(aid) for aid in app_ids]
@@ -165,37 +183,8 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
                 profile_status = "missing"
             index_status = "unconfigured" if active_gen_id is None else "unindexed"
 
-        current_evaluation: EvaluationRead | None = None
-        if application.current_evaluation_id is not None:
-            eval_row = evaluation_map.get(application.current_evaluation_id)
-            if eval_row is not None:
-                is_current = (
-                    application.desired_input_revision
-                    == eval_row.inputs.get("desired_input_revision")
-                )
-                metrics_dict = eval_row.metrics or {}
-                current_evaluation = EvaluationRead(
-                    id=eval_row.id,
-                    application_id=eval_row.application_id,
-                    profile_version_id=eval_row.profile_version_id,
-                    criteria_version_id=eval_row.criteria_version_id,
-                    embedding_generation_id=eval_row.embedding_generation_id,
-                    fingerprint=eval_row.fingerprint,
-                    compatibility_key=CompatibilityKey.model_validate(
-                        eval_row.compatibility_key
-                    ),
-                    as_of_date=eval_row.as_of_date,
-                    current=is_current,
-                    results=eval_row.results,
-                    metrics=EvaluationMetricsRead(
-                        assessed_match=metrics_dict.get("assessed_match"),
-                        demonstrated_match=metrics_dict.get("demonstrated_match"),
-                        coverage=metrics_dict.get("coverage", 0),
-                        mandatory_unresolved=metrics_dict.get("mandatory_unresolved", False),
-                        coverage_review=metrics_dict.get("coverage_review", False),
-                    ),
-                    created_at=eval_row.created_at,
-                )
+        current_evaluation = current_by_app.get(application.id)
+        historical_evaluation = history_by_app.get(application.id)
 
         # Match latest job for this application
         app_id_str = str(application.id)
@@ -268,12 +257,19 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
                 candidate_id=application.candidate_id,
                 revision=application.revision,
                 desired_input_revision=application.desired_input_revision,
-                current_evaluation_id=application.current_evaluation_id,
+                current_evaluation_id=current_evaluation.id if current_evaluation else None,
                 candidate_display_name=display_name,
                 profile_id=profile_id,
                 profile_status=profile_status,
                 index_status=index_status,
-                current_evaluation=current_evaluation,
+                current_evaluation=(
+                    EvaluationRead.from_model(current_evaluation, current=True)
+                    if current_evaluation else None
+                ),
+                latest_historical_evaluation=(
+                    EvaluationRead.from_model(historical_evaluation, current=False)
+                    if historical_evaluation else None
+                ),
                 latest_job=latest_job,
                 review_summary=review_summary,
                 created_at=application.created_at,

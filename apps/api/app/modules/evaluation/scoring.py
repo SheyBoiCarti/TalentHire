@@ -20,7 +20,7 @@ from app.modules.evaluation.types import RuleResult
 
 ALIAS_REVISION: str = "aliases_v1"
 RENDER_REVISION: str = "attribute_render_v1"
-RULE_VERSION: str = "rules_v1"
+RULE_VERSION: str = "rules_v2"
 SCORING_VERSION: str = "scoring_v1"
 
 

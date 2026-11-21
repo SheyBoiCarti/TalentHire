@@ -58,7 +58,7 @@ def test_job_read_deprecated_job_id() -> None:
         available_at=now,
     )
     assert job_read.id == job_id
-    assert job_read.job_id is None
+    assert job_read.model_dump()["job_id"] is None
 
     # Populated job_id is accepted
     job_read_with_id = JobRead(
@@ -70,12 +70,13 @@ def test_job_read_deprecated_job_id() -> None:
         available_at=now,
     )
     assert job_read_with_id.id == job_id
-    assert job_read_with_id.job_id == job_id
+    assert job_read_with_id.model_dump()["job_id"] == job_id
+    with pytest.warns(DeprecationWarning, match="Use id instead"):
+        assert job_read_with_id.job_id == job_id
 
-    # Field metadata contains deprecated description
-    field_info = JobRead.model_fields["job_id"]
-    assert field_info.description is not None
-    assert "Deprecated" in field_info.description
+    schema = JobRead.model_json_schema()["properties"]["job_id"]
+    assert schema["deprecated"] is True
+    assert "Deprecated" in schema["description"]
 
 
 def test_worker_cancellation_cleared_on_run_once() -> None:

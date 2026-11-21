@@ -176,6 +176,9 @@ class RetrievalService:
         profile_id: UUID,
         criterion: Criterion,
         top_k: int = 5,
+        *,
+        pinned_generation_id: UUID | None = None,
+        pinned_embedding_revision: int | None = None,
     ) -> RetrievalResult:
         """Execute hybrid retrieval: structured scan + materialized cosine search."""
         if not (1 <= top_k <= 50):
@@ -184,6 +187,12 @@ class RetrievalService:
         # 1. First transaction: check readiness, load profile attributes, match structured
         with self.factory() as session:
             setting = session.get(AISetting, 1)
+            if pinned_generation_id is not None and (
+                setting is None
+                or setting.active_generation_id != pinned_generation_id
+                or setting.embedding_revision != pinned_embedding_revision
+            ):
+                raise AppError("obsolete_input", 409, "Embedding settings changed")
             if setting is None or setting.active_generation_id is None or setting.embedding is None:
                 raise AppError("not_configured", 400, "Embedding generation is not configured")
 
@@ -225,7 +234,8 @@ class RetrievalService:
                 or setting.active_generation_id != gen_id
                 or setting.embedding_revision != emb_revision
             ):
-                raise AppError("obsolete_generation", 409, "Embedding generation changed during retrieval")
+                code = "obsolete_input" if pinned_generation_id is not None else "obsolete_generation"
+                raise AppError(code, 409, "Embedding generation changed during retrieval")
 
             # Verify profile and index are still ready under current generation
             require_ready(session, profile_id, gen_id)

@@ -29,6 +29,7 @@ export const WORK_TYPES: { value: WorkType; label: string }[] = [
   { value: 'self_employed', label: 'Self-employed' },
   { value: 'internship', label: 'Internship' },
   { value: 'volunteer', label: 'Volunteer' },
+  { value: 'permanent', label: 'Permanent' },
 ];
 
 export const DURATION_STRATEGIES: Strategy[] = [
