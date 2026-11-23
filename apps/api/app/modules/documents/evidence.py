@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any, Self
 
 if TYPE_CHECKING:
-    from app.modules.documents.schema import ExtractedAttribute
+    from app.modules.documents.schema import EvidenceSpan, ExtractedAttribute
 
 
 def exact_span(
@@ -21,6 +22,40 @@ def exact_span(
         and bool(excerpt.strip())
         and text[start:end] == excerpt
     )
+
+
+def repair_span_offsets(blocks: dict[str, str], span: EvidenceSpan) -> EvidenceSpan:
+    """Locate an exact quote when it occurs only once in its cited block."""
+    if exact_span(blocks, span.block_id, span.start, span.end, span.excerpt):
+        return span
+    source = blocks.get(span.block_id)
+    if source is None or not span.excerpt.strip():
+        return span
+    start = source.find(span.excerpt)
+    if start < 0 or source.find(span.excerpt, start + 1) >= 0:
+        return span
+    return span.model_copy(update={"start": start, "end": start + len(span.excerpt)})
+
+
+def ground_skill_citation(blocks: dict[str, str], span: EvidenceSpan) -> EvidenceSpan:
+    """Keep the verified source sentence or line around an abbreviated citation."""
+    span = repair_span_offsets(blocks, span)
+    if not exact_span(blocks, span.block_id, span.start, span.end, span.excerpt):
+        return span
+    source = blocks[span.block_id]
+    start, end = 0, len(source)
+    for boundary in re.finditer(r"[\r\n]+|(?<=[.!?])[^\S\r\n]+", source):
+        if boundary.end() <= span.start:
+            start = boundary.end()
+        elif boundary.start() >= span.end:
+            end = boundary.start()
+            break
+    excerpt = source[start:end].strip()
+    if not excerpt or len(excerpt) > 500:
+        return span
+    start = source.index(excerpt, start, end)
+    return span.model_copy(update={"start": start, "end": start + len(excerpt), "excerpt": excerpt})
+
 
 
 class EvidenceValidationResult(tuple[bool, str | None]):

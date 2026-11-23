@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button';
 import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
 import { ExperienceBreakdown } from '@/components/experience-breakdown';
 import { getStatusLabel, isDurationFacts, isKeyEqual, type CompatibilityKey } from '@/lib/evaluation';
-import { useEscapeKey } from '@/lib/use-escape-key';
+import { Dialog } from '@base-ui/react/dialog';
+import { WorkspaceDialog } from '@/components/workspace-dialog';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
 type CriterionResultRead = components['schemas']['CriterionResultRead'];
@@ -19,8 +20,6 @@ export interface ComparisonViewProps {
 }
 
 export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonViewProps) {
-  useEscapeKey(onClose);
-
   const ev1 = app1.current_evaluation;
   const ev2 = app2.current_evaluation;
 
@@ -43,14 +42,8 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
   }, [ev1, ev2]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Applicant comparison"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-    >
-      <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col rounded-lg border border-[#e5ebe2] bg-white shadow-xl">
-        <header className="flex items-center justify-between border-b border-[#e5ebe2] p-4">
+    <WorkspaceDialog label="Applicant comparison" onClose={onClose} size="max-w-5xl">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5ebe2] p-4">
           <div>
             <h2 className="text-lg font-semibold text-[#183930]">Side-by-Side Applicant Comparison</h2>
             <p className="text-xs text-[#6e7f71]">
@@ -58,12 +51,12 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
               <span className="font-medium text-[#183930]">{app2.candidate_display_name}</span>
             </p>
           </div>
-          <Button type="button" variant="outline" size="sm" onClick={onClose} aria-label="Close comparison">
+          <Dialog.Close render={<Button type="button" variant="outline" size="sm" aria-label="Close comparison" />}>
             Close (Esc)
-          </Button>
+          </Dialog.Close>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-6 grid gap-6">
+        <div className="grid flex-1 gap-6 overflow-y-auto p-4 sm:p-6">
           {!isCompatible ? (
             <div
               role="alert"
@@ -88,14 +81,14 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
           ) : (
             <>
               {/* Aggregate Comparison Cards */}
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid gap-4 sm:grid-cols-2">
                 {/* Candidate 1 */}
                 <div className="rounded-lg border border-[#e5ebe2] bg-[#fafcf9] p-4 grid gap-3">
                   <div className="flex items-center justify-between border-b border-[#e5ebe2] pb-2">
                     <h3 className="font-bold text-[#183930]">{app1.candidate_display_name}</h3>
                     <span className="text-xs text-[#6e7f71]">{ev1!.as_of_date} UTC</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
                     <div>
                       <span className="block text-[#6e7f71]">Assessed</span>
                       <MetricValue value={ev1!.metrics.assessed_match} className="font-bold text-[#183930]" />
@@ -123,7 +116,7 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
                     <h3 className="font-bold text-[#183930]">{app2.candidate_display_name}</h3>
                     <span className="text-xs text-[#6e7f71]">{ev2!.as_of_date} UTC</span>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
                     <div>
                       <span className="block text-[#6e7f71]">Assessed</span>
                       <MetricValue value={ev2!.metrics.assessed_match} className="font-bold text-[#183930]" />
@@ -175,9 +168,9 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid gap-4 sm:grid-cols-2">
                           {/* Col 1 */}
-                          <div className="grid gap-2 border-r border-[#e5ebe2] pr-4">
+                          <div className="grid gap-2 sm:border-r sm:border-[#e5ebe2] sm:pr-4">
                             <span className="font-semibold text-[#183930]">{app1.candidate_display_name}:</span>
                             {c1 && status1 ? (
                               <>
@@ -236,7 +229,6 @@ export function ComparisonView({ app1, app2, activeKey, onClose }: ComparisonVie
             </>
           )}
         </div>
-      </div>
-    </div>
+    </WorkspaceDialog>
   );
 }

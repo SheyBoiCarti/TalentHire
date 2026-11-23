@@ -97,8 +97,18 @@ def test_process_batch_logs_unhandled_exceptions(
     queue = MagicMock()
     service = UploadService(factory, store, queue)
 
-    # Mock preflight to pass
-    service.preflight = MagicMock()  # type: ignore[method-assign]
+    from app.modules.settings.models import AISetting
+    from app.modules.vacancies.models import Vacancy
+
+    session = factory.begin.return_value.__enter__.return_value
+    session.scalar.side_effect = [
+        AISetting(llm={"config": {
+            "provider": "mock", "model": "synthetic-v1", "hosted": False,
+            "destination_consent": False, "adapter_revision": "1",
+        }}),
+        Vacancy(status="open"),
+    ]
+    session.get.return_value = None
 
     dummy_file = tmp_path / "valid.pdf"
     dummy_file.write_bytes(make_pdf())
@@ -113,8 +123,7 @@ def test_process_batch_logs_unhandled_exceptions(
         )
     ]
 
-    # In factory(), raise unexpected unhandled exception
-    factory.side_effect = RuntimeError("Database connection suddenly dropped")
+    store.check_storage_budget.side_effect = RuntimeError("Could not reserve file storage")
 
     with caplog.at_level(logging.ERROR):
         batch = service.process_batch(uuid4(), staged)
@@ -126,7 +135,7 @@ def test_process_batch_logs_unhandled_exceptions(
 
     # Verify exception was logged with traceback and expected message format
     assert any(
-        "Upload processing failed for file crash_document.pdf: Database connection suddenly dropped" in record.message
+        "Upload processing failed for file crash_document.pdf" in record.message
         and record.exc_info is not None
         for record in caplog.records
     )

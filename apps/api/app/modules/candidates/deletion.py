@@ -58,6 +58,7 @@ class DeletionService:
                 kind=KIND_CANDIDATE_DELETE,
                 payload={"candidate_id": str(candidate_id)},
                 key=str(candidate_id),
+                retry_failed=True,
                 candidate_id=candidate_id,
             )
             job_id = cleanup_job.id

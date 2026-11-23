@@ -212,6 +212,7 @@ class EvaluationService:
             is_current = (
                 app.current_evaluation_id == eval_row.id
                 and app.desired_input_revision == eval_row.inputs.get("desired_input_revision")
+                and eval_row.compatibility_key.get("rule_version") == RULE_VERSION
                 and eval_row.embedding_generation_id
                 == session.scalar(select(AISetting.active_generation_id).where(AISetting.id == 1))
             )

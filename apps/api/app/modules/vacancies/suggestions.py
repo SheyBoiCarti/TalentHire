@@ -15,7 +15,11 @@ from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
 from app.modules.vacancies.models import Vacancy
 from app.modules.vacancies.suggestion_models import SuggestionRun
-from app.modules.vacancies.suggestion_schema import SuggestionDraft, SuggestionRead
+from app.modules.vacancies.suggestion_schema import (
+    SUGGESTION_PROMPT_REVISION,
+    SuggestionDraft,
+    SuggestionRead,
+)
 
 if TYPE_CHECKING:
     from app.jobs.queue import Queue
@@ -62,12 +66,13 @@ class SuggestionService:
                 "description": vacancy.description,
                 "description_revision": vacancy.description_revision,
             }
-            key = f"{vacancy.id}:{vacancy.description_revision}:{setting.llm_revision}:prompt_v1"
+            key = f"{vacancy.id}:{vacancy.description_revision}:{setting.llm_revision}:{SUGGESTION_PROMPT_REVISION}"
             job = self.queue.enqueue(
                 session,
                 kind=KIND_VACANCY_SUGGEST,
                 payload=payload,
                 key=key,
+                retry_failed=True,
                 llm_revision=setting.llm_revision,
             )
             session.commit()

@@ -39,6 +39,7 @@ class LLMRequest:
     system: str
     blocks: tuple[InputBlock, ...]
     prompt_revision: str
+    max_output_tokens: int = 4096
 
 
 @dataclass(frozen=True)

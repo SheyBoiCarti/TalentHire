@@ -112,16 +112,21 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       ),
   });
 
-  const clearKey = useMutation({
+  const clearConfiguration = useMutation({
     mutationFn: async () =>
       request<SettingsRead>(`/settings/${capability}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ expected_revision: state.revision }),
       }),
-    onSuccess: () => {
-      setApiKey('');
-      void queryClient.invalidateQueries({ queryKey: ['settings'] });
+    onSuccess: (updated) => {
+      const configured = updated[capability].config;
+      setProvider(configured?.provider ?? 'openai');
+      setModel(configured?.model ?? '');
+      setBaseUrl(configured?.base_url ?? '');
+      setHosted(configured?.hosted ?? true);
+      resetDestination();
+      queryClient.setQueryData(['settings'], updated);
       void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
       void queryClient.invalidateQueries({ queryKey: ['applications'] });
       setMessages({ kind: 'ok', text: 'Configuration cleared.' });
@@ -136,7 +141,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     },
   });
 
-  const busy = save.isPending || test.isPending || clearKey.isPending;
+  const busy = save.isPending || test.isPending || clearConfiguration.isPending;
   const label = capability === 'llm' ? 'Language model' : 'Embedding model';
 
   return (
@@ -197,7 +202,9 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>Test connection</Button>
         <Button type="submit" disabled={busy}>Save and activate</Button>
         {(state.ready || state.has_key) && (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => clearKey.mutate()}>Clear key</Button>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => {
+            if (window.confirm(`Clear the ${label.toLowerCase()} configuration and its stored key?`)) clearConfiguration.mutate();
+          }}>Clear configuration</Button>
         )}
       </div>
       {messages && (

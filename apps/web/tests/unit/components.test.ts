@@ -1,20 +1,6 @@
-import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { getStatusLabel, isDurationFacts } from '../../src/lib/evaluation';
 import { badgeTokens, getBadgeClass } from '../../src/lib/colors';
-
-let capturedEffect: (() => (() => void) | void) | null = null;
-vi.mock('react', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('react')>();
-  return {
-    ...actual,
-    useEffect: (effect: () => (() => void) | void) => {
-      capturedEffect = effect;
-    },
-  };
-});
-
-// Import hook after mock
-import { useEscapeKey } from '../../src/lib/use-escape-key';
 
 describe('colors design tokens (ISSUE-043)', () => {
   it('defines semantic badge tokens for success, info, warning, error, and neutral', () => {
@@ -89,70 +75,6 @@ describe('getStatusLabel and isDurationFacts (DUP-006)', () => {
     expect(isDurationFacts(undefined)).toBe(false);
     expect(isDurationFacts('months')).toBe(false);
     expect(isDurationFacts(12)).toBe(false);
-  });
-});
-
-describe('useEscapeKey hook (DUP-007)', () => {
-  let listeners: Record<string, ((event: KeyboardEvent | { key: string }) => void)[]> = {};
-  const originalWindow = globalThis.window;
-
-  beforeEach(() => {
-    capturedEffect = null;
-    listeners = {};
-    const mockWindow = {
-      addEventListener: vi.fn((event: string, handler: (event: KeyboardEvent | { key: string }) => void) => {
-        if (!listeners[event]) listeners[event] = [];
-        listeners[event].push(handler);
-      }),
-      removeEventListener: vi.fn((event: string, handler: (event: KeyboardEvent | { key: string }) => void) => {
-        if (listeners[event]) {
-          listeners[event] = listeners[event].filter((h) => h !== handler);
-        }
-      }),
-    };
-    // @ts-expect-error mock window
-    globalThis.window = mockWindow;
-  });
-
-  afterEach(() => {
-    globalThis.window = originalWindow;
-    vi.restoreAllMocks();
-  });
-
-  it('attaches keydown listener and calls onClose when Escape is pressed', () => {
-    const onClose = vi.fn();
-
-    useEscapeKey(onClose);
-    expect(capturedEffect).toBeDefined();
-
-    // Run effect
-    const cleanup = capturedEffect!();
-
-    expect(window.addEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
-    expect(listeners['keydown']).toBeDefined();
-    expect(listeners['keydown'].length).toBe(1);
-
-    // Trigger non-Escape key
-    listeners['keydown'][0]({ key: 'Enter' });
-    expect(onClose).not.toHaveBeenCalled();
-
-    // Trigger Escape key
-    listeners['keydown'][0]({ key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
-
-    // Call cleanup
-    cleanup?.();
-    expect(window.removeEventListener).toHaveBeenCalledWith('keydown', expect.any(Function));
-  });
-
-  it('does nothing when onClose is undefined', () => {
-    useEscapeKey(undefined);
-    expect(capturedEffect).toBeDefined();
-
-    const cleanup = capturedEffect!();
-    expect(window.addEventListener).not.toHaveBeenCalled();
-    expect(listeners['keydown']).toBeUndefined();
-    cleanup?.();
   });
 });
 

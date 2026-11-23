@@ -73,6 +73,7 @@ class Queue:
         embedding_revision: int | None = None,
         desired_input_revision: int | None = None,
         retry_terminal: bool = False,
+        retry_failed: bool = False,
     ) -> JobRead:
         if kind not in self.allowed_kinds:
             raise AppError("unknown_job_kind", 400, f"Unknown job kind: {kind}")
@@ -82,10 +83,12 @@ class Queue:
         existing = session.execute(
             select(Job).where(Job.kind == kind, Job.idempotency_key == key)
         ).scalar_one_or_none()
-        if existing is not None and (
-            not retry_terminal or existing.status in {"queued", "running"}
-        ):
-            return self._to_read(existing)
+        if existing is not None:
+            can_retry = (retry_terminal and existing.status in {"failed", "cancelled", "succeeded"}) or (
+                retry_failed and existing.status == "failed"
+            )
+            if not can_retry:
+                return self._to_read(existing)
 
         count = session.execute(
             select(func.count(Job.id)).where(Job.status.in_(["queued", "running"]))

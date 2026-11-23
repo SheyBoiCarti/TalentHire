@@ -1,6 +1,7 @@
 """T009 documents schemas and DTOs."""
 
 import uuid
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -52,3 +53,13 @@ class UploadBatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     receipts: list[UploadReceipt]
+
+
+class UploadBatchRead(UploadBatch):
+    id: uuid.UUID
+    created_at: datetime
+
+
+class UploadHistory(BaseModel):
+    items: list[UploadBatchRead]
+    next_cursor: str | None

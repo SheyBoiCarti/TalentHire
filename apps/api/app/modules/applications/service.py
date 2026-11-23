@@ -23,6 +23,7 @@ from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.candidates.service import require_active
 from app.modules.evaluation.models import Evaluation
 from app.modules.evaluation.schemas import EvaluationRead
+from app.modules.evaluation.scoring import RULE_VERSION
 from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.models import Vacancy
@@ -103,6 +104,7 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
             select(Evaluation).where(
                 Evaluation.id.in_(evaluation_ids),
                 Evaluation.embedding_generation_id == active_gen_id,
+                Evaluation.compatibility_key["rule_version"].astext == RULE_VERSION,
             )
         )
         current_by_app = {
@@ -159,6 +161,7 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
         approved_pv_id = candidate.approved_profile_version_id if candidate else None
 
         profile_id: UUID | None = None
+        indexed_evidence_count: int | None = None
         profile_status: str = "missing"
         index_status: str = "unconfigured" if active_gen_id is None else "unindexed"
 
@@ -169,6 +172,8 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
                 idx = profile_index_map.get(profile_id)
                 if idx is not None:
                     index_status = idx.state
+                    if idx.state == "ready":
+                        indexed_evidence_count = idx.expected_count
                 else:
                     index_status = "unindexed"
             else:
@@ -262,6 +267,7 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
                 profile_id=profile_id,
                 profile_status=profile_status,
                 index_status=index_status,
+                indexed_evidence_count=indexed_evidence_count,
                 current_evaluation=(
                     EvaluationRead.from_model(current_evaluation, current=True)
                     if current_evaluation else None
@@ -287,16 +293,33 @@ class ApplicationService:
     def __init__(self, factory: Callable[[], Session]) -> None:
         self.factory = factory
 
+    @staticmethod
+    def _lock_open_vacancy(session: Session, vacancy_id: UUID) -> None:
+        vacancy = session.execute(
+            select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
+        ).scalar_one_or_none()
+        if vacancy is None:
+            raise vacancy_missing_error()
+        if vacancy.status != "open":
+            raise vacancy_closed_error()
+
+    def create_and_attach(self, vacancy_id: UUID, display_name: str) -> ApplicationRead:
+        with self.factory() as session:
+            self._lock_open_vacancy(session, vacancy_id)
+            candidate = Candidate(display_name=display_name, status="active", revision=0)
+            session.add(candidate)
+            session.flush()
+            application = Application(vacancy_id=vacancy_id, candidate_id=candidate.id)
+            session.add(application)
+            session.flush()
+            result = _read(session, application)
+            session.commit()
+            return result
+
     def attach_result(self, vacancy_id: UUID, candidate_id: UUID) -> tuple[ApplicationRead, bool]:
         """Attach idempotently; the flag distinguishes HTTP 201 from 200."""
         with self.factory() as session:
-            vacancy = session.execute(
-                select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
-            ).scalar_one_or_none()
-            if vacancy is None:
-                raise vacancy_missing_error()
-            if vacancy.status != "open":
-                raise vacancy_closed_error()
+            self._lock_open_vacancy(session, vacancy_id)
             require_active(session, candidate_id, lock=True)
             inserted_id = session.execute(
                 pg_insert(Application)

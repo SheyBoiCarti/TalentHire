@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 import { reindexRefetchInterval } from '@/lib/polling';
-import { useEscapeKey } from '@/lib/use-escape-key';
+import { Dialog } from '@base-ui/react/dialog';
+import { WorkspaceDialog } from '@/components/workspace-dialog';
 
 export interface ReindexStatusRead {
   pending: number;
@@ -122,15 +123,9 @@ export function ReindexConfirmationModal({
   onCancel: () => void;
   isPending: boolean;
 }) {
-  useEscapeKey(isPending ? undefined : onCancel);
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-reindex-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-    >
-      <div className="w-full max-w-md rounded-lg border border-[#dce2d9] bg-white p-6 shadow-xl">
+    <WorkspaceDialog label="Reindexing Required" onClose={onCancel} dismissible={!isPending} size="max-w-md">
+      <div className="p-6">
         <h2 id="confirm-reindex-title" className="text-base font-semibold text-[#1e2a20]">
           Reindexing Required
         </h2>
@@ -139,14 +134,14 @@ export function ReindexConfirmationModal({
           All existing candidate evaluations will be invalidated until reindexed.
         </p>
         <div className="mt-6 flex justify-end gap-3">
-          <Button variant="outline" onClick={onCancel} disabled={isPending}>
+          <Dialog.Close render={<Button variant="outline" disabled={isPending} />}>
             Cancel
-          </Button>
+          </Dialog.Close>
           <Button onClick={onConfirm} disabled={isPending}>
             {isPending ? 'Reindexing...' : 'Confirm and Reindex'}
           </Button>
         </div>
       </div>
-    </div>
+    </WorkspaceDialog>
   );
 }

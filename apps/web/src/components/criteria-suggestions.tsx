@@ -13,6 +13,7 @@ type JobRead = components['schemas']['JobRead'];
 export interface CriteriaSuggestionsProps {
   vacancyId: string;
   description: string;
+  descriptionRevision: number;
   disabled?: boolean;
   unconfigured?: boolean;
   onCopyToEditor: (proposals: ProposedCriterion[]) => void;
@@ -21,6 +22,7 @@ export interface CriteriaSuggestionsProps {
 export function CriteriaSuggestions({
   vacancyId,
   description,
+  descriptionRevision,
   disabled = false,
   unconfigured = false,
   onCopyToEditor,
@@ -79,17 +81,19 @@ export function CriteriaSuggestions({
 
   const suggestion = suggestionsQuery.data;
   const proposals = suggestion?.draft?.proposals ?? [];
+  const stale = Boolean(suggestion && (suggestion.stale || suggestion.description_revision !== descriptionRevision));
   const isDescriptionEmpty = !description || description.trim() === '';
   const isSuggesting = requestSuggestions.isPending || activeJobId !== null;
 
   const handleCopySingle = (proposal: ProposedCriterion) => {
+    if (stale) return;
     onCopyToEditor([proposal]);
     setCopiedMessage(`Copied "${proposal.name}" to editor.`);
     setTimeout(() => setCopiedMessage(null), 3000);
   };
 
   const handleCopyAll = () => {
-    if (proposals.length === 0) return;
+    if (stale || proposals.length === 0) return;
     onCopyToEditor(proposals);
     setCopiedMessage(`Copied ${proposals.length} proposal(s) to editor.`);
     setTimeout(() => setCopiedMessage(null), 3000);
@@ -98,7 +102,7 @@ export function CriteriaSuggestions({
   return (
     <div className="grid gap-4" aria-label="Criteria Suggestions from Description">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
             disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
@@ -112,7 +116,7 @@ export function CriteriaSuggestions({
           </Button>
           {proposals.length > 0 && !isSuggesting && (
             <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
-              Suggestions ready
+              {stale ? 'Suggestions outdated' : 'Suggestions ready'}
             </span>
           )}
         </div>
@@ -121,7 +125,7 @@ export function CriteriaSuggestions({
             type="button"
             variant="outline"
             aria-label="Use suggestions"
-            disabled={disabled}
+            disabled={disabled || stale}
             onClick={handleCopyAll}
           >
             Use suggestions
@@ -147,12 +151,12 @@ export function CriteriaSuggestions({
         </p>
       )}
 
-      {suggestion?.stale === true && (
+      {stale && (
         <div
           role="alert"
           className="rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]"
         >
-          Job description was modified since these suggestions were generated.
+          Job description was modified since these suggestions were generated. Generate new suggestions to use them.
         </div>
       )}
 
@@ -184,7 +188,7 @@ export function CriteriaSuggestions({
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={disabled}
+                      disabled={disabled || stale}
                       onClick={() => handleCopySingle(proposal)}
                     >
                       Copy to Editor

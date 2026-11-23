@@ -42,7 +42,7 @@ export function CriteriaRow({
   const duration = DURATION_STRATEGIES.includes(row.strategy);
 
   return (
-    <fieldset className="grid gap-3 rounded-md border border-[#e4e9df] p-4">
+    <fieldset disabled={disabled || saving} className="grid min-w-0 gap-3 rounded-md border border-[#e4e9df] p-4">
       <legend className="px-1 text-xs font-semibold text-[#6e7f71]">{prefix}</legend>
       {row.clarifications && row.clarifications.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-md bg-[#fff8e6] p-2 text-xs text-[#8a6100]">
@@ -180,7 +180,7 @@ export function CriteriaRow({
                 max={1200}
                 step={1}
                 value={row.config.minimum_months}
-                onChange={(event) => onUpdateConfig(index, { minimum_months: Number(event.target.value) })}
+                onChange={(event) => onUpdateConfig(index, { minimum_months: Number(event.target.value), years: '' })}
               />
             </div>
             <div className="grid gap-1">

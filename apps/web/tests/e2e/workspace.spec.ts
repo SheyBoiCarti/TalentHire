@@ -37,6 +37,8 @@ test.describe('recruiter applicant workspace', () => {
     // 2. Verify readiness notice when settings are unconfigured
     await expect(page.getByText('AI settings are not fully configured')).toBeVisible();
     await expect(page.getByText('No candidates are attached to this vacancy yet.').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Upload CVs' })).toBeDisabled();
+    await expect(page.getByText(/Set up a language model/)).toBeVisible();
 
     // 3. Define and approve a criterion
     await page.getByLabel('Criterion 1 name').fill('SQL');
@@ -70,6 +72,8 @@ test.describe('recruiter applicant workspace', () => {
       },
     });
     expect(activated.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByLabel('CV files')).toBeEnabled();
 
     // 7. Test CV Ingestion with bad and valid synthetic files
     // Bad file (corrupted header / not a real PDF)
@@ -79,7 +83,7 @@ test.describe('recruiter applicant workspace', () => {
       buffer: Buffer.from('not a real pdf'),
     });
     await page.getByRole('button', { name: 'Upload CVs' }).click();
-    await expect(page.getByText('Rejected', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Rejected.*Only bundled synthetic demo CVs are accepted/)).toBeVisible();
 
     // Valid synthetic PDF
     const pdfBuffer = Buffer.from(SYNTHETIC_PDF_B64, 'base64');

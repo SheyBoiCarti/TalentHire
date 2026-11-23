@@ -1,13 +1,18 @@
 'use client';
 
 import Link from 'next/link';
+import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { JobStatus } from '@/components/job-status';
 import { MetricValue, ReviewFlags } from '@/components/evaluation-summary';
+import { ApiError, request } from '@/lib/api';
+import { jobRefetchInterval } from '@/lib/polling';
 import { badgeTokens } from '@/lib/colors';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
+type JobRead = components['schemas']['JobRead'];
 type EvaluateReceipt = components['schemas']['EvaluateReceipt'];
 
 export interface ApplicantRowProps {
@@ -39,6 +44,10 @@ export function ApplicantRow({
 }: ApplicantRowProps) {
   const ev = app.current_evaluation ?? app.latest_historical_evaluation;
 
+  const showReceipt = receipt && (
+    receipt.status !== 'queued' || (!app.current_evaluation && receipt.job_id !== app.latest_job?.id)
+  );
+
   const profileBadgeClass =
     app.profile_status === 'approved'
       ? badgeTokens.success
@@ -68,7 +77,7 @@ export function ApplicantRow({
       </td>
       <td className="p-3 font-medium text-[#183930]">
         <Link
-          href={`/candidates/${app.candidate_id}`}
+          href={`/candidates/${app.candidate_id}?vacancy_id=${app.vacancy_id}`}
           className="underline underline-offset-2 hover:text-[#245346]"
         >
           {app.candidate_display_name}
@@ -83,6 +92,9 @@ export function ApplicantRow({
         <span className={`text-xs px-2 py-0.5 rounded font-medium border ${indexBadgeClass}`}>
           {app.index_status === 'ready' ? 'Index ready' : app.index_status}
         </span>
+        {app.index_status === 'ready' && app.indexed_evidence_count === 0 && (
+          <span className="block text-[11px] text-[#68746a]">No scoreable evidence in this index</span>
+        )}
         {app.index_status === 'unconfigured' && (
           <Link
             href="/settings"
@@ -91,14 +103,7 @@ export function ApplicantRow({
             Configure
           </Link>
         )}
-        {app.index_status === 'failed' && (
-          <Link
-            href="/settings/reindex"
-            className="ml-1 text-[11px] text-[#9e4b3e] underline underline-offset-2"
-          >
-            Retry
-          </Link>
-        )}
+        {app.index_status === 'failed' && <RetryIndex vacancyId={app.vacancy_id} />}
       </td>
       <td className="p-3">
         <JobStatus jobId={app.latest_job?.id} initialJob={app.latest_job} />
@@ -175,7 +180,7 @@ export function ApplicantRow({
               {rowError}
             </span>
           )}
-          {receipt && (
+          {showReceipt && (
             <span
               aria-live="polite"
               className={`text-[11px] ${
@@ -192,5 +197,38 @@ export function ApplicantRow({
         </div>
       </td>
     </tr>
+  );
+}
+
+function RetryIndex({ vacancyId }: { vacancyId: string }) {
+  const queryClient = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => request<JobRead>('/settings/reindex/retry', { method: 'POST' }),
+  });
+  const jobId = retry.data?.id;
+  const job = useQuery({
+    queryKey: ['job', jobId],
+    queryFn: () => request<JobRead>(`/jobs/${jobId}`),
+    initialData: retry.data,
+    enabled: Boolean(jobId),
+    refetchInterval: jobRefetchInterval,
+  });
+  const status = job.data?.status;
+  useEffect(() => {
+    if (!status) return;
+    void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+    void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
+  }, [status, vacancyId, queryClient]);
+
+  const busy = retry.isPending || status === 'queued' || status === 'running';
+  return (
+    <div className="mt-1 grid gap-1">
+      <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => retry.mutate()}>
+        {busy ? 'Retrying index…' : 'Retry indexing'}
+      </Button>
+      {retry.isError && <span role="alert">{retry.error instanceof ApiError ? retry.error.message : 'Index retry failed.'}</span>}
+      {job.isError && <button type="button" className="underline" onClick={() => void job.refetch()}>Check retry status</button>}
+      {(status === 'failed' || status === 'cancelled') && <span role="alert">Index retry {status}.</span>}
+    </div>
   );
 }

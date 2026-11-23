@@ -55,6 +55,7 @@ class ApplicationRead(BaseModel):
     candidate_display_name: str
     profile_id: UUID | None = None
     profile_status: str
+    indexed_evidence_count: int | None = None
     index_status: str
     current_evaluation: EvaluationRead | None = None
     latest_historical_evaluation: EvaluationRead | None = None

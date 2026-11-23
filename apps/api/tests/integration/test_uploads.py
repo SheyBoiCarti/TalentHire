@@ -302,3 +302,32 @@ def test_unconfigured_or_closed_vacancy_returns_409(client, db_factory):
     )
     assert res_unconfigured.status_code == 409
     assert res_unconfigured.json()["error"]["code"] == "ai_not_configured"
+
+
+def test_concurrent_upload_retries_share_one_committed_batch(upload_case):
+    from concurrent.futures import ThreadPoolExecutor
+
+    c = upload_case
+    endpoint = f"/api/v1/vacancies/{c.vacancy_id}/uploads"
+    batch_id = str(uuid.uuid4())
+
+    def upload():
+        return c.client.post(
+            endpoint,
+            params={"batch_id": batch_id},
+            files=[("files", ("retry.pdf", c.pdf_bytes, "application/pdf"))],
+        )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first, second = [task.result() for task in (executor.submit(upload), executor.submit(upload))]
+    assert first.status_code == second.status_code == 202
+    assert first.json() == second.json()
+    history = c.client.get(endpoint).json()["items"]
+    assert len(history) == 1
+    assert history[0]["id"] == batch_id
+    assert history[0]["receipts"] == first.json()["receipts"]
+    assert history[0]["receipts"][0]["status"] == "accepted"
+
+    with c.factory() as session:
+        assert session.scalar(select(func.count(Candidate.id))) == 1
+        assert session.scalar(select(func.count(Document.id))) == 1

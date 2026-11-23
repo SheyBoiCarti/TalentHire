@@ -356,3 +356,24 @@ def test_404_when_candidate_is_tombstoned_or_missing(profile_case: ProfileCase):
     # HTTP routes also return 404
     resp = c.client.get(f"/api/v1/profiles/{c.profile_id}")
     assert resp.status_code == 404
+
+
+def test_review_approved_profile_repairs_unique_quote_offsets(profile_case: ProfileCase):
+    c = profile_case
+    approved = c.service.approve(c.profile_id, expected_revision=c.revision)
+    claim = c.attributes[0]
+    span = claim.evidence[0].model_copy(update={"start": 9999, "end": 10001})
+
+    corrected = c.service.correct(
+        approved.id,
+        expected_revision=approved.revision,
+        reason="Verified exact source quote",
+        attributes=[claim.model_copy(update={"evidence": [span], "confirmed": True})],
+    )
+
+    assert corrected.status == "draft"
+    assert corrected.base_approved_profile_id == approved.id
+    assert corrected.attributes[0].evidence == claim.evidence
+    assert corrected.attributes[0].confirmed
+    assert corrected.attributes[0].scoreable
+    assert c.service.get(approved.id) == approved

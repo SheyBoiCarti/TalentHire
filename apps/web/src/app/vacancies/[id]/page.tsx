@@ -47,36 +47,58 @@ function VacancyDescriptionForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ title, description, expected_revision: vacancy.revision }),
       }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['vacancy', vacancy.id], updated);
       if (onSaved) {
         onSaved('Vacancy saved.');
       } else {
         setMessage('Vacancy saved.');
       }
-      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancy.id] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancy-suggestions', vacancy.id] });
     },
     onError: (failure) => {
       if (isConflict(failure)) onConflict();
       setMessage(failure instanceof ApiError ? failure.message : 'Saving the vacancy failed.');
     },
   });
+  const changeStatus = useMutation({
+    mutationFn: () =>
+      request<VacancyRead>(`/vacancies/${vacancy.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          status: vacancy.status === 'open' ? 'closed' : 'open',
+          expected_revision: vacancy.revision,
+        }),
+      }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['vacancy', vacancy.id], updated);
+      void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      setMessage(updated.status === 'open' ? 'Vacancy reopened.' : 'Vacancy closed.');
+    },
+    onError: (failure) => {
+      if (isConflict(failure)) onConflict();
+      setMessage(failure instanceof ApiError ? failure.message : 'Changing vacancy status failed.');
+    },
+  });
+  const busy = save.isPending || changeStatus.isPending;
   return (
     <form
       className="grid gap-4 p-6"
       aria-label="Vacancy description"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!save.isPending) save.mutate();
+        if (!busy) save.mutate();
       }}
     >
       <div className="grid gap-1">
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-title">Vacancy title</label>
-        <input id="detail-title" className={inputClass} value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} required />
+        <input id="detail-title" className={inputClass} value={title} maxLength={200} disabled={busy} onChange={(event) => setTitle(event.target.value)} required />
       </div>
       <div className="grid gap-1">
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-description">Description</label>
-        <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} onChange={(event) => setDescription(event.target.value)} />
+        <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
         <p className="text-xs text-[#68746a]">Editing the description never changes approved criteria or approved evaluations.</p>
       </div>
       {message && <p role="status" className="text-sm text-[#345b43]">{message}</p>}
@@ -84,34 +106,22 @@ function VacancyDescriptionForm({
         <Button
           type="submit"
           aria-label="Save description"
-          disabled={save.isPending || title.trim() === ''}
+          disabled={busy || title.trim() === ''}
         >
           {save.isPending ? 'Saving…' : 'Save description'}
         </Button>
-        {vacancy.status === 'open' && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={save.isPending}
-            onClick={() =>
-              void request<VacancyRead>(`/vacancies/${vacancy.id}`, {
-                method: 'PATCH',
-                headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ status: 'closed', expected_revision: vacancy.revision }),
-              })
-                .then(() => {
-                  void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancy.id] });
-                  void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
-                })
-                .catch((failure: unknown) => {
-                  if (isConflict(failure)) onConflict();
-                  setMessage(failure instanceof ApiError ? failure.message : 'Closing the vacancy failed.');
-                })
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => {
+            if (vacancy.status === 'closed' || window.confirm('Close this vacancy? You can reopen it at any time.')) {
+              changeStatus.mutate();
             }
-          >
-            Close vacancy
-          </Button>
-        )}
+          }}
+        >
+          {vacancy.status === 'open' ? 'Close vacancy' : 'Reopen vacancy'}
+        </Button>
       </div>
     </form>
   );
@@ -178,12 +188,12 @@ export default function VacancyWorkspacePage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ criteria, expected_revision: expectedRevision }),
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setConflict(false);
       setPopulatedProposals(null);
       setMessage('Criteria draft saved.');
-      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
@@ -192,18 +202,18 @@ export default function VacancyWorkspacePage() {
   });
 
   const approve = useMutation({
-    mutationFn: ({ versionId, expectedRevision }: { versionId: string; expectedRevision: number }) =>
-      request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/${versionId}/approve`, {
+    mutationFn: ({ criteria, expectedRevision }: { criteria: Criterion[]; expectedRevision: number }) =>
+      request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/draft/approve`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ expected_revision: expectedRevision }),
+        body: JSON.stringify({ criteria, expected_revision: expectedRevision }),
       }),
-    onSuccess: () => {
+    onSuccess: async () => {
       setConflict(false);
       setPopulatedProposals(null);
       setMessage('Criteria approved and made immutable.');
-      void queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
     },
     onError: (failure) => {
@@ -229,18 +239,12 @@ export default function VacancyWorkspacePage() {
   });
 
   const createAndAttach = useMutation({
-    mutationFn: async () => {
-      const candidate = await request<CandidateRead>('/candidates', {
+    mutationFn: () =>
+      request<ApplicationRead>(`/vacancies/${vacancyId}/applications/new-candidate`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ display_name: newCandidate }),
-      });
-      return request<ApplicationRead>(`/vacancies/${vacancyId}/applications`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ candidate_id: candidate.id }),
-      });
-    },
+      }),
     onSuccess: (application) => {
       setNewCandidate('');
       setSelectedCandidate(application.candidate_id);
@@ -277,7 +281,7 @@ export default function VacancyWorkspacePage() {
         <p className="lede">
           {data
             ? `${data.status === 'open' ? 'Open' : 'Closed'} · revision ${data.revision} · ${data.active_criteria ? `approved criteria v${data.active_criteria.ordinal}` : 'no approved criteria'}`
-            : 'Loading the local vacancy record…'}
+            : vacancy.isPending ? 'Loading the local vacancy record…' : null}
         </p>
       </section>
       {conflict && (
@@ -287,7 +291,7 @@ export default function VacancyWorkspacePage() {
         </p>
       )}
       {message && <p role="status" className="mb-6 text-sm text-[#345b43]">{message}</p>}
-      {unconfigured && (
+      {unconfigured && data?.status === 'open' && (
         <section className="workspace-card mb-6" aria-label="AI settings notice">
           <div className="p-6 text-sm text-[#68746a]">
             AI settings are not fully configured. Manual vacancy editing, criteria approval and candidate linking stay available.{' '}
@@ -304,7 +308,7 @@ export default function VacancyWorkspacePage() {
         <>
           <section className="workspace-card mb-8" aria-labelledby="vacancy-details">
             <div className="card-heading"><span className="section-index">01 / DESCRIPTION</span><span className="phase-label">Description revision {data.description_revision}</span></div>
-            <VacancyDescriptionForm key={data.revision} vacancy={data} onConflict={() => setConflict(true)} onSaved={(msg) => setMessage(msg)} />
+            <VacancyDescriptionForm key={JSON.stringify([data.id, data.title, data.description_revision])} vacancy={data} onConflict={() => setConflict(true)} onSaved={(msg) => setMessage(msg)} />
           </section>
 
           <section className="workspace-card mb-8" aria-labelledby="criteria-title">
@@ -315,6 +319,7 @@ export default function VacancyWorkspacePage() {
               <CriteriaSuggestions
                 vacancyId={vacancyId}
                 description={data.description}
+                descriptionRevision={data.description_revision}
                 disabled={data.status !== 'open'}
                 unconfigured={!settings.data?.llm.ready}
                 onCopyToEditor={(proposals) => {
@@ -331,15 +336,10 @@ export default function VacancyWorkspacePage() {
                 onSave={async (criteria, expectedRevision) => {
                   await saveDraft.mutateAsync({ criteria, expectedRevision });
                 }}
-                onApprove={async (criteria) => {
-                  const freshVacancy = await request<VacancyRead>(`/vacancies/${vacancyId}`);
-                  const draft = await request<CriteriaRead>(`/vacancies/${vacancyId}/criteria/draft`, {
-                    method: 'PUT',
-                    headers: { 'content-type': 'application/json' },
-                    body: JSON.stringify({ criteria, expected_revision: freshVacancy.revision }),
-                  });
-                  await approve.mutateAsync({ versionId: draft.id, expectedRevision: freshVacancy.revision + 1 });
+                onApprove={async (criteria, expectedRevision) => {
+                  await approve.mutateAsync({ criteria, expectedRevision });
                 }}
+                descriptionRevision={data.description_revision}
                 populatedProposals={populatedProposals}
                 onPopulatedProposalsConsumed={() => setPopulatedProposals(null)}
               />
@@ -397,6 +397,7 @@ export default function VacancyWorkspacePage() {
               <UploadPanel
                 vacancyId={vacancyId}
                 disabled={data.status !== 'open'}
+                llmReady={settings.data?.llm.ready === true}
                 onUploadSuccess={() => {
                   void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
                   void queryClient.invalidateQueries({ queryKey: ['candidates'] });
@@ -425,7 +426,7 @@ export default function VacancyWorkspacePage() {
                   aria-label="Create candidate"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (newCandidate.trim() !== '' && !createAndAttach.isPending) createAndAttach.mutate();
+                    if (data.status === 'open' && newCandidate.trim() !== '' && !createAndAttach.isPending) createAndAttach.mutate();
                   }}
                 >
                   <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="new-candidate-name">New candidate name</label>
@@ -439,10 +440,19 @@ export default function VacancyWorkspacePage() {
                 <ul className="grid gap-2" aria-label="Attached candidates">
                   {applications.data.map((application) => (
                     <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ede5] pt-2 text-sm">
-                      <Link href={`/candidates/${application.candidate_id}`} className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]">
+                      <Link href={`/candidates/${application.candidate_id}?vacancy_id=${vacancyId}`} className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]">
                         {application.candidate_display_name}
                       </Link>
-                      <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
+                        <Link
+                          href={`/candidates/${application.candidate_id}?vacancy_id=${vacancyId}#candidate-removal`}
+                          className="text-xs font-semibold text-[#9e4b3e] underline underline-offset-2"
+                          aria-label={`Remove candidate ${application.candidate_display_name}`}
+                        >
+                          Remove candidate
+                        </Link>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -454,7 +464,7 @@ export default function VacancyWorkspacePage() {
                     vacancy={data}
                     applications={applications.data}
                     activeEmbeddingGenerationId={
-                      settings.isSuccess && !settings.isFetching ? settings.data.active_generation_id : null
+                      settings.isSuccess ? settings.data.active_generation_id : null
                     }
                   />
                 </div>

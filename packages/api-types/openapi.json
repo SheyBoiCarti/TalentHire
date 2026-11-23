@@ -97,6 +97,17 @@
             "title": "Index Status",
             "type": "string"
           },
+          "indexed_evidence_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indexed Evidence Count"
+          },
           "latest_historical_evaluation": {
             "anyOf": [
               {
@@ -2885,6 +2896,63 @@
         "title": "UploadBatch",
         "type": "object"
       },
+      "UploadBatchRead": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "receipts": {
+            "items": {
+              "$ref": "#/components/schemas/UploadReceipt"
+            },
+            "title": "Receipts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "receipts",
+          "id",
+          "created_at"
+        ],
+        "title": "UploadBatchRead",
+        "type": "object"
+      },
+      "UploadHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UploadBatchRead"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "UploadHistory",
+        "type": "object"
+      },
       "UploadReceipt": {
         "additionalProperties": false,
         "properties": {
@@ -4648,6 +4716,59 @@
         ]
       }
     },
+    "/api/v1/vacancies/{vacancy_id}/applications/new-candidate": {
+      "post": {
+        "operationId": "create_and_attach_candidate_api_v1_vacancies__vacancy_id__applications_new_candidate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CandidateCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create And Attach Candidate",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
     "/api/v1/vacancies/{vacancy_id}/criteria/draft": {
       "put": {
         "operationId": "save_draft_api_v1_vacancies__vacancy_id__criteria_draft_put",
@@ -4696,6 +4817,59 @@
           }
         },
         "summary": "Save Draft",
+        "tags": [
+          "vacancies"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{vacancy_id}/criteria/draft/approve": {
+      "post": {
+        "operationId": "approve_editor_api_v1_vacancies__vacancy_id__criteria_draft_approve_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriteriaDraftWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CriteriaRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approve Editor",
         "tags": [
           "vacancies"
         ]
@@ -4857,6 +5031,76 @@
       }
     },
     "/api/v1/vacancies/{vacancy_id}/uploads": {
+      "get": {
+        "operationId": "list_uploads_api_v1_vacancies__vacancy_id__uploads_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 512,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Uploads",
+        "tags": [
+          "documents"
+        ]
+      },
       "post": {
         "operationId": "upload_documents_api_v1_vacancies__vacancy_id__uploads_post",
         "parameters": [
@@ -4868,6 +5112,23 @@
               "format": "uuid",
               "title": "Vacancy Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "batch_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Batch Id"
             }
           }
         ],

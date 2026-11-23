@@ -387,3 +387,50 @@ def test_exact_match_takes_precedence_over_semantic_only_in_context():
     assert res.points == 100
     assert res.reasons == ("individual_contribution",)
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
+
+
+@pytest.mark.parametrize("kind", ["employment", "project"])
+def test_nested_work_skill_uses_cited_evidence_without_upgrading_a_bare_claim(kind):
+    exemplar = skill("SQL").model_copy(
+        update={"kind": kind, "facts": {"skills": ["SQL"]}}
+    )
+    result_attributed = assess_fact(sql_context_criterion(), [exemplar])
+    assert result_attributed.reasons == ("individual_contribution",)
+    assert result_attributed.evidence_ids == (str(exemplar.id),)
+
+    bare = exemplar.model_copy(update={
+        "claim_context": ClaimContext(claim_type="self_reported_claim", responsibility="individual")
+    })
+    assert assess_fact(sql_context_criterion(), [bare]).reasons == ("claim_without_context",)
+
+    unrelated = exemplar.model_copy(update={"evidence": skill("Python").evidence})
+    assert assess_fact(sql_context_criterion(), [unrelated]).reasons == ("no_evidence",)
+
+
+def test_work_record_citing_a_separate_skills_list_cannot_demonstrate_that_skill():
+    claim = skill("SQL").model_copy(update={
+        "kind": "employment",
+        "facts": {"skills": ["SQL"]},
+        "evidence": [
+            EvidenceSpan(
+                block_id="block-0", start=0, end=30,
+                excerpt="I wrote Python services. Skills: SQL.",
+            ),
+        ],
+    })
+    assert assess_fact(sql_context_criterion(), [claim]).reasons == ("claim_without_context",)
+
+
+
+def test_legacy_employment_claim_keeps_explicit_first_person_work_evidence():
+    claim = skill("SQL", claim_type="self_reported_claim").model_copy(update={
+        "kind": "employment",
+        "facts": {"skills": ["SQL"]},
+        "evidence": [
+            EvidenceSpan(
+                block_id="block-0", start=0, end=len("I wrote SQL queries for reporting."),
+                excerpt="I wrote SQL queries for reporting.",
+            ),
+        ],
+    })
+    assert assess_fact(sql_context_criterion(), [claim]).reasons == ("individual_contribution",)

@@ -31,17 +31,25 @@ class HTTPProvider:
             [{"id": b.id, "text": b.text} for b in request.blocks], ensure_ascii=False
         )
         native = self.config.provider not in {"custom", "anthropic"}
+        # Some models include reasoning alongside their final answer. Bound the
+        # whole response while allowing room for both at higher token budgets.
+        response_limit = min(262_144, max(32_768, request.max_output_tokens * 16))
         for attempt in range(2):
-            path, payload = self._request(instruction, text, definition, native=native)
+            path, payload = self._request(
+                instruction, text, definition, native=native, max_output_tokens=request.max_output_tokens
+            )
             try:
-                response = self.transport.post(path, payload, limit=32_768)
+                response = self.transport.post(path, payload, limit=response_limit)
             except ProviderError as error:
                 if not error.schema_mode_unsupported or not native:
                     raise
                 # Same endpoint/model, JSON prompt fallback if native schema mode is unavailable.
                 native = False
-                path, payload = self._request(instruction, text, definition, native=False)
-                response = self.transport.post(path, payload, limit=32_768)
+                path, payload = self._request(
+                    instruction, text, definition, native=False,
+                    max_output_tokens=request.max_output_tokens,
+                )
+                response = self.transport.post(path, payload, limit=response_limit)
             try:
                 content = self._content(response)
                 if not isinstance(content, str):
@@ -80,7 +88,8 @@ class HTTPProvider:
         raise ProviderError("invalid_output")
 
     def _request(
-        self, system: str, text: str, definition: dict[str, Any], *, native: bool = True
+        self, system: str, text: str, definition: dict[str, Any], *,
+        native: bool = True, max_output_tokens: int = 4096
     ) -> tuple[str, dict[str, Any]]:
         provider = self.config.provider
         model = self.config.model
@@ -88,11 +97,11 @@ class HTTPProvider:
             return "/v1/messages", {
                 "model": model,
                 "system": system,
-                "max_tokens": 4096,
+                "max_tokens": max_output_tokens,
                 "messages": [{"role": "user", "content": text}],
             }
         if provider == "gemini":
-            generation: dict[str, Any] = {"maxOutputTokens": 4096}
+            generation: dict[str, Any] = {"maxOutputTokens": max_output_tokens}
             if native:
                 generation.update(
                     responseMimeType="application/json", responseJsonSchema=definition
@@ -107,7 +116,7 @@ class HTTPProvider:
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": text}],
         }
         if provider == "ollama":
-            payload.update(stream=False, options={"num_predict": 4096})
+            payload.update(stream=False, options={"num_predict": max_output_tokens})
             if native:
                 payload["format"] = definition
             return "/api/chat", payload
@@ -116,7 +125,7 @@ class HTTPProvider:
                 "type": "json_schema",
                 "json_schema": {"name": "structured_output", "strict": True, "schema": definition},
             }
-        payload["max_completion_tokens" if provider == "openai" else "max_tokens"] = 4096
+        payload["max_completion_tokens" if provider == "openai" else "max_tokens"] = max_output_tokens
         return "/chat/completions", payload
 
     def _content(self, response: dict[str, Any]) -> str:
@@ -130,7 +139,10 @@ class HTTPProvider:
             )
         if self.config.provider == "ollama":
             return response["message"]["content"]  # type: ignore[no-any-return]
-        return response["choices"][0]["message"]["content"]  # type: ignore[no-any-return]
+        choice = response["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise ValueError("Generation reached the output token limit")
+        return choice["message"]["content"]  # type: ignore[no-any-return]
 
     @staticmethod
     def _usage(response: dict[str, Any]) -> dict[str, int]:

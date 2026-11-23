@@ -722,3 +722,26 @@ def test_host_gateway_local_resolution_policy(monkeypatch, address, allowed):
     else:
         with pytest.raises(ProviderError):
             EndpointPolicy(cfg).resolve()
+
+
+def test_long_reasoning_response_retries_truncated_answer():
+    from dataclasses import replace
+
+    cfg = config("custom")
+    seen = []
+
+    def handle(request):
+        seen.append(json.loads(request.content))
+        response = wire("custom")
+        choice = response["choices"][0]
+        choice["finish_reason"] = "length" if len(seen) == 1 else "stop"
+        choice["message"]["reasoning_content"] = "reasoning " * 9000
+        if len(seen) == 1:
+            choice["message"]["content"] = '{"ok":false}'
+        return httpx.Response(200, json=response)
+
+    request = replace(REQUEST, max_output_tokens=16_384)
+    result = HTTPProvider(cfg, transport(cfg, handle)).generate_structured_output(request, Answer)
+    assert result.value.ok
+    assert len(seen) == 2
+    assert all(item["max_tokens"] == 16_384 for item in seen)

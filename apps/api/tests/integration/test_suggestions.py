@@ -471,3 +471,39 @@ def test_closed_vacancy_and_empty_description_rejected(suggestion_case):
     resp_closed = c.client.post(f"/api/v1/vacancies/{c.vacancy.id}/suggestions")
     assert resp_closed.status_code == 409
     assert resp_closed.json()["error"]["code"] == "vacancy_closed"
+
+
+def test_suggestion_recovers_offsets_for_unique_exact_excerpt(suggestion_case):
+    c = suggestion_case
+    vacancy = c.update_description("Résumé review requires SQL.")
+    proposal = ProposedCriterion(
+        name="SQL",
+        evaluation_strategy="skill_presence",
+        evaluation_config={"skill": "SQL"},
+        source=SourceSpan(
+            block_id=f"description:{vacancy.description_revision}",
+            start=25,
+            end=28,
+            excerpt="SQL",
+        ),
+    )
+    provider = MockSuggestionProvider(SuggestionDraft(proposals=[proposal]))
+    job = c.run_suggestion(provider=provider)
+
+    assert job.status == "succeeded"
+    assert len(provider.calls) == 1
+    response = c.client.get(f"/api/v1/vacancies/{vacancy.id}/suggestions")
+    assert response.status_code == 200
+    span = response.json()["draft"]["proposals"][0]["source"]
+    assert (span["start"], span["end"]) == (23, 26)
+
+
+def test_request_suggestions_requeues_a_failed_job(suggestion_case):
+    c = suggestion_case
+    failed = c.run_suggestion(provider=MockSuggestionProvider(object()))
+    assert failed.status == "failed"
+
+    retried = c.run_suggestion()
+    assert retried.id == failed.id
+    assert retried.status == "succeeded"
+    assert retried.safe_error is None

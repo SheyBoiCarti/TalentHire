@@ -33,26 +33,23 @@ export function ReviewActions({
     queryFn: () => request<ReviewRead[]>(`/applications/${applicationId}/reviews`),
   });
 
+  const isChangingStatus =
+    decision !== 'note_only' &&
+    ((decision === 'shortlist' && currentShortlist !== true) ||
+      (decision === 'reject' && currentShortlist !== false));
+
+  const history = reviewsQuery.data ?? [];
+  const canSave = isChangingStatus ? Boolean(reason.trim()) : Boolean(note.trim());
+
   const submitReview = useMutation({
     mutationFn: () => {
-      let shortlistedVal: boolean | null = null;
-      if (decision === 'shortlist') shortlistedVal = true;
-      if (decision === 'reject') shortlistedVal = false;
-      if (decision === 'note_only') shortlistedVal = null;
-
-      const isChanging =
-        shortlistedVal !== null &&
-        (currentShortlist === null || currentShortlist === undefined || currentShortlist !== shortlistedVal);
-
-      if (isChanging && !reason.trim()) {
-        throw new Error('Reason is required when changing shortlist status.');
-      }
+      const shortlisted = isChangingStatus ? decision === 'shortlist' : null;
 
       return request<ReviewRead>(`/applications/${applicationId}/review`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          shortlisted: shortlistedVal,
+          shortlisted,
           note,
           reason,
         }),
@@ -80,12 +77,7 @@ export function ReviewActions({
     },
   });
 
-  const isChangingStatus =
-    decision !== 'note_only' &&
-    ((decision === 'shortlist' && currentShortlist !== true) ||
-      (decision === 'reject' && currentShortlist !== false));
 
-  const history = reviewsQuery.data ?? [];
 
   return (
     <section className="grid gap-4 rounded-lg border border-[#e5ebe2] bg-white p-4" aria-label="Manual review">
@@ -97,7 +89,7 @@ export function ReviewActions({
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!submitReview.isPending) {
+          if (!submitReview.isPending && canSave) {
             submitReview.mutate();
           }
         }}
@@ -136,7 +128,7 @@ export function ReviewActions({
                 onChange={() => setDecision('note_only')}
                 className="text-[#6e7f71] focus:ring-[#6e7f71]"
               />
-              <span className="text-[#6e7f71]">Note only (Clear / preserve status)</span>
+              <span className="text-[#6e7f71]">Note only</span>
             </label>
           </div>
         </fieldset>
@@ -189,13 +181,21 @@ export function ReviewActions({
           <Button
             type="submit"
             size="sm"
-            disabled={submitReview.isPending || (isChangingStatus && !reason.trim())}
+            disabled={submitReview.isPending || !canSave}
           >
             {submitReview.isPending ? 'Saving…' : 'Save decision & note'}
           </Button>
         </div>
       </form>
 
+      {reviewsQuery.isError && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <p role="alert" className="text-[#9e4b3e]">Could not load review history.</p>
+          <Button type="button" size="xs" variant="outline" disabled={reviewsQuery.isFetching} onClick={() => void reviewsQuery.refetch()}>
+            Retry history
+          </Button>
+        </div>
+      )}
       {history.length > 0 && (
         <div className="border-t border-[#e5ebe2] pt-3">
           <h4 className="mb-2 text-xs font-semibold text-[#6e7f71]">Review History ({history.length})</h4>

@@ -59,6 +59,7 @@ export type Row = {
   weight: number;
   config: EditorConfig;
   clarifications?: string[];
+  sourceDescriptionRevision?: number;
 };
 
 function emptyConfig(): EditorConfig {
@@ -264,6 +265,7 @@ export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Ro
 export function CriteriaEditor({
   initial,
   expectedRevision,
+  descriptionRevision,
   disabled,
   onSave,
   onApprove,
@@ -274,6 +276,7 @@ export function CriteriaEditor({
 }: {
   initial: Criterion[];
   expectedRevision: number;
+  descriptionRevision: number;
   disabled?: boolean;
   onSave: (criteria: Criterion[], expectedRevision: number) => Promise<void>;
   onApprove?: (criteria: Criterion[], expectedRevision: number) => Promise<void>;
@@ -295,9 +298,11 @@ export function CriteriaEditor({
       appliedProposalsRef.current = populatedProposals;
       setRows((prev) => {
         const isBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].config.skill.trim();
-        const newRows = populatedProposals.map((p, idx) =>
-          fromProposal(p, isBlank ? idx : prev.length + idx),
-        );
+        const newRows = populatedProposals.map((proposal, index) => ({
+          ...fromProposal(proposal, isBlank ? index : prev.length + index),
+          id: newId(),
+          sourceDescriptionRevision: descriptionRevision,
+        }));
         return isBlank ? newRows : [...prev, ...newRows];
       });
       if (populatedProposals.length > 0) {
@@ -306,12 +311,18 @@ export function CriteriaEditor({
     } else if (!populatedProposals) {
       appliedProposalsRef.current = null;
     }
-  }, [populatedProposals]);
+  }, [populatedProposals, descriptionRevision]);
 
   const [localError, setLocalError] = useState<string | null>(null);
   const activeTotal = useMemo(
     () => rows.filter((r) => r.priority !== 'optional' || r.weight > 0).reduce((sum, r) => sum + r.weight, 0),
     [rows],
+  );
+  const isOutdatedCopy = (row: Row) =>
+    row.sourceDescriptionRevision !== undefined && row.sourceDescriptionRevision !== descriptionRevision;
+  const staleCopy = rows.some(isOutdatedCopy);
+  const invalidYears = rows.some(
+    (row) => DURATION_STRATEGIES.includes(row.strategy) && row.config.years !== '' && monthsFromYears(row.config.years) === null,
   );
   const overlapping = useMemo(() => {
     const seen = new Map<string, number>();
@@ -334,8 +345,9 @@ export function CriteriaEditor({
     );
   };
 
-  const submit = async () => {
+  const submit = async (approving = false) => {
     setLocalError(null);
+    if (invalidYears || staleCopy) return;
     if (activeTotal !== 100) {
       setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
       return;
@@ -348,34 +360,7 @@ export function CriteriaEditor({
       setLocalError('Every criterion needs a name.');
       return;
     }
-    if (
-      rows.some(
-        (row) =>
-          DURATION_STRATEGIES.includes(row.strategy) &&
-          (row.config.accepted_work_types.length === 0 || !Number.isInteger(row.config.minimum_months)),
-      )
-    ) {
-      setLocalError('Duration criteria need whole months and at least one accepted work type.');
-      return;
-    }
-    try {
-      await onSave(rows.map(toCriterion), expectedRevision);
-    } catch (failure) {
-      setLocalError(failure instanceof Error ? failure.message : 'Saving the criteria draft failed.');
-    }
-  };
-
-  const submitApprove = async () => {
-    setLocalError(null);
-    if (activeTotal !== 100) {
-      setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
-      return;
-    }
-    if (rows.some((row) => (row.priority !== 'optional' || row.weight > 0) && row.weight <= 0)) {
-      setLocalError('Active criteria (mandatory and preferred) must have a positive weight.');
-      return;
-    }
-    if (overlapping.length > 0) {
+    if (approving && overlapping.length > 0) {
       setLocalError(`Duplicate skills detected: ${overlapping.join(', ')}. Combine them into one criterion.`);
       return;
     }
@@ -389,12 +374,11 @@ export function CriteriaEditor({
       setLocalError('Duration criteria need whole months and at least one accepted work type.');
       return;
     }
+    const action = approving ? onApprove : onSave;
     try {
-      if (onApprove) {
-        await onApprove(rows.map(toCriterion), expectedRevision);
-      }
+      await action?.(rows.map(toCriterion), expectedRevision);
     } catch (failure) {
-      setLocalError(failure instanceof Error ? failure.message : 'Approving criteria failed.');
+      setLocalError(failure instanceof Error ? failure.message : 'Saving criteria failed.');
     }
   };
 
@@ -426,18 +410,31 @@ export function CriteriaEditor({
           onRemove={(idx) => setRows((current) => current.filter((_, position) => position !== idx))}
         />
       ))}
+      {staleCopy && (
+        <div className="grid justify-items-start gap-2">
+          <p role="alert" className="text-sm text-[#9e4b3e]">
+            The description changed after you copied suggestions.
+          </p>
+          <Button type="button" variant="outline" onClick={() => {
+            const remaining = rows.filter((row) => !isOutdatedCopy(row));
+            setRows(remaining.length ? remaining : [newRow()]);
+          }}>
+            Remove outdated suggestions
+          </Button>
+        </div>
+      )}
       {(localError || error) && (
         <p role="alert" className="text-sm text-[#9e4b3e]">{localError ?? error}</p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="button" disabled={disabled || saving} onClick={() => void submit()}>
+        <Button type="button" disabled={disabled || saving || invalidYears || staleCopy} onClick={() => void submit()}>
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
         {onApprove && (
           <Button
             type="button"
-            disabled={disabled || saving || activeTotal !== 100}
-            onClick={() => void submitApprove()}
+            disabled={disabled || saving || activeTotal !== 100 || invalidYears || staleCopy}
+            onClick={() => void submit(true)}
           >
             {saving ? 'Approving…' : 'Approve criteria'}
           </Button>

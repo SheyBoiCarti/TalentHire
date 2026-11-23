@@ -87,6 +87,17 @@ def save_draft(
     )
 
 
+@router.post("/vacancies/{vacancy_id}/criteria/draft/approve", response_model=CriteriaRead)
+def approve_editor(
+    vacancy_id: UUID,
+    payload: CriteriaDraftWrite,
+    service: Annotated[VacancyService, Depends(get_vacancy_service)],
+) -> CriteriaRead:
+    return service.approve_editor(
+        vacancy_id, criteria=payload.criteria, expected_revision=payload.expected_revision
+    )
+
+
 @router.post(
     "/vacancies/{vacancy_id}/criteria/{version_id}/approve", response_model=CriteriaRead
 )

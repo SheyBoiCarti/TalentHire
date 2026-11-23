@@ -181,42 +181,70 @@ class VacancyService:
             session.commit()
             return self._read(session, vacancy)
 
+    def _lock_open(self, session: Session, vacancy_id: UUID, expected_revision: int) -> Vacancy:
+        vacancy = session.scalar(
+            select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
+        )
+        if vacancy is None:
+            raise NOT_FOUND
+        if vacancy.status != "open":
+            raise CLOSED
+        if vacancy.revision != expected_revision:
+            raise STALE
+        return vacancy
+
+    def _write_draft(
+        self, session: Session, vacancy: Vacancy, criteria: builtins.list[Criterion]
+    ) -> CriteriaVersion:
+        payload = [criterion.model_dump(mode="json") for criterion in _validated(criteria)]
+        latest = session.scalar(
+            select(CriteriaVersion)
+            .where(CriteriaVersion.vacancy_id == vacancy.id)
+            .order_by(CriteriaVersion.ordinal.desc())
+            .limit(1)
+            .with_for_update()
+        )
+        if latest is not None and latest.status == "draft":
+            latest.criteria = payload
+            latest.revision += 1
+            return latest
+
+        version = CriteriaVersion(
+            vacancy_id=vacancy.id,
+            ordinal=(latest.ordinal + 1) if latest is not None else 1,
+            status="draft",
+            revision=0,
+            criteria=payload,
+        )
+        session.add(version)
+        session.flush()
+        return version
+
+    def _approve_version(self, session: Session, vacancy: Vacancy, version: CriteriaVersion) -> None:
+        version.status = "approved"
+        version.approved_at = datetime.now(UTC)
+        version.revision += 1
+        vacancy.active_criteria_version_id = version.id
+        vacancy.revision += 1
+        invalidate_applications(session, vacancy_id=vacancy.id)
+
     def save_draft(
         self, vacancy_id: UUID, *, criteria: builtins.list[Criterion], expected_revision: int
     ) -> CriteriaRead:
-        validated = _validated(criteria)
-        payload = [criterion.model_dump(mode="json") for criterion in validated]
         with self.factory() as session:
-            vacancy = session.execute(
-                select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
-            ).scalar_one_or_none()
-            if vacancy is None:
-                raise NOT_FOUND
-            if vacancy.status != "open":
-                raise CLOSED
-            if vacancy.revision != expected_revision:
-                raise STALE
-            latest = session.execute(
-                select(CriteriaVersion)
-                .where(CriteriaVersion.vacancy_id == vacancy_id)
-                .order_by(CriteriaVersion.ordinal.desc())
-                .limit(1)
-                .with_for_update()
-            ).scalar_one_or_none()
-            if latest is not None and latest.status == "draft":
-                latest.criteria = payload
-                latest.revision += 1
-                version = latest
-            else:
-                version = CriteriaVersion(
-                    vacancy_id=vacancy_id,
-                    ordinal=(latest.ordinal + 1) if latest is not None else 1,
-                    status="draft",
-                    revision=0,
-                    criteria=payload,
-                )
-                session.add(version)
+            vacancy = self._lock_open(session, vacancy_id, expected_revision)
+            version = self._write_draft(session, vacancy, criteria)
             vacancy.revision += 1
+            session.commit()
+            return _criteria_read(version)
+
+    def approve_editor(
+        self, vacancy_id: UUID, *, criteria: builtins.list[Criterion], expected_revision: int
+    ) -> CriteriaRead:
+        with self.factory() as session:
+            vacancy = self._lock_open(session, vacancy_id, expected_revision)
+            version = self._write_draft(session, vacancy, criteria)
+            self._approve_version(session, vacancy, version)
             session.commit()
             return _criteria_read(version)
 
@@ -224,27 +252,13 @@ class VacancyService:
         self, vacancy_id: UUID, version_id: UUID, *, expected_revision: int
     ) -> CriteriaRead:
         with self.factory() as session:
-            vacancy = session.execute(
-                select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
-            ).scalar_one_or_none()
-            if vacancy is None:
-                raise NOT_FOUND
-            if vacancy.status != "open":
-                raise CLOSED
-            if vacancy.revision != expected_revision:
-                raise STALE
+            vacancy = self._lock_open(session, vacancy_id, expected_revision)
             version = self._version(session, version_id, vacancy_id, lock=True)
             if version is None:
                 raise AppError("not_found", 404, "Criteria version not found")
             if version.status != "draft":
                 raise NOT_DRAFT
             _validated_stored(version.criteria)
-            version.status = "approved"
-            version.approved_at = datetime.now(UTC)
-            version.revision += 1
-            vacancy.active_criteria_version_id = version.id
-            vacancy.revision += 1
-            # New approved criteria change desired inputs for the whole vacancy.
-            invalidate_applications(session, vacancy_id=vacancy_id)
+            self._approve_version(session, vacancy, version)
             session.commit()
             return _criteria_read(version)

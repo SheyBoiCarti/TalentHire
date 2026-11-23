@@ -9,7 +9,8 @@ import { ExperienceBreakdown } from '@/components/experience-breakdown';
 import { ReviewActions } from '@/components/review-actions';
 import { ApiError, request } from '@/lib/api';
 import { getStatusLabel, isDurationFacts } from '@/lib/evaluation';
-import { useEscapeKey } from '@/lib/use-escape-key';
+import { Dialog } from '@base-ui/react/dialog';
+import { WorkspaceDialog } from '@/components/workspace-dialog';
 
 type ApplicationRead = components['schemas']['ApplicationRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
@@ -25,8 +26,6 @@ export interface EvaluationDetailProps {
 }
 
 export function EvaluationDetail({ application, vacancyId, historical, onClose }: EvaluationDetailProps) {
-  useEscapeKey(onClose);
-
   const ev = historical
     ? application.latest_historical_evaluation
     : application.current_evaluation ?? application.latest_historical_evaluation;
@@ -65,21 +64,15 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
   }, [ev]);
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={`Evaluation details for ${application.candidate_display_name}`}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-    >
-      <div className="relative flex max-h-[90vh] w-full max-w-4xl flex-col rounded-lg border border-[#e5ebe2] bg-white shadow-xl">
+    <WorkspaceDialog label={`Evaluation details for ${application.candidate_display_name}`} onClose={onClose}>
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-[#e5ebe2] p-4">
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e5ebe2] p-4">
           <div>
             <h2 className="text-lg font-semibold text-[#183930]">
               {application.candidate_display_name} — Evaluation Details
             </h2>
             <p className="text-xs text-[#6e7f71]">
-              Application ID: <span className="font-mono">{application.id}</span> · Status:{' '}
+              Application ID: <span className="font-mono [overflow-wrap:anywhere]">{application.id}</span> · Status:{' '}
               <span className="font-medium text-[#245346]">{application.profile_status}</span>
             </p>
           </div>
@@ -94,25 +87,21 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
                 Original Document
               </a>
             )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={onClose}
-              aria-label="Close details"
+            <Dialog.Close
+              render={<Button type="button" variant="outline" size="sm" aria-label="Close details" />}
             >
               Close (Esc)
-            </Button>
+            </Dialog.Close>
           </div>
         </header>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto p-6 grid gap-6">
+        <div className="grid flex-1 gap-6 overflow-y-auto p-4 sm:p-6">
           {/* Aggregate Metrics Header */}
           {ev ? (
             <div className="grid gap-3 rounded-lg border border-[#e5ebe2] bg-[#fafcf9] p-4">
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="grid grid-cols-3 gap-6">
+                <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:grid-cols-3 sm:gap-6">
                   <div>
                     <span className="block text-xs font-semibold text-[#6e7f71]">Assessed Match</span>
                     <MetricValue
@@ -213,9 +202,15 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
                       {/* Evidence Spans / Source Excerpts */}
                       {evidenceIds.length > 0 && (
                         <div className="mt-2 grid gap-1.5 border-t border-[#e5ebe2] pt-2">
-                          <span className="font-semibold text-[#245346]">
-                            Source Excerpts & Locations ({evidenceIds.length}):
-                          </span>
+                          {reasons.includes('semantic_only') ? (
+                            <p className="text-[#68746a]">
+                              Similarity search excerpts for manual review. They may be unrelated to this criterion and earned no points.
+                            </p>
+                          ) : (
+                            <span className="font-semibold text-[#245346]">
+                              Source Excerpts &amp; Locations ({evidenceIds.length})
+                            </span>
+                          )}
                           <div className="grid gap-2">
                             {evidenceIds.map((attrId) => {
                               const attr = attributeMap.get(attrId);
@@ -267,7 +262,6 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
             currentShortlist={application.review_summary?.shortlisted}
           />
         </div>
-      </div>
-    </div>
+    </WorkspaceDialog>
   );
 }

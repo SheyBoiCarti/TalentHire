@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from typing import Annotated, BinaryIO, cast
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select
@@ -25,7 +25,7 @@ from app.jobs.queue import Queue
 from app.jobs.registry import registry
 from app.modules.candidates.models import Candidate
 from app.modules.documents.models import Document
-from app.modules.documents.schemas import StagedFile, UploadBatch
+from app.modules.documents.schemas import StagedFile, UploadBatch, UploadHistory
 from app.modules.documents.security import format_rfc5987_content_disposition
 from app.modules.documents.storage import MAX_FILE_BYTES, DocumentStore
 from app.modules.documents.upload import UploadService
@@ -228,8 +228,13 @@ async def upload_documents(
     vacancy_id: uuid.UUID,
     request: Request,
     upload_service: Annotated[UploadService, Depends(get_upload_service)],
+    batch_id: uuid.UUID | None = None,
 ) -> JSONResponse:
     store = upload_service.store
+    if batch_id is not None:
+        previous = await run_in_threadpool(upload_service.replay, vacancy_id, batch_id)
+        if previous is not None:
+            return JSONResponse(status_code=202, content=previous.model_dump(mode="json"))
 
     # 1. Initial preflight (cheap DB check before reading/spooling body)
     await run_in_threadpool(upload_service.preflight, vacancy_id)
@@ -249,12 +254,25 @@ async def upload_documents(
     if not uploaded_files:
         raise AppError("invalid_request", 422, "No files uploaded")
 
-    batch = await run_in_threadpool(_stage_and_upload, upload_service, vacancy_id, uploaded_files)
+    batch = await run_in_threadpool(_stage_and_upload, upload_service, vacancy_id, uploaded_files, batch_id)
     return JSONResponse(status_code=202, content=batch.model_dump(mode="json"))
 
 
+@router.get("/vacancies/{vacancy_id}/uploads", response_model=UploadHistory)
+def list_uploads(
+    vacancy_id: uuid.UUID,
+    upload_service: Annotated[UploadService, Depends(get_upload_service)],
+    cursor: Annotated[str | None, Query(max_length=512)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> UploadHistory:
+    return upload_service.history(vacancy_id, cursor, limit)
+
+
 def _stage_and_upload(
-    upload_service: UploadService, vacancy_id: uuid.UUID, uploaded_files: list[SpooledUpload]
+    upload_service: UploadService,
+    vacancy_id: uuid.UUID,
+    uploaded_files: list[SpooledUpload],
+    batch_id: uuid.UUID | None = None,
 ) -> UploadBatch:
     store = upload_service.store
     staged_files: list[StagedFile] = []
@@ -285,7 +303,7 @@ def _stage_and_upload(
                     continue
                 raise
 
-        return upload_service.upload(vacancy_id, staged_files)
+        return upload_service.upload(vacancy_id, staged_files, batch_id)
     finally:
         for uf in uploaded_files:
             try:

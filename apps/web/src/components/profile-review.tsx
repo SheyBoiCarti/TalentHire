@@ -16,6 +16,13 @@ export interface ProfileReviewProps {
   onProfileUpdated?: (profile: ProfileRead) => void;
 }
 
+const EXCLUDED_REASONS: Record<string, string> = {
+  ambiguous_claim: 'the claim is ambiguous',
+  invalid_source_citation: 'the citation could not be matched to the source',
+  missing_evidence: 'no source excerpt was cited',
+  unsupported_facts: 'the claim is missing required facts',
+};
+
 const KINDS: Array<ReviewedAttributeRead['kind']> = [
   'skill',
   'employment',
@@ -123,7 +130,7 @@ export function ProfileReview({
   };
 
   const handleApprove = async () => {
-    if (!profile) return;
+    if (!profile || hasUnsavedChanges) return;
 
     setIsApproving(true);
     setErrorMessage(null);
@@ -161,6 +168,12 @@ export function ProfileReview({
   };
 
   const isApproved = profile?.status === 'approved';
+  const hasUnsavedConfirmations = attributesState.some(
+    (attr, index) => Boolean(attr.confirmed) !== Boolean(profile?.attributes?.[index]?.confirmed)
+  );
+
+  const hasUnsavedName = displayName.trim() !== (profile?.pending_display_name ?? candidate.display_name);
+  const hasUnsavedChanges = hasUnsavedConfirmations || hasUnsavedName;
 
   return (
     <div className="grid gap-6" aria-label="Profile Review">
@@ -207,7 +220,7 @@ export function ProfileReview({
               <Button
                 type="button"
                 onClick={handleApprove}
-                disabled={isApproving || isCorrecting}
+                disabled={isApproving || isCorrecting || hasUnsavedChanges}
                 data-testid="approve-profile-button"
                 aria-label="Approve profile"
               >
@@ -216,6 +229,12 @@ export function ProfileReview({
             )}
           </div>
         </div>
+
+        {!isApproved && hasUnsavedChanges && (
+          <p role="status" className="mt-3 text-xs text-[#6e7f71]">
+            Save your profile changes as a draft before approving.
+          </p>
+        )}
 
         {staleConflict && (
           <div role="alert" className="mt-4 rounded border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]">
@@ -283,30 +302,25 @@ export function ProfileReview({
                                   : 'bg-[#fdf4ee] text-[#9e4b3e]'
                               }`}
                             >
-                              {attr.scoreable ? 'Scoreable' : `Unscoreable (${attr.unscoreable_reason || 'unsupported'})`}
+                              {attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
                             </span>
 
                             {/* Confirmed Toggle / Badge */}
-                            {!isApproved ? (
-                              <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#435245]">
-                                <input
-                                  type="checkbox"
-                                  aria-label={
-                                    attr.kind === 'skill' && (attr.facts?.name === 'SQL' || String(attr.facts?.name).includes('SQL'))
-                                      ? 'Confirm SQL claim'
-                                      : `Confirm ${String(attr.facts?.name ?? attr.kind)} claim`
-                                  }
-                                  checked={Boolean(attr.confirmed)}
-                                  onChange={() => toggleAttributeConfirmed(attr.id)}
-                                  className="rounded border-[#dce2d9]"
-                                />
-                                Confirmed
-                              </label>
-                            ) : (
-                              <span className="text-[10px] font-medium text-[#6e7f71]">
-                                {attr.confirmed ? '✓ Confirmed' : 'Unconfirmed'}
-                              </span>
-                            )}
+                            <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#435245]">
+                              <input
+                                type="checkbox"
+                                aria-label={
+                                  attr.kind === 'skill' && (attr.facts?.name === 'SQL' || String(attr.facts?.name).includes('SQL'))
+                                    ? 'Confirm SQL claim'
+                                    : `Confirm ${String(attr.facts?.name ?? attr.kind)} claim`
+                                }
+                                checked={Boolean(attr.confirmed)}
+                                disabled={isCorrecting || isApproving}
+                                onChange={() => toggleAttributeConfirmed(attr.id)}
+                                className="rounded border-[#dce2d9]"
+                              />
+                              Confirmed
+                            </label>
                           </div>
                         </div>
 
@@ -355,12 +369,11 @@ export function ProfileReview({
         </section>
       )}
 
-      {/* Correct Draft Section */}
-      {!isApproved && profile && (
+      {profile && (
         <section className="rounded-lg border border-[#dce2d9] bg-white p-5">
-          <h3 className="mb-2 text-sm font-semibold text-[#1f2922]">Correct Draft Profile</h3>
+          <h3 className="mb-2 text-sm font-semibold text-[#1f2922]">Save profile review</h3>
           <p className="mb-4 text-xs text-[#6e7f71]">
-            Submitting corrections creates a new draft version. An explicit reason is required (1–2000 characters).
+            Confirm claims you can verify against the CV, then save them to a new draft. Approve that draft before running the evaluation again.
           </p>
 
           <form onSubmit={handleCorrect} className="grid gap-3">
@@ -373,6 +386,7 @@ export function ProfileReview({
                 type="text"
                 maxLength={200}
                 value={displayName}
+                disabled={isCorrecting || isApproving}
                 onChange={(e) => setDisplayName(e.target.value)}
                 className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#53816e]"
                 placeholder="Candidate display name"
@@ -390,6 +404,7 @@ export function ProfileReview({
                 minLength={1}
                 maxLength={2000}
                 value={reason}
+                disabled={isCorrecting || isApproving}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="e.g. Verified candidate's primary skill and updated title."
                 className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-xs outline-none focus:border-[#53816e]"
@@ -402,7 +417,7 @@ export function ProfileReview({
                 disabled={isCorrecting || isApproving || reason.trim() === ''}
                 data-testid="submit-correction-button"
               >
-                {isCorrecting ? 'Creating Draft…' : 'Submit Correction'}
+                {isCorrecting ? 'Creating Draft…' : 'Save Review as Draft'}
               </Button>
             </div>
           </form>

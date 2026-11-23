@@ -45,7 +45,7 @@ export function ApplicantTable({
           vacancy_id: vacancy.id,
           criteria_version_id: vacancy.active_criteria.id,
           embedding_generation_id: activeEmbeddingGenerationId,
-          rule_version: 'rules_v2',
+          rule_version: 'rules_v3',
           scoring_version: 'scoring_v1',
         }
       : null;
@@ -188,11 +188,11 @@ export function ApplicantTable({
   };
 
   const toggleSelectAll = (sectionItems: ApplicationRead[]) => {
-    const allSelected = sectionItems.length > 0 && sectionItems.every((app) => selectedIds.has(app.id));
-
     setSelectedIds((prev) => {
       const next = new Set(prev);
-      if (allSelected) {
+      const allSelected = sectionItems.every((app) => next.has(app.id));
+      const hasSectionSelection = sectionItems.some((app) => next.has(app.id));
+      if (allSelected || (hasSectionSelection && next.size >= 100)) {
         for (const app of sectionItems) next.delete(app.id);
       } else {
         for (const app of sectionItems) {
@@ -206,18 +206,19 @@ export function ApplicantTable({
   function renderTable(sectionTitle: string, items: ApplicationRead[], ariaLabel: string) {
     if (items.length === 0) return null;
 
-    const allSelected =
-      items.length > 0 && items.every((app) => selectedIds.has(app.id));
+    const selectedCount = items.filter((app) => selectedIds.has(app.id)).length;
+    const allSelected = selectedCount === items.length;
+    const partiallySelected = selectedCount > 0 && !allSelected;
 
     return (
-      <div className="mb-6 grid gap-2">
+      <div className="mb-6 grid min-w-0 gap-2">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold uppercase tracking-wider text-[#6e7f71]">
             {sectionTitle} ({items.length})
           </h3>
         </div>
         <div className="overflow-x-auto rounded-lg border border-[#e9ede5] bg-white">
-          <table className="w-full text-left text-sm" aria-label={ariaLabel}>
+          <table className="w-full min-w-[58rem] text-left text-sm" aria-label={ariaLabel}>
             <thead className="border-b border-[#e9ede5] bg-[#fafcf9] text-xs text-[#6e7f71]">
               <tr>
                 <th scope="col" className="p-3 w-10">
@@ -225,8 +226,9 @@ export function ApplicantTable({
                     type="checkbox"
                     aria-label={`Select all in ${sectionTitle}`}
                     checked={allSelected}
+                    ref={(input) => { if (input) input.indeterminate = partiallySelected; }}
                     onChange={() => toggleSelectAll(items)}
-                    disabled={items.length === 0}
+                    disabled={selectedCount === 0 && selectedIds.size >= 100}
                     className="rounded border-[#c2ccc1] text-[#245346] focus:ring-[#53816e]"
                   />
                 </th>
@@ -271,7 +273,7 @@ export function ApplicantTable({
     .filter((a): a is ApplicationRead => Boolean(a));
 
   return (
-    <section className="grid gap-4" aria-label="Applicant workspace">
+    <section className="grid min-w-0 gap-4" aria-label="Applicant workspace">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e9ede5] pb-4">
         <div>
           <h2 className="text-xl font-semibold text-[#183930]">Applicant Workspace</h2>
@@ -279,7 +281,10 @@ export function ApplicantTable({
             {applications.length} total applicant(s) attached · {selectedIds.size} selected (max 100)
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedIds.size > 0 && (
+            <Button type="button" variant="outline" onClick={() => setSelectedIds(new Set())}>Clear selection</Button>
+          )}
           {selectedIds.size === 2 && (
             <Button
               type="button"

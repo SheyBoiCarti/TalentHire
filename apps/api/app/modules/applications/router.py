@@ -16,6 +16,7 @@ from app.modules.applications.schemas import (
     ReviewRead,
 )
 from app.modules.applications.service import ApplicationService
+from app.modules.candidates.schemas import CandidateCreate
 
 router = APIRouter(tags=["applications"])
 
@@ -48,6 +49,19 @@ def attach_application(
     application, created = service.attach_result(vacancy_id, payload.candidate_id)
     response.status_code = 201 if created else 200
     return application
+
+
+@router.post(
+    "/vacancies/{vacancy_id}/applications/new-candidate",
+    response_model=ApplicationRead,
+    status_code=201,
+)
+def create_and_attach_candidate(
+    vacancy_id: UUID,
+    payload: CandidateCreate,
+    service: Annotated[ApplicationService, Depends(get_application_service)],
+) -> ApplicationRead:
+    return service.create_and_attach(vacancy_id, payload.display_name)
 
 
 @router.post(

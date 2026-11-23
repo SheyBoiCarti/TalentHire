@@ -74,14 +74,11 @@ class ReviewService:
                 .limit(1)
             )
 
-            if shortlisted is not None:
-                shortlist_changed = (prev_shortlist is None) or (shortlisted != prev_shortlist)
-                if shortlist_changed and not reason_str.strip():
-                    raise AppError(
-                        "validation_error",
-                        422,
-                        "Reason is required when changing shortlist status",
-                    )
+            shortlist_changed = shortlisted is not None and shortlisted != prev_shortlist
+            if not shortlist_changed and not note_str.strip():
+                raise AppError("validation_error", 422, "Add a note or change the shortlist decision")
+            if shortlist_changed and not reason_str.strip():
+                raise AppError("validation_error", 422, "Reason is required when changing shortlist status")
 
             # 5. Insert review_action (append-only)
             action = ReviewAction(

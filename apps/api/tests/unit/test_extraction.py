@@ -310,3 +310,25 @@ def test_prompt_injection_in_source_block_treated_as_data():
     # Server-side derivation forces confirmed=False
     assert extracted.attributes[0].confirmed is False
 
+
+
+def test_extraction_keeps_verified_sentence_around_abbreviated_skill_citations():
+    text = "Synthetic CV\nI implemented Python workers. Skills: automated testing.\nOther work."
+    provider = FakeLLMProvider([{
+        "attributes": [
+            {
+                "kind": "skill",
+                "facts": {"name": name},
+                "evidence": [{"block_id": "b1", "start": 0, "end": 0, "excerpt": name}],
+                "claim_context": {"claim_type": claim},
+            }
+            for name, claim in [("Python", "contextual_evidence"), ("automated testing", "self_reported_claim")]
+        ],
+    }])
+    profile = extract_profile([SourceBlockDTO(anchor="b1", text=text, ordinal=1)], provider)
+    assert all(attribute.scoreable for attribute in profile.attributes)
+    spans = [attribute.evidence[0] for attribute in profile.attributes]
+    assert [span.excerpt for span in spans] == [
+        "I implemented Python workers.", "Skills: automated testing."
+    ]
+    assert all(text[span.start:span.end] == span.excerpt for span in spans)

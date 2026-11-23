@@ -22,6 +22,8 @@ from app.modules.vacancies.criteria import (
     SkillConfig,
 )
 
+SUGGESTION_PROMPT_REVISION = "draft_v3"
+
 Strategy = Literal[
     "skill_presence",
     "skill_context",
@@ -136,13 +138,24 @@ class SuggestionRead(BaseModel):
 
 
 def validate_suggestion_sources(
-    draft: SuggestionDraft, description: str, description_revision: int
+    draft: SuggestionDraft, description: str, description_revision: int, *, repair_offsets: bool = False
 ) -> SuggestionDraft:
     blocks = {f"description:{description_revision}": description}
     for proposal in draft.proposals:
         span = proposal.source
         if not exact_span(blocks, span.block_id, span.start, span.end, span.excerpt):
-            raise AppError("invalid_output", 422, "Suggestion source did not match")
+            start = -1
+            if repair_offsets and span.block_id in blocks and span.excerpt.strip():
+                start = description.find(span.excerpt)
+            if start < 0 or description.find(span.excerpt, start + 1) >= 0:
+                raise AppError("invalid_output", 422, "Suggestion source did not match")
+            proposal.source = span.model_copy(
+                update={"start": start, "end": start + len(span.excerpt)}
+            )
+        if proposal.evaluation_strategy == "skill_presence":
+            clarification = "A skill listing can satisfy this strategy. Choose Skill in context if the job requires examples of using it."
+            if clarification not in proposal.clarifications:
+                proposal.clarifications.append(clarification)
         proposal.priority = None
         proposal.weight = None
     return draft

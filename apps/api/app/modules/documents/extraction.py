@@ -17,7 +17,11 @@ from app.integrations.ai.errors import ProviderError
 from app.integrations.ai.ports import InputBlock, LLMProvider, LLMRequest, Provenance
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
-from app.modules.documents.evidence import validate_evidence
+from app.modules.documents.evidence import (
+    ground_skill_citation,
+    repair_span_offsets,
+    validate_evidence,
+)
 from app.modules.documents.models import Document
 from app.modules.documents.models import SourceBlock as SourceBlockModel
 from app.modules.documents.schema import ExtractedAttribute, ExtractedProfile
@@ -26,16 +30,16 @@ if TYPE_CHECKING:
     from app.jobs.schemas import Lease
 
 MAX_INPUT_CHARS = 100_000
-PROMPT_PATH = Path("prompts/extract_v1.txt")
+PROMPT_PATH = Path("prompts/extract_v2.txt")
 
 
 def load_extract_prompt() -> str:
     """Load extraction system prompt from repository or container paths."""
     candidates = [
         PROMPT_PATH,
-        Path("/workspace/prompts/extract_v1.txt"),
-        Path("/workspace/apps/api/prompts/extract_v1.txt"),
-        Path(__file__).resolve().parents[4] / "prompts" / "extract_v1.txt",
+        Path("/workspace/prompts/extract_v2.txt"),
+        Path("/workspace/apps/api/prompts/extract_v2.txt"),
+        Path(__file__).resolve().parents[4] / "prompts" / "extract_v2.txt",
     ]
     for candidate in candidates:
         if candidate.is_file():
@@ -46,6 +50,8 @@ def load_extract_prompt() -> str:
         "negation, team/individual responsibility, every work record and date precision.\n"
         "Never infer dates, months of experience, skill equivalence or candidate identity.\n"
         "Cite each factual claim with block_id, start, end and an exact source excerpt.\n"
+        "Create separate named skill claims for explicit work and skill listings. Ground contextual evidence "
+        "in its work sentence. Preserve individual or team responsibility, and keep bare skills as self-reported.\n"
         "Use null for absent facts. Do not use tools or URLs."
     )
 
@@ -206,7 +212,8 @@ def extract_profile(
             request = LLMRequest(
                 system=prompt_text,
                 blocks=input_blocks,
-                prompt_revision="extract_v1" if attempt == 0 else "extract_v1_repair",
+                prompt_revision="extract_v2" if attempt == 0 else "extract_v2_repair",
+                max_output_tokens=16384,
             )
             result = llm_provider.generate_structured_output(request, _LLMExtractedProfile)
             val = result.value
@@ -231,6 +238,10 @@ def extract_profile(
     # Derive scoreable server-side and enforce confirmed=False
     validated_attributes: list[ExtractedAttribute] = []
     for attr in raw_profile.attributes:
+        ground = ground_skill_citation if attr.kind == "skill" else repair_span_offsets
+        attr = attr.model_copy(
+            update={"evidence": [ground(block_dict, span) for span in attr.evidence]}
+        )
         valid_ev, _ = validate_evidence(attr, block_dict)
         facts_ok = _is_facts_valid(attr.kind, attr.facts)
         not_ambiguous = (attr.claim_context.claim_type != "ambiguous")
@@ -251,7 +262,7 @@ def extract_profile(
             "endpoint_identity": getattr(llm_provenance, "endpoint_identity", ""),
             "model": getattr(llm_provenance, "model", "unknown"),
             "adapter_revision": getattr(llm_provenance, "adapter_revision", "1"),
-            "prompt_revision": getattr(llm_provenance, "prompt_revision", "extract_v1"),
+            "prompt_revision": getattr(llm_provenance, "prompt_revision", "extract_v2"),
         }
     if settings_meta:
         prov.update(settings_meta)

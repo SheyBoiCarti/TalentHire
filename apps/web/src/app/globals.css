@@ -27,3 +27,16 @@ h2 { margin:0 0 15px; font-family:Georgia,serif; font-size:29px; letter-spacing:
 .connection-panel button { background:transparent; padding:0 12px; min-height:34px; font-size:11px; border-radius:5px; gap:22px; }
 footer { display:flex; justify-content:space-between; font-size:10px; color:#65705f; padding:28px 0 45px; }
 @media(max-width:700px) { main { padding:0 24px; }.masthead { height:86px; }.local-label { font-size:10px; }.intro { padding-top:55px; }.status-layout { grid-template-columns:1fr; gap:26px; padding:28px 24px; }.connection-panel { border-left:0; border-top:1px solid #e4e9df; padding:24px 0 0; }.card-heading { padding:20px 24px; }footer { gap:25px; line-height:1.6; } }
+.workspace-card { min-width: 0; overflow-wrap: anywhere; }
+.workspace-card :where(.grid) { min-width: 0; }
+.status-layout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+@media (max-width: 700px) {
+  .masthead { height: auto; min-height: 86px; flex-wrap: wrap; gap: 12px 20px; padding: 14px 0; }
+  .masthead nav { flex-wrap: wrap; gap: 8px 14px; }
+  .status-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  main { padding-inline: 16px; }
+  .workspace-card > .p-6, .card-heading, .status-layout { padding-inline: 16px; }
+  .card-heading { flex-wrap: wrap; gap: 8px; }
+}

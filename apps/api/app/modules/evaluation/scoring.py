@@ -16,11 +16,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
+from app.modules.evaluation.matching import ALIAS_REVISION
 from app.modules.evaluation.types import RuleResult
 
-ALIAS_REVISION: str = "aliases_v1"
 RENDER_REVISION: str = "attribute_render_v1"
-RULE_VERSION: str = "rules_v2"
+__all__ = ["ALIAS_REVISION"]
+
+RULE_VERSION: str = "rules_v3"
 SCORING_VERSION: str = "scoring_v1"
 
 

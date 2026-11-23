@@ -13,6 +13,8 @@ from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
 from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.matching import (
+    canonical_skill,
+    has_work_context,
     matches_certification,
     matches_qualification,
     matches_skill,
@@ -91,7 +93,7 @@ def assess_fact(
     else:
         raise TypeError(f"Unknown evaluation strategy: {strategy}")
 
-    if semantic and not any(a.scoreable for a in matching):
+    if semantic and not matching:
         return result(
             "needs_review",
             "semantic_only",
@@ -157,20 +159,28 @@ def assess_fact(
         )
 
     # 4c. Positive claims evaluation
-    if strategy == "skill_presence":
+    if isinstance(criterion, SkillPresenceCriterion):
         return result(
             "supported",
             "explicit_presence",
             evidence_ids=[str(a.id) for a in positives],
-            facts={"matched_skills": [a.facts.get("name") for a in positives]},
+            facts={"matched_skills": [canonical_skill(criterion.evaluation_config.skill)]},
         )
 
-    if strategy == "skill_context":
+    if isinstance(criterion, SkillContextCriterion):
+        skill = criterion.evaluation_config.skill
         contextual_individual = [
             a
             for a in positives
-            if a.claim_context.claim_type == "contextual_evidence"
-            and a.claim_context.responsibility == "individual"
+            if a.claim_context.responsibility == "individual"
+            and (
+                a.claim_context.claim_type == "contextual_evidence"
+                or (
+                    a.kind in ("employment", "project")
+                    and a.claim_context.claim_type == "self_reported_claim"
+                )
+            )
+            and has_work_context(skill, a)
         ]
         if contextual_individual:
             return result(
@@ -183,8 +193,11 @@ def assess_fact(
         bare_self_reports = [
             a
             for a in positives
-            if a.claim_context.claim_type == "self_reported_claim"
-            and a.claim_context.responsibility == "individual"
+            if a.claim_context.responsibility == "individual"
+            and (
+                a.claim_context.claim_type == "self_reported_claim"
+                or (a.claim_context.claim_type == "contextual_evidence" and not has_work_context(skill, a))
+            )
         ]
         if bare_self_reports:
             return result(

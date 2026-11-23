@@ -11,6 +11,7 @@ from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.documents.models import Document, SourceBlock
 from app.modules.evaluation.models import Evaluation
+from app.modules.evaluation.scoring import RULE_VERSION
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import SkillConfig, SkillPresenceCriterion
@@ -250,7 +251,7 @@ def test_summary_current_only_when_desired_inputs_valid(client, db):
             "vacancy_id": str(vac.id),
             "criteria_version_id": str(cv.id),
             "embedding_generation_id": str(gen.id),
-            "rule_version": "rules_v1",
+            "rule_version": RULE_VERSION,
             "scoring_version": "scoring_v1",
         },
         as_of_date=utcnow().date(),

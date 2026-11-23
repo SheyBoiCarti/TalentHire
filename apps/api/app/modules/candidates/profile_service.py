@@ -8,6 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.errors import AppError
 from app.modules.applications.invalidation import invalidate_applications
@@ -20,7 +21,11 @@ from app.modules.candidates.profile_schemas import (
     ReviewedAttributeRead,
 )
 from app.modules.candidates.service import require_active
-from app.modules.documents.evidence import validate_evidence
+from app.modules.documents.evidence import (
+    ground_skill_citation,
+    repair_span_offsets,
+    validate_evidence,
+)
 from app.modules.documents.extraction import _is_facts_valid
 from app.modules.documents.models import SourceBlock
 from app.modules.retrieval.index import enqueue_index
@@ -34,6 +39,15 @@ class ProfileService:
 
     def _ensure_factory(self) -> Any:
         return self.factory
+
+    @staticmethod
+    def _source_blocks(session: Session, document_id: UUID) -> dict[str, str]:
+        rows = session.scalars(select(SourceBlock).where(SourceBlock.document_id == document_id))
+        blocks: dict[str, str] = {}
+        for row in rows:
+            blocks[row.anchor] = row.text
+            blocks[str(row.id)] = row.text
+        return blocks
 
     def get(self, profile_id: UUID) -> ProfileRead:
         with self.factory() as session:
@@ -67,7 +81,22 @@ class ProfileService:
                 .order_by(ProfileAttribute.created_at, ProfileAttribute.id)
             ).all()
 
-            read_attrs = [ReviewedAttributeRead.from_model(attr) for attr in attrs]
+            doc_blocks = (
+                self._source_blocks(session, pv.document_id)
+                if any(not attr.scoreable and attr.evidence for attr in attrs)
+                else {}
+            )
+            read_attrs = [
+                ReviewedAttributeRead.from_model(
+                    attr,
+                    unscoreable_reason=(
+                        "invalid_source_citation"
+                        if not attr.scoreable and attr.evidence and not validate_evidence(attr, doc_blocks)
+                        else None
+                    ),
+                )
+                for attr in attrs
+            ]
 
             setting = session.get(AISetting, 1)
             active_gen_id = setting.active_generation_id if setting is not None else None
@@ -129,18 +158,12 @@ class ProfileService:
             if draft is None:
                 raise AppError("not_found", 404, "Profile not found")
 
-            if draft.status != "draft":
-                raise AppError("invalid_state", 400, "Only draft profiles can be corrected")
+            if draft.status != "draft" and draft.id != candidate.approved_profile_version_id:
+                raise AppError("invalid_state", 400, "Only drafts and the current approved profile can be corrected")
             if draft.revision != expected_revision:
                 raise AppError("stale_revision", 409, "Profile revision conflict")
 
-            # Load document source blocks for draft.document_id
-            source_blocks = session.scalars(
-                select(SourceBlock).where(SourceBlock.document_id == draft.document_id)
-            ).all()
-            doc_blocks: dict[str, str] = {sb.anchor: sb.text for sb in source_blocks}
-            for sb in source_blocks:
-                doc_blocks[str(sb.id)] = sb.text
+            doc_blocks = self._source_blocks(session, draft.document_id)
 
             # Validate attributes and derive scoreable server-side
             validated_attrs: list[dict[str, Any]] = []
@@ -153,6 +176,10 @@ class ProfileService:
                             f"Evidence citation references block '{span.block_id}' not owned by document",
                         )
 
+                ground = ground_skill_citation if attr.kind == "skill" else repair_span_offsets
+                attr = attr.model_copy(
+                    update={"evidence": [ground(doc_blocks, span) for span in attr.evidence]}
+                )
                 valid_ev, _ = validate_evidence(attr, doc_blocks)
                 facts_ok = _is_facts_valid(attr.kind, attr.facts)
                 claim_type = (
@@ -276,12 +303,7 @@ class ProfileService:
                 raise AppError("stale_revision", 409, "Reload the latest profile draft")
 
             # Re-validate attribute invariants before approval
-            source_blocks = session.scalars(
-                select(SourceBlock).where(SourceBlock.document_id == draft.document_id)
-            ).all()
-            doc_blocks: dict[str, str] = {sb.anchor: sb.text for sb in source_blocks}
-            for sb in source_blocks:
-                doc_blocks[str(sb.id)] = sb.text
+            doc_blocks = self._source_blocks(session, draft.document_id)
 
             attrs = session.scalars(
                 select(ProfileAttribute).where(ProfileAttribute.profile_version_id == profile_id)

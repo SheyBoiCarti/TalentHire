@@ -7,15 +7,15 @@ Imports only standard library and pure project types.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from typing import Any
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 
-ALIAS_REVISION: str = "aliases_v1"
+ALIAS_REVISION: str = "aliases_v2"
 
-# Static v1 alias dictionary: maps postgres, postgresql -> postgresql;
-# js, javascript -> javascript; java -> java; sql -> sql.
+# Explicit spelling variants. Keep unrelated skills distinct.
 ALIASES_V1: dict[str, str] = {
     "postgres": "postgresql",
     "postgresql": "postgresql",
@@ -23,13 +23,15 @@ ALIASES_V1: dict[str, str] = {
     "javascript": "javascript",
     "java": "java",
     "sql": "sql",
+    "automated tests": "automated testing",
+    "automated testing": "automated testing",
 }
 
 
 def canonical_skill(value: str) -> str:
     """Normalize skill name using static dictionary; strip and casefold only."""
     cleaned = (value or "").strip().casefold()
-    return ALIAS_REVISION and ALIASES_V1.get(cleaned, cleaned)
+    return ALIASES_V1.get(cleaned, cleaned)
 
 
 def matches_skill(criterion_skill: str, attr: ReviewedAttributeRead | Any) -> bool:
@@ -38,11 +40,63 @@ def matches_skill(criterion_skill: str, attr: ReviewedAttributeRead | Any) -> bo
     if facts.get("semantic_only"):
         return False
     kind = getattr(attr, "kind", None)
-    if kind != "skill":
-        return False
     target = canonical_skill(criterion_skill)
-    attr_name = facts.get("name") or facts.get("canonical_name") or ""
-    return canonical_skill(str(attr_name)) == target
+    if kind == "skill":
+        attr_name = facts.get("name") or facts.get("canonical_name") or ""
+        return canonical_skill(str(attr_name)) == target
+    if kind not in ("employment", "project"):
+        return False
+
+    skills = facts.get("skills") or []
+    if not isinstance(skills, list) or not any(
+        isinstance(skill, str) and canonical_skill(skill) == target for skill in skills
+    ):
+        return False
+
+    # A skill inferred into a work record without a corresponding citation cannot count.
+    return any(_skill_citations(target, attr))
+
+
+def _skill_citations(target: str, attr: ReviewedAttributeRead | Any) -> list[str]:
+    names = {target, *(alias for alias, canonical in ALIASES_V1.items() if canonical == target)}
+    alternatives = "|".join(map(re.escape, sorted(names)))
+    pattern = re.compile(rf"(?<!\w)(?:{alternatives})(?!\w)", re.IGNORECASE)
+    citations: list[str] = []
+    for span in getattr(attr, "evidence", None) or []:
+        excerpt = span.get("excerpt", "") if isinstance(span, dict) else span.excerpt
+        if isinstance(excerpt, str):
+            citations.extend(
+                line for line in re.split(r"(?<=[.!?;])\s+|[\r\n]+", excerpt)
+                if pattern.search(line)
+            )
+    return citations
+
+
+def has_work_context(skill: str, attr: ReviewedAttributeRead) -> bool:
+    target = canonical_skill(skill)
+    citations = _skill_citations(target, attr)
+    listed = re.compile(r"^\s*(?:[-*•]\s*)?(?:skills|tools|technologies|competencies)\s*:", re.IGNORECASE)
+    if attr.kind == "skill":
+        # Keep the reviewed skill-specific context except for explicitly bare citations.
+        return not citations or any(
+            not listed.match(citation) and canonical_skill(citation.strip(" .\t-•*")) != target
+            for citation in citations
+        )
+
+    # An employment record may combine work examples with skills listings. Older
+    # extractors also used self_reported_claim for records with first-person work.
+    verbs = (
+        r"achieved|applied|built|created|debugged|delivered|demonstrated|"
+        r"deployed|designed|developed|implemented|improved|integrated|led|maintained|"
+        r"managed|migrated|operated|optimized|tested|used|wrote"
+    )
+    pattern = (
+        rf"^\s*(?:[-*•]\s*)?I\s+(?:personally\s+)?(?:{verbs}|automated)\b"
+        if attr.claim_context.claim_type == "self_reported_claim"
+        else rf"\b(?:{verbs}|I automated)\b"
+    )
+    action = re.compile(pattern, re.IGNORECASE)
+    return any(not listed.match(citation) and action.search(citation) for citation in citations)
 
 
 def matches_qualification(
