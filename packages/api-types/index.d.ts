@@ -1201,7 +1201,7 @@ export interface components {
             /** Clarifications */
             clarifications?: string[];
             /** Evaluation Config */
-            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["CredentialConfig"];
+            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillContextConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["CredentialConfig"];
             /**
              * Evaluation Strategy
              * @enum {string}
@@ -1436,9 +1436,16 @@ export interface components {
             /** Skill */
             skill: string;
         };
+        /** SkillContextConfig */
+        SkillContextConfig: {
+            /** Evidence Terms */
+            evidence_terms?: string[][];
+            /** Skill */
+            skill: string;
+        };
         /** SkillContextCriterion */
         SkillContextCriterion: {
-            evaluation_config: components["schemas"]["SkillConfig"];
+            evaluation_config: components["schemas"]["SkillContextConfig"];
             /**
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
@@ -1520,6 +1527,8 @@ export interface components {
         SuggestionDraft: {
             /** Proposals */
             proposals?: components["schemas"]["ProposedCriterion"][];
+            /** Requirements To Review */
+            requirements_to_review?: components["schemas"]["SourceSpan"][];
         };
         /** SuggestionRead */
         SuggestionRead: {

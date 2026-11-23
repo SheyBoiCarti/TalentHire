@@ -22,7 +22,7 @@ from app.modules.evaluation.types import RuleResult
 RENDER_REVISION: str = "attribute_render_v1"
 __all__ = ["ALIAS_REVISION"]
 
-RULE_VERSION: str = "rules_v3"
+RULE_VERSION: str = "rules_v4"
 SCORING_VERSION: str = "scoring_v1"
 
 

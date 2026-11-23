@@ -13,6 +13,7 @@ from app.modules.vacancies.criteria import (
     CredentialConfig,
     QualificationCriterion,
     SkillConfig,
+    SkillContextConfig,
     SkillContextCriterion,
     SkillPresenceCriterion,
 )
@@ -42,6 +43,37 @@ def sql_presence_criterion() -> SkillPresenceCriterion:
         evaluation_strategy="skill_presence",
         evaluation_config=SkillConfig(skill="SQL"),
     )
+
+
+@pytest.mark.parametrize(
+    ("excerpt", "state", "matched_count"),
+    [
+        ("I wrote Python scripts for Excel spreadsheets.", "needs_review", 1),
+        ("I built REST APIs with Python for a prototype.", "needs_review", 2),
+        ("I built REST APIs with Python, never in production.", "needs_review", 0),
+        ("I built a production REST API with Python.", "supported", 3),
+        ("Skills: Python, production REST API built.", "needs_review", 0),
+        ("I built REST APIs with Python. I used Python in production.", "needs_review", 2),
+    ],
+)
+def test_scoped_skill_context_requires_cited_work_example(
+    excerpt: str, state: str, matched_count: int
+) -> None:
+    criterion = sql_context_criterion().model_copy(update={
+        "name": "Build production REST APIs with Python",
+        "evaluation_config": SkillContextConfig(
+            skill="Python",
+            evidence_terms=[["built", "wrote"], ["REST API", "REST APIs"], ["production"]],
+        ),
+    })
+    attribute = skill("Python").model_copy(update={
+        "evidence": [EvidenceSpan(block_id="cv", start=0, end=len(excerpt), excerpt=excerpt)],
+    })
+    assessed = assess_fact(criterion, [attribute])
+    assert assessed.state == state
+    assert assessed.points == (100 if state == "supported" else None)
+    assert assessed.evidence_ids == (str(attribute.id),)
+    assert len(assessed.facts["matched_evidence_terms"]) == matched_count
 
 
 def cert_criterion(accepted_names: list[str] | None = None) -> CertificationCriterion:

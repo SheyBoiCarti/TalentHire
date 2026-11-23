@@ -15,6 +15,7 @@ from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.matching import (
     canonical_skill,
     has_work_context,
+    matched_context_terms,
     matches_certification,
     matches_qualification,
     matches_skill,
@@ -169,6 +170,8 @@ def assess_fact(
 
     if isinstance(criterion, SkillContextCriterion):
         skill = criterion.evaluation_config.skill
+        terms = criterion.evaluation_config.evidence_terms
+        labels = list(dict.fromkeys(" / ".join(group) for group in terms))
         contextual_individual = [
             a
             for a in positives
@@ -183,11 +186,28 @@ def assess_fact(
             and has_work_context(skill, a)
         ]
         if contextual_individual:
+            if terms:
+                matches = [
+                    (a, matched_context_terms(skill, terms, a)) for a in contextual_individual
+                ]
+                supported = [a for a, matched in matches if len(matched) == len(labels)]
+                if not supported:
+                    closest = max(matches, key=lambda match: len(match[1]))[1]
+                    return result(
+                        "needs_review",
+                        "required_work_context_unverified",
+                        evidence_ids=[str(a.id) for a, _ in matches],
+                        facts={"required_evidence_terms": labels, "matched_evidence_terms": closest},
+                    )
+                contextual_individual = supported
             return result(
                 "supported",
                 "individual_contribution",
                 evidence_ids=[str(a.id) for a in contextual_individual],
-                facts={"contextual_evidence_count": len(contextual_individual)},
+                facts={
+                    "contextual_evidence_count": len(contextual_individual),
+                    **({"required_evidence_terms": labels, "matched_evidence_terms": labels} if labels else {}),
+                },
             )
 
         bare_self_reports = [
@@ -200,6 +220,13 @@ def assess_fact(
             )
         ]
         if bare_self_reports:
+            if labels:
+                return result(
+                    "needs_review",
+                    "required_work_context_unverified",
+                    evidence_ids=[str(a.id) for a in bare_self_reports],
+                    facts={"required_evidence_terms": labels, "matched_evidence_terms": []},
+                )
             return result(
                 "partially_supported",
                 "claim_without_context",

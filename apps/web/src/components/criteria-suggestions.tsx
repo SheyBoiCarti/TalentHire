@@ -81,6 +81,8 @@ export function CriteriaSuggestions({
 
   const suggestion = suggestionsQuery.data;
   const proposals = suggestion?.draft?.proposals ?? [];
+  const requirementsToReview = suggestion?.draft?.requirements_to_review ?? [];
+  const hasGenerationError = Boolean(suggestion?.provenance?.generation_error);
   const stale = Boolean(suggestion && (suggestion.stale || suggestion.description_revision !== descriptionRevision));
   const isDescriptionEmpty = !description || description.trim() === '';
   const isSuggesting = requestSuggestions.isPending || activeJobId !== null;
@@ -114,9 +116,11 @@ export function CriteriaSuggestions({
                 : 'Queueing suggestions…'
               : 'Suggest Criteria from Description'}
           </Button>
-          {proposals.length > 0 && !isSuggesting && (
+          {suggestion && !isSuggesting && !errorMessage && (
             <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
-              {stale ? 'Suggestions outdated' : 'Suggestions ready'}
+              {stale ? 'Suggestions outdated' :
+                hasGenerationError ? 'Could not generate criteria. Review the listed requirements below.' :
+                proposals.length > 0 ? 'Suggestions ready' : 'No criteria were suggested for this description.'}
             </span>
           )}
         </div>
@@ -125,7 +129,7 @@ export function CriteriaSuggestions({
             type="button"
             variant="outline"
             aria-label="Use suggestions"
-            disabled={disabled || stale}
+            disabled={disabled || stale || isSuggesting}
             onClick={handleCopyAll}
           >
             Use suggestions
@@ -156,8 +160,27 @@ export function CriteriaSuggestions({
           role="alert"
           className="rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]"
         >
-          Job description was modified since these suggestions were generated. Generate new suggestions to use them.
+          {suggestion?.description_revision !== descriptionRevision
+            ? 'Job description was modified since these suggestions were generated. Generate new suggestions to use them.'
+            : 'Generate new suggestions to use the current criteria rules.'}
         </div>
+      )}
+
+      {!stale && !isSuggesting && requirementsToReview.length > 0 && (
+        <div className="grid gap-2 rounded-md border border-[#ffeeba] bg-[#fff8e6] p-3 text-xs text-[#785500]">
+          <p className="font-semibold">Requirements without suggestions ({requirementsToReview.length})</p>
+          <ul className="list-disc pl-5">
+            {requirementsToReview.map((source) => (
+              <li key={source.start + ':' + source.end}>{source.excerpt}</li>
+            ))}
+          </ul>
+          {!disabled && <p>Use Add criterion below to enter any of these requirements.</p>}
+        </div>
+      )}
+
+      {suggestion && !stale && !isSuggesting && !errorMessage && !disabled &&
+        proposals.length === 0 && requirementsToReview.length === 0 && (
+          <p className="text-xs text-[#68746a]">Use Add criterion below to enter a requirement manually.</p>
       )}
 
       {proposals.length > 0 && (
@@ -167,7 +190,7 @@ export function CriteriaSuggestions({
               Proposed Criteria ({proposals.length})
             </h3>
             <span className="text-[11px] text-[#68746a]">
-              Unapproved drafts · No weights or priorities active
+              Unapproved drafts · Assign weights in the editor
             </span>
           </div>
 
@@ -185,10 +208,15 @@ export function CriteriaSuggestions({
                     <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-medium text-[#245346]">
                       {proposal.evaluation_strategy.replaceAll('_', ' ')}
                     </span>
+                    <span className="text-[11px] text-[#435245]">
+                      {proposal.priority === 'optional' ? 'Optional (nice to have)' :
+                        proposal.priority === 'mandatory' ? 'Mandatory' :
+                        proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
+                    </span>
                     <Button
                       type="button"
                       variant="outline"
-                      disabled={disabled || stale}
+                      disabled={disabled || stale || isSuggesting}
                       onClick={() => handleCopySingle(proposal)}
                     >
                       Copy to Editor

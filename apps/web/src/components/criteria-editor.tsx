@@ -43,6 +43,7 @@ export const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px
 
 export type EditorConfig = {
   skill: string;
+  evidence_terms: string;
   accepted_names: string;
   minimum_months: number;
   years: string;
@@ -65,6 +66,7 @@ export type Row = {
 function emptyConfig(): EditorConfig {
   return {
     skill: '',
+    evidence_terms: '',
     accepted_names: '',
     minimum_months: 24,
     years: '',
@@ -86,8 +88,11 @@ function fromCriterion(criterion: Criterion): Row {
   const config = emptyConfig();
   switch (criterion.evaluation_strategy) {
     case 'skill_presence':
+      config.skill = criterion.evaluation_config.skill;
+      break;
     case 'skill_context':
       config.skill = criterion.evaluation_config.skill;
+      config.evidence_terms = criterion.evaluation_config.evidence_terms?.map((group) => group.join(', ')).join('\n') ?? '';
       break;
     case 'qualification':
     case 'certification':
@@ -135,7 +140,16 @@ function toCriterion(row: Row): Criterion {
     case 'skill_presence':
       return { ...base, evaluation_strategy: 'skill_presence', evaluation_config: { skill: row.config.skill.trim() } };
     case 'skill_context':
-      return { ...base, evaluation_strategy: 'skill_context', evaluation_config: { skill: row.config.skill.trim() } };
+      return {
+        ...base,
+        evaluation_strategy: 'skill_context',
+        evaluation_config: {
+          skill: row.config.skill.trim(),
+          evidence_terms: row.config.evidence_terms.split('\n')
+            .map((line) => line.split(',').map((term) => term.trim()).filter(Boolean))
+            .filter((group) => group.length > 0),
+        },
+      };
     case 'qualification':
       return { ...base, evaluation_strategy: 'qualification', evaluation_config: { accepted_names: names } };
     case 'certification':
@@ -212,6 +226,9 @@ export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Ro
     case 'skill_presence':
     case 'skill_context':
       config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
+      if (proposal.evaluation_strategy === 'skill_context' && Array.isArray(cfg.evidence_terms)) {
+        config.evidence_terms = cfg.evidence_terms.map((group: string[]) => group.join(', ')).join('\n');
+      }
       break;
     case 'qualification':
     case 'certification':
@@ -256,7 +273,7 @@ export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Ro
     name: proposal.name,
     strategy: proposal.evaluation_strategy,
     priority: (proposal.priority as Priority) || 'mandatory',
-    weight: proposal.weight ?? (existingCount === 0 ? 100 : 0),
+    weight: proposal.priority === 'optional' ? 0 : (proposal.weight ?? (existingCount === 0 ? 100 : 0)),
     config,
     clarifications: proposal.clarifications ? [...proposal.clarifications] : [],
   };

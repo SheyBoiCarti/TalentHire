@@ -151,6 +151,24 @@ export function CriteriaRow({
           />
         </div>
       )}
+      {row.strategy === 'skill_context' && (
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-evidence-terms`}>
+            {prefix} required evidence phrases
+          </label>
+          <textarea
+            id={`criterion-${index}-evidence-terms`}
+            className={inputClass}
+            rows={3}
+            aria-describedby={`criterion-${index}-evidence-help`}
+            value={row.config.evidence_terms}
+            onChange={(event) => onUpdateConfig(index, { evidence_terms: event.target.value })}
+          />
+          <p id={`criterion-${index}-evidence-help`} className="text-xs text-[#68746a]">
+            Put each requirement on its own line and separate equivalent phrases with commas. One cited work example must match a phrase from each line. Leave blank to assess general use of the skill.
+          </p>
+        </div>
+      )}
       {(row.strategy === 'qualification' || row.strategy === 'certification') && (
         <div className="grid gap-1">
           <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-names`}>

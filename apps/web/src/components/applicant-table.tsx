@@ -45,7 +45,7 @@ export function ApplicantTable({
           vacancy_id: vacancy.id,
           criteria_version_id: vacancy.active_criteria.id,
           embedding_generation_id: activeEmbeddingGenerationId,
-          rule_version: 'rules_v3',
+          rule_version: 'rules_v4',
           scoring_version: 'scoring_v1',
         }
       : null;

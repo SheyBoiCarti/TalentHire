@@ -4,7 +4,7 @@ Only standard library and Pydantic are imported here: rules in later phases must
 be able to import this module without FastAPI, SQLAlchemy or provider code.
 """
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, StringConstraints, model_validator
@@ -30,6 +30,17 @@ class _Strict(BaseModel):
 
 class SkillConfig(_Strict):
     skill: ShortText
+
+
+class SkillContextConfig(SkillConfig):
+    evidence_terms: list[Annotated[list[ShortText], Field(min_length=1, max_length=8)]] = (
+        Field(default_factory=list, max_length=10)
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_config(cls, value: Any) -> Any:
+        return value.model_dump() if type(value) is SkillConfig else value
 
 
 class CredentialConfig(_Strict):
@@ -68,7 +79,7 @@ class SkillPresenceCriterion(_CriterionBase):
 
 class SkillContextCriterion(_CriterionBase):
     evaluation_strategy: Literal["skill_context"]
-    evaluation_config: SkillConfig
+    evaluation_config: SkillContextConfig
 
 
 class QualificationCriterion(_CriterionBase):

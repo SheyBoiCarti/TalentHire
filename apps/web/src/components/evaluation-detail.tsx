@@ -159,6 +159,10 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
                   const status = getStatusLabel(c.state, c.points);
                   const reasons = c.reasons ?? [];
                   const evidenceIds = c.evidence_ids ?? [];
+                  const requiredTerms: string[] = Array.isArray(c.facts?.required_evidence_terms)
+                    ? c.facts.required_evidence_terms : [];
+                  const matchedTerms = Array.isArray(c.facts?.matched_evidence_terms)
+                    ? c.facts.matched_evidence_terms : [];
 
                   return (
                     <article
@@ -187,6 +191,17 @@ export function EvaluationDetail({ application, vacancyId, historical, onClose }
                           <span className="font-semibold text-[#6e7f71]">Reasons:</span>{' '}
                           <span className="text-[#183930]">{reasons.join(', ')}</span>
                         </div>
+                      )}
+
+                      {requiredTerms.length > 0 && (
+                        <ul className="grid gap-1" aria-label="Required evidence phrases">
+                          {requiredTerms.map((term) => (
+                            <li key={term}>
+                              <strong>{matchedTerms.includes(term) ? 'Matched' : 'Unverified'}</strong>{' '}
+                              {term}
+                            </li>
+                          ))}
+                        </ul>
                       )}
 
                       {/* Duration Breakdown Facts */}

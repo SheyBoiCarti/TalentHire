@@ -1834,6 +1834,9 @@
                 "$ref": "#/components/schemas/DurationConfig"
               },
               {
+                "$ref": "#/components/schemas/SkillContextConfig"
+              },
+              {
                 "$ref": "#/components/schemas/SkillConfig"
               },
               {
@@ -2461,11 +2464,42 @@
         "title": "SkillConfig",
         "type": "object"
       },
+      "SkillContextConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_terms": {
+            "items": {
+              "items": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 8,
+              "minItems": 1,
+              "type": "array"
+            },
+            "maxItems": 10,
+            "title": "Evidence Terms",
+            "type": "array"
+          },
+          "skill": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Skill",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "title": "SkillContextConfig",
+        "type": "object"
+      },
       "SkillContextCriterion": {
         "additionalProperties": false,
         "properties": {
           "evaluation_config": {
-            "$ref": "#/components/schemas/SkillConfig"
+            "$ref": "#/components/schemas/SkillContextConfig"
           },
           "evaluation_strategy": {
             "const": "skill_context",
@@ -2647,6 +2681,13 @@
               "$ref": "#/components/schemas/ProposedCriterion"
             },
             "title": "Proposals",
+            "type": "array"
+          },
+          "requirements_to_review": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSpan"
+            },
+            "title": "Requirements To Review",
             "type": "array"
           }
         },

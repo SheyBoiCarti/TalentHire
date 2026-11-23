@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.errors import AppError
+from app.integrations.ai.errors import ProviderError
 from app.integrations.ai.ports import LLMRequest, Provenance, StructuredResult
 from app.jobs.queue import Queue
 from app.jobs.registry import registry
@@ -17,6 +18,7 @@ from app.jobs.schemas import JobRead
 from app.jobs.worker import WorkerContext, run_once
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.schemas import VacancyRead
+from app.modules.vacancies.suggestion_models import SuggestionRun
 from app.modules.vacancies.suggestion_schema import (
     ProposedCriterion,
     SourceSpan,
@@ -496,6 +498,75 @@ def test_suggestion_recovers_offsets_for_unique_exact_excerpt(suggestion_case):
     assert response.status_code == 200
     span = response.json()["draft"]["proposals"][0]["source"]
     assert (span["start"], span["end"]) == (23, 26)
+
+
+def test_suggestion_preserves_priority_and_surfaces_uncovered_requirements(suggestion_case):
+    c = suggestion_case
+    vacancy = c.update_description(
+        "Required qualifications\n"
+        "- Experience building production APIs with Python.\n"
+        "- Familiarity with Git.\n"
+        "- Work-order documentation.\n"
+        "\nNice to have\n"
+        "- Familiarity with Docker.\n"
+        "\nCandidates can learn Kubernetes on the job."
+    )
+    proposals = []
+    for skill, strategy, excerpt in (
+        ("Python", "skill_context", "building production APIs with Python"),
+        ("Git", "skill_presence", "Familiarity with Git."),
+        ("Docker", "skill_presence", "Familiarity with Docker."),
+    ):
+        start = vacancy.description.index(excerpt)
+        proposals.append(ProposedCriterion(
+            name=skill, evaluation_strategy=strategy,
+            evaluation_config={"skill": skill},
+            source=SourceSpan(
+                block_id=f"description:{vacancy.description_revision}", start=start,
+                end=start + len(excerpt), excerpt=excerpt,
+            ),
+            weight=100,
+        ))
+    job = c.run_suggestion(provider=MockSuggestionProvider(proposals))
+    assert job.status == "succeeded"
+    draft = c.client.get(f"/api/v1/vacancies/{vacancy.id}/suggestions").json()["draft"]
+    assert [(p["name"], p["priority"], p["weight"]) for p in draft["proposals"]] == [
+        ("Git", "mandatory", None),
+        ("Docker", "optional", None),
+    ]
+    assert [item["excerpt"] for item in draft["requirements_to_review"]] == [
+        "building production APIs with Python",
+        "Work-order documentation.",
+    ]
+
+
+def test_older_prompt_suggestions_are_outdated(suggestion_case):
+    c = suggestion_case
+    job = c.run_suggestion()
+    with c.factory.begin() as session:
+        run = session.query(SuggestionRun).filter_by(job_id=job.id).one()
+        run.provenance = {**run.provenance, "prompt_revision": "draft_v3"}
+
+    draft = c.client.get(f"/api/v1/vacancies/{c.vacancy.id}/suggestions").json()
+    assert draft["stale"] is True
+    assert draft["draft"]["proposals"]
+
+
+def test_failed_model_output_preserves_listed_requirements_for_review(suggestion_case):
+    c = suggestion_case
+    vacancy = c.update_description("Required qualifications\n- Work-order documentation.\n- Lockout/tagout.")
+    provider = MockSuggestionProvider(ProviderError("invalid_output"))
+    job = c.run_suggestion(provider=provider)
+    assert job.status == "succeeded"
+    assert len(provider.calls) == 2
+    result = c.client.get(f"/api/v1/vacancies/{vacancy.id}/suggestions").json()
+    assert result["provenance"]["generation_error"] == "invalid_output"
+    assert result["provenance"]["prompt_revision"].endswith("_repair")
+    assert result["draft"]["proposals"] == []
+    assert [item["excerpt"] for item in result["draft"]["requirements_to_review"]] == [
+        "Work-order documentation.",
+        "Lockout/tagout.",
+    ]
 
 
 def test_request_suggestions_requeues_a_failed_job(suggestion_case):

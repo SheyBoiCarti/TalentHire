@@ -94,6 +94,7 @@ class SuggestionService:
             if run is None:
                 return None
 
+            prompt_revision = run.provenance.get("prompt_revision")
             return SuggestionRead(
                 id=run.id,
                 vacancy_id=run.vacancy_id,
@@ -102,6 +103,8 @@ class SuggestionService:
                 provenance=run.provenance,
                 job_id=run.job_id,
                 draft=SuggestionDraft.model_validate(run.draft),
-                stale=run.stale,
+                stale=run.stale or prompt_revision not in {
+                    SUGGESTION_PROMPT_REVISION, f"{SUGGESTION_PROMPT_REVISION}_repair"
+                },
                 created_at=run.created_at,
             )

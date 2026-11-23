@@ -3,14 +3,16 @@
 from datetime import date
 from uuid import UUID
 
+import pytest
+from pydantic import TypeAdapter
+
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.documents.schema import ClaimContext, DateSpec, EvidenceSpan
 from app.modules.evaluation.duration import DurationConfig, calculate_duration
 from app.modules.evaluation.experience import select_records
+from app.modules.evaluation.rules import assess_fact
 from app.modules.vacancies.criteria import (
-    DurationConfig as CriteriaDurationConfig,
-)
-from app.modules.vacancies.criteria import (
+    Criterion,
     IndustryConfig,
     IndustrySpecificExperienceCriterion,
     RoleConfig,
@@ -18,6 +20,9 @@ from app.modules.vacancies.criteria import (
     ScopedSkillConfig,
     SkillSpecificExperienceCriterion,
     TotalWorkExperienceCriterion,
+)
+from app.modules.vacancies.criteria import (
+    DurationConfig as CriteriaDurationConfig,
 )
 
 FIXED_CRITERION_ID = UUID("00000000-0000-0000-0000-000000000001")
@@ -53,6 +58,49 @@ def employment_attr(
         confirmed=True,
         scoreable=True,
     )
+
+
+@pytest.mark.parametrize(
+    ("strategy", "scope"),
+    [
+        ("total_work_experience", {}),
+        ("role_relevant_experience", {"accepted_roles": ["Data Analyst"]}),
+        ("industry_specific_experience", {"accepted_industries": ["Healthcare"]}),
+        ("skill_specific_experience", {"skill": "dbt"}),
+    ],
+)
+@pytest.mark.parametrize(("end_month", "state", "points"), [
+    ("2023-11", "partially_supported", 50),
+    ("2023-12", "supported", 100),
+])
+def test_duration_scoring_threshold_with_overlap_and_excluded_work(
+    strategy: str, scope: dict, end_month: str, state: str, points: int
+) -> None:
+    criterion = TypeAdapter(Criterion).validate_python({
+        "id": FIXED_CRITERION_ID, "name": "Relevant experience", "priority": "mandatory",
+        "weight": 100, "evaluation_strategy": strategy,
+        "evaluation_config": {
+            "minimum_months": 12, "accepted_work_types": ["full_time", "part_time", "contract"],
+            "duration_policy_version": "calendar_month_union_v1", **scope,
+        },
+    })
+    records = [
+        employment_attr(
+            "11111111-1111-1111-1111-111111111111", "Data Analyst", "part_time",
+            "2023-01", "2023-07", industry="Healthcare", skills=["dbt"],
+        ),
+        employment_attr(
+            "22222222-2222-2222-2222-222222222222", "Data Analyst", "contract",
+            "2023-06", end_month, industry="Healthcare", skills=["dbt"],
+        ),
+        employment_attr(
+            "33333333-3333-3333-3333-333333333333", "Data Analyst", "internship",
+            "2022-01", "2022-12", industry="Healthcare", skills=["dbt"],
+        ),
+    ]
+    assessed = assess_fact(criterion, records, date(2024, 1, 1))
+    assert assessed.state == state
+    assert assessed.points == points
 
 
 def test_four_nonoverlapping_role_fixtures():

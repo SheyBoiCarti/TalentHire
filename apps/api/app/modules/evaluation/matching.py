@@ -72,16 +72,16 @@ def _skill_citations(target: str, attr: ReviewedAttributeRead | Any) -> list[str
     return citations
 
 
-def has_work_context(skill: str, attr: ReviewedAttributeRead) -> bool:
+def _contextual_citations(skill: str, attr: ReviewedAttributeRead) -> list[str]:
     target = canonical_skill(skill)
     citations = _skill_citations(target, attr)
     listed = re.compile(r"^\s*(?:[-*•]\s*)?(?:skills|tools|technologies|competencies)\s*:", re.IGNORECASE)
     if attr.kind == "skill":
-        # Keep the reviewed skill-specific context except for explicitly bare citations.
-        return not citations or any(
-            not listed.match(citation) and canonical_skill(citation.strip(" .\t-•*")) != target
+        return [
+            citation
             for citation in citations
-        )
+            if not listed.match(citation) and canonical_skill(citation.strip(" .\t-•*")) != target
+        ]
 
     # An employment record may combine work examples with skills listings. Older
     # extractors also used self_reported_claim for records with first-person work.
@@ -96,7 +96,39 @@ def has_work_context(skill: str, attr: ReviewedAttributeRead) -> bool:
         else rf"\b(?:{verbs}|I automated)\b"
     )
     action = re.compile(pattern, re.IGNORECASE)
-    return any(not listed.match(citation) and action.search(citation) for citation in citations)
+    return [citation for citation in citations if not listed.match(citation) and action.search(citation)]
+
+
+def has_work_context(skill: str, attr: ReviewedAttributeRead) -> bool:
+    # Older confirmed skill attributes may cite a sentence without the exact skill name.
+    if attr.kind == "skill" and not _skill_citations(canonical_skill(skill), attr):
+        return True
+    return bool(_contextual_citations(skill, attr))
+
+
+def matched_context_terms(
+    skill: str, terms: Sequence[Sequence[str]], attr: ReviewedAttributeRead
+) -> list[str]:
+    """Match all required terms within one cited work example that mentions the skill."""
+    patterns = {
+        " / ".join(group): re.compile(
+            r"(?<!\w)(?:" + "|".join(
+                r"[-\s]+".join(map(re.escape, term.split())) for term in group
+            ) + r")(?!\w)",
+            re.IGNORECASE,
+        )
+        for group in terms
+    }
+    matches = [
+        [label for label, pattern in patterns.items() if pattern.search(citation)]
+        for citation in _contextual_citations(skill, attr)
+        if not re.search(
+            r"\b(?:no|not|never|without)\b|n['’]t\b",
+            citation,
+            re.IGNORECASE,
+        )
+    ]
+    return max(matches, key=len, default=[])
 
 
 def matches_qualification(
