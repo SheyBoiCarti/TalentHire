@@ -31,6 +31,16 @@ POINTS: dict[str, int | None] = {
 
 VALID_STATES = frozenset(POINTS.keys())
 
+# An unmet skill leaves the criterion open if another accepted skill is unknown.
+_ALTERNATIVE_PREFERENCE = {
+    "supported": 5,
+    "partially_supported": 4,
+    "conflicting_evidence": 3,
+    "needs_review": 2,
+    "not_demonstrated": 1,
+    "contradicted": 0,
+}
+
 
 @dataclass(frozen=True)
 class RuleResult:
@@ -50,6 +60,10 @@ class RuleResult:
             raise ValueError(
                 f"Points {self.points} do not match state '{self.state}' (expected {expected_points})"
             )
+
+
+def alternative_preference(outcome: RuleResult) -> tuple[int, int]:
+    return _ALTERNATIVE_PREFERENCE[outcome.state], int(outcome.facts.get("confirmed_months", 0))
 
 
 def result(

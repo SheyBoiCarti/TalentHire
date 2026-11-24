@@ -81,7 +81,7 @@ def _block_ordinal(block: Any, default: int = 0) -> int:
     return int(getattr(block, "ordinal", default))
 
 
-def _is_contact_only_block(text: str) -> bool:
+def is_contact_only_block(text: str) -> bool:
     t = text.strip()
     if not t or len(t) > 200:
         return False
@@ -191,7 +191,7 @@ def extract_profile(
     if total_chars > MAX_INPUT_CHARS:
         raise AppError("input_too_large", 422, "Input text exceeds maximum length of 100,000 characters")
 
-    minimized = [b for b in blocks if _block_text(b).strip() and not _is_contact_only_block(_block_text(b))]
+    minimized = [b for b in blocks if _block_text(b).strip() and not is_contact_only_block(_block_text(b))]
     if not minimized:
         minimized = [b for b in blocks if _block_text(b).strip()]
 

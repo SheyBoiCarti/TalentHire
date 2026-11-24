@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from time import perf_counter
 from uuid import uuid4
 
@@ -14,6 +15,8 @@ from app.jobs.registry import registry
 from app.jobs.worker import WorkerContext, run_once
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.evaluation.ranking import advance_rankings
+from app.modules.evaluation.work_evidence import WorkEvidenceDecisions
+from app.modules.retrieval.models import EmbeddingGeneration
 from app.modules.settings.models import AISetting
 from tests.fixtures.synthetic_documents import make_pdf
 
@@ -43,6 +46,36 @@ class SyntheticExtractor:
                 adapter_revision="1",
                 prompt_revision="extract_v2",
             ),
+            usage={},
+        )
+
+
+class SyntheticWorkEvidenceProvider(SyntheticExtractor):
+    def embed_documents(self, texts):
+        return [[1.0, 0.0] if "Express" in text else [0.0, 1.0] for text in texts]
+
+    def embed_query(self, text):
+        assert text == "Built or maintained backend APIs"
+        return [1.0, 0.0]
+
+    def generate_structured_output(self, request, schema):
+        if schema is not WorkEvidenceDecisions:
+            return super().generate_structured_output(request, schema)
+        (requirement,) = json.loads(request.blocks[0].text)
+        passage = request.blocks[1]
+        state, quote, action, work_object = "no_evidence", "", "", ""
+        if "Implemented authenticated routes" in passage.text:
+            state, quote = "demonstrated", passage.text.strip()
+            action, work_object = "Implemented", "authenticated routes"
+        elif "Skills:" in passage.text:
+            state, quote = "related", passage.text.strip()
+        return StructuredResult(
+            value=schema.model_validate({"decisions": [{
+                "criterion_id": requirement["criterion_id"], "state": state,
+                "passage_id": passage.id if quote else "", "quote": quote,
+                "action": action, "object": work_object,
+            }]}),
+            provenance=Provenance("synthetic", "local", "fixture", "1", request.prompt_revision),
             usage={},
         )
 
@@ -112,6 +145,61 @@ def _drain(ctx):
             advance_rankings(ctx.factory)
     while advance_rankings(ctx.factory):
         pass
+
+
+def test_semantic_work_criterion_ranks_paraphrased_work_and_cites_the_cv(client, db_factory):
+    ctx = _worker(db_factory)
+    ctx.provider_factory = SyntheticWorkEvidenceProvider()
+    vacancy = _vacancy(client)
+    base = f"/api/v1/vacancies/{vacancy}"
+    statement = "Implemented authenticated routes in Express.js for order creation and status updates."
+    files = _upload(client, vacancy, [
+        ("Work.pdf", make_pdf(statement)),
+        ("List.pdf", make_pdf("Skills: .NET, Express.js")),
+        ("Other.pdf", make_pdf("Maintained a Windows desktop application in .NET.")),
+    ])
+    revision = client.get(base).json()["revision"]
+    activated = client.post(f"{base}/criteria/draft/approve", json={
+        "expected_revision": revision,
+        "criteria": [{
+            "id": str(uuid4()), "name": "Backend API experience", "priority": "mandatory",
+            "weight": 100, "evaluation_strategy": "work_evidence",
+            "evaluation_config": {"requirement": "Built or maintained backend APIs"},
+        }],
+    })
+    assert activated.status_code == 200, activated.text
+    _drain(ctx)
+    match_path = f"{base}/applications/{files[0]['application_id']}/match"
+    assert client.get(match_path).json()["criteria"][0]["reason_code"] == "work_evidence_unavailable"
+
+    with db_factory.begin() as session:
+        generation = EmbeddingGeneration(identity_hash="semantic-fixture", dimension=2, identity={})
+        session.add(generation)
+        session.flush()
+        setting = session.get_one(AISetting, 1)
+        setting.active_generation_id = generation.id
+        setting.embedding_revision += 1
+        setting.embedding = {"config": {"provider": "ollama", "model": "fixture"}}
+
+    assert advance_rankings(ctx.factory)
+    assert client.get(f"{base}/ranking").json()["in_progress"] is True
+    _drain(ctx)
+
+    ranking = client.get(f"{base}/ranking").json()
+    assert ranking["in_progress"] is False
+    assert ranking["counts"]["ranked"] == 1
+    assert ranking["counts"]["insufficient"] == 2
+    assert ranking["applicants"][0]["application_id"] == files[0]["application_id"]
+    match = client.get(match_path).json()
+    assert match["score"] == 100
+    assert match["criteria"][0]["citations"] == [{
+        "block_id": "pdf:p1:b1", "start": 0, "end": len(statement), "excerpt": statement,
+    }]
+    listed = client.get(f"{base}/applications/{files[1]['application_id']}/match").json()
+    assert listed["score"] is None
+    assert listed["criteria"][0]["reason_code"] == "work_evidence_related"
+    unrelated = client.get(f"{base}/applications/{files[2]['application_id']}/match").json()
+    assert unrelated["criteria"][0]["citations"] == []
 
 
 @pytest.mark.ranking_scale

@@ -35,7 +35,7 @@ from app.modules.evaluation.scoring import (
 from app.modules.retrieval.models import EmbeddingGeneration
 from app.modules.retrieval.search import require_ready
 from app.modules.settings.models import AISetting
-from app.modules.vacancies.models import Vacancy
+from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 
 class EvaluationService:
@@ -111,6 +111,11 @@ class EvaluationService:
             if gen is None:
                 raise AppError("generation_not_found", 404, "Embedding generation not found")
 
+            active = session.get_one(CriteriaVersion, vac.active_criteria_version_id)
+            uses_work_evidence = any(
+                criterion.get("evaluation_strategy") == "work_evidence" and criterion.get("weight", 0) > 0
+                for criterion in active.criteria
+            )
             inputs = EvaluationInputs(
                 application_id=app.id,
                 profile_version_id=cand.approved_profile_version_id,
@@ -125,6 +130,7 @@ class EvaluationService:
                 scoring_version=SCORING_VERSION,
                 as_of_date=as_of,
                 desired_input_revision=app.desired_input_revision,
+                work_evidence_llm_revision=setting.llm_revision if uses_work_evidence else None,
             )
             fp = fingerprint(inputs)
 
@@ -156,6 +162,7 @@ class EvaluationService:
                 payload=payload,
                 key=f"{fp}:{setting.embedding_revision}",
                 candidate_id=cand.id,
+                llm_revision=inputs.work_evidence_llm_revision,
                 embedding_revision=setting.embedding_revision,
                 desired_input_revision=app.desired_input_revision,
             )
@@ -209,12 +216,15 @@ class EvaluationService:
             if cand is None or cand.status == "deleting":
                 raise AppError("candidate_not_found", 404, "Candidate not found")
 
+            setting = session.get(AISetting, 1)
+            llm_revision = eval_row.inputs.get("work_evidence_llm_revision")
             is_current = (
                 app.current_evaluation_id == eval_row.id
                 and app.desired_input_revision == eval_row.inputs.get("desired_input_revision")
                 and eval_row.compatibility_key.get("rule_version") == RULE_VERSION
-                and eval_row.embedding_generation_id
-                == session.scalar(select(AISetting.active_generation_id).where(AISetting.id == 1))
+                and setting is not None
+                and eval_row.embedding_generation_id == setting.active_generation_id
+                and (llm_revision is None or setting.llm_revision == llm_revision)
             )
             return EvaluationRead.from_model(eval_row, current=is_current)
 

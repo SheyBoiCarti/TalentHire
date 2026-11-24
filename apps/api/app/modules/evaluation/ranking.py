@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.common.time import utcnow
 from app.errors import AppError
 from app.jobs.models import Job
+from app.jobs.queue import Queue
+from app.jobs.registry import registry
 from app.modules.applications.models import Application, ReviewAction
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
@@ -33,7 +35,9 @@ from app.modules.evaluation.ranking_schemas import (
     RejectedUpload,
 )
 from app.modules.evaluation.ranking_scoring import RANKING_VERSION, evaluate_cv
-from app.modules.vacancies.criteria import CriterionSet
+from app.modules.evaluation.work_evidence import WORK_EVIDENCE_REVISION, WorkEvidenceResult
+from app.modules.settings.models import AISetting
+from app.modules.vacancies.criteria import Criterion, CriterionSet, WorkEvidenceCriterion
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 RANKING_BATCH_SIZE = 32
@@ -142,13 +146,13 @@ def _inputs(vacancy_id: UUID, *, include_notes: bool = False) -> Select[Any]:
     )
 
 
-def _target(session: Session, vacancy: Vacancy) -> RankingRun | None:
+def _target(session: Session, vacancy: Vacancy, scoring_version: str) -> RankingRun | None:
     if vacancy.active_criteria_version_id is None:
         return None
     return session.scalar(
         select(RankingRun).where(
             RankingRun.criteria_version_id == vacancy.active_criteria_version_id,
-            RankingRun.scoring_version == RANKING_VERSION,
+            RankingRun.scoring_version == scoring_version,
         )
     )
 
@@ -167,16 +171,29 @@ def _source_map(blocks: list[SourceBlock]) -> dict[str, str]:
     return {**{b.anchor: b.text for b in blocks}, **{str(b.id): b.text for b in blocks}}
 
 
-def _advance(session: Session, vacancy: Vacancy) -> bool:
+def _ranking_configuration(session: Session, vacancy: Vacancy) -> tuple[list[Criterion], AISetting | None, str]:
+    if vacancy.active_criteria_version_id is None:
+        return [], None, RANKING_VERSION
+    version = session.get_one(CriteriaVersion, vacancy.active_criteria_version_id)
+    criteria = CriterionSet.model_validate({"criteria": version.criteria}).criteria
+    if not any(isinstance(c, WorkEvidenceCriterion) and c.weight > 0 for c in criteria):
+        return criteria, None, RANKING_VERSION
+    setting = session.get(AISetting, 1)
+    revisions = f"{setting.llm_revision}:{setting.embedding_revision}" if setting else "0:0"
+    return criteria, setting, f"{RANKING_VERSION}:{WORK_EVIDENCE_REVISION}:{revisions}"
+
+
+def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
     criteria_id = vacancy.active_criteria_version_id
     if criteria_id is None:
         return False
-    run = _target(session, vacancy)
+    criteria, setting, scoring_version = _ranking_configuration(session, vacancy)
+    run = _target(session, vacancy, scoring_version)
     if run is None:
         run = RankingRun(
             vacancy_id=vacancy.id,
             criteria_version_id=criteria_id,
-            scoring_version=RANKING_VERSION,
+            scoring_version=scoring_version,
             as_of_date=utcnow().date(),
         )
         # The first run can show provisional matches as they arrive.
@@ -202,6 +219,43 @@ def _advance(session: Session, vacancy: Vacancy) -> bool:
         and item.job_status not in {"queued", "running"}
     ]
     batch = pending[:RANKING_BATCH_SIZE]
+    evidence_by_app: dict[UUID, dict[str, WorkEvidenceResult]] = {}
+    enqueued = False
+    if batch and setting is not None and setting.llm and setting.embedding and setting.active_generation_id:
+        from app.jobs.handlers.work_evidence import KIND_WORK_EVIDENCE, work_evidence_job_key
+
+        keys = [work_evidence_job_key(run.id, i.app_id, i.profile_id) for i in batch if i.profile_id]
+        jobs = {job.idempotency_key: job for job in session.scalars(
+            select(Job).where(Job.kind == KIND_WORK_EVIDENCE, Job.idempotency_key.in_(keys))
+        )}
+        ready = []
+        for item in batch:
+            if item.profile_id is None:
+                continue
+            key = work_evidence_job_key(run.id, item.app_id, item.profile_id)
+            job = jobs.get(key)
+            if job is None:
+                try:
+                    queue.enqueue(
+                        session, kind=KIND_WORK_EVIDENCE, key=key, candidate_id=item.candidate_id,
+                        llm_revision=setting.llm_revision, embedding_revision=setting.embedding_revision,
+                        payload={"run_id": str(run.id), "application_id": str(item.app_id),
+                                 "profile_id": str(item.profile_id)},
+                    )
+                except AppError as error:
+                    if error.code != "queue_full":
+                        raise
+                else:
+                    enqueued = True
+            elif job.status in {"succeeded", "failed", "cancelled"}:
+                if job.status == "succeeded" and job.result is not None:
+                    evidence_by_app[item.app_id] = {
+                        key: WorkEvidenceResult.model_validate(value)
+                        for key, value in job.result.get("evidence", {}).items()
+                    }
+                ready.append(item)
+        batch = ready
+
     if batch:
         profiles = {
             p.id: p
@@ -225,8 +279,6 @@ def _advance(session: Session, vacancy: Vacancy) -> bool:
             .order_by(SourceBlock.ordinal)
         ):
             blocks[block.document_id].append(block)
-        version = session.get_one(CriteriaVersion, criteria_id)
-        criteria = CriterionSet.model_validate({"criteria": version.criteria}).criteria
         for item in batch:
             profile = profiles.get(item.profile_id) if item.profile_id else None
             if profile is None:
@@ -236,6 +288,7 @@ def _advance(session: Session, vacancy: Vacancy) -> bool:
                 attributes[profile.id],
                 _source_map(blocks[profile.document_id]),
                 run.as_of_date,
+                evidence_by_app.get(item.app_id),
             )
             session.add(
                 RankingResult(
@@ -256,11 +309,11 @@ def _advance(session: Session, vacancy: Vacancy) -> bool:
 
     if (
         run.published_at is None
-        and len(pending) <= RANKING_BATCH_SIZE
+        and len(pending) == len(batch)
         and all(item.job_status not in {"queued", "running"} for item in inputs)
     ):
         run.published_at = utcnow()
-    return bool(batch)
+    return bool(batch) or enqueued
 
 
 def advance_rankings(factory: sessionmaker[Session]) -> bool:
@@ -274,6 +327,7 @@ def advance_rankings(factory: sessionmaker[Session]) -> bool:
             )
         )
     progressed = False
+    queue = Queue(factory, registry)
     for vacancy_id in ids:
         with factory.begin() as session:
             vacancy = session.scalar(
@@ -281,7 +335,7 @@ def advance_rankings(factory: sessionmaker[Session]) -> bool:
                 .where(Vacancy.id == vacancy_id, Vacancy.status == "open")
                 .with_for_update(skip_locked=True)
             )
-            if vacancy is not None and _advance(session, vacancy):
+            if vacancy is not None and _advance(session, vacancy, queue):
                 progressed = True
     return progressed
 
@@ -309,7 +363,8 @@ def get_ranking(
     session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     vacancy = _vacancy(session, vacancy_id)
     displayed = _published(session, vacancy)
-    target = _target(session, vacancy)
+    _, _, scoring_version = _ranking_configuration(session, vacancy)
+    target = _target(session, vacancy, scoring_version)
     inputs = [
         RankingInputs(*row)
         for row in session.execute(_inputs(vacancy.id, include_notes=mode == "shortlist"))

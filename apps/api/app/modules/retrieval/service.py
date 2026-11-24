@@ -53,8 +53,8 @@ class RetrievalResult(BaseModel):
 
 
 def _criterion_query_text(criterion: Criterion) -> str:
-    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
-        return str(criterion.evaluation_config.skill or "")
+    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion, SkillSpecificExperienceCriterion)):
+        return ", ".join(skill for skill in criterion.evaluation_config.skill_options if skill)
     elif isinstance(criterion, (QualificationCriterion, CertificationCriterion)):
         return ", ".join(criterion.evaluation_config.accepted_names or [])
     elif isinstance(criterion, TotalWorkExperienceCriterion):
@@ -63,8 +63,6 @@ def _criterion_query_text(criterion: Criterion) -> str:
         return ", ".join(criterion.evaluation_config.accepted_roles or [])
     elif isinstance(criterion, IndustrySpecificExperienceCriterion):
         return ", ".join(criterion.evaluation_config.accepted_industries or [])
-    elif isinstance(criterion, SkillSpecificExperienceCriterion):
-        return str(criterion.evaluation_config.skill or "")
     return str(criterion.name)
 
 
@@ -74,9 +72,9 @@ def _match_structured(
     matched: list[ProfileAttribute] = []
 
     if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
-        target = str(criterion.evaluation_config.skill)
+        options = criterion.evaluation_config.skill_options
         for a in attributes:
-            if matches_skill(target, a):
+            if any(matches_skill(skill, a) for skill in options):
                 matched.append(a)
 
     elif isinstance(criterion, QualificationCriterion):
@@ -105,16 +103,16 @@ def _match_structured(
                 matched.append(a)
 
     elif isinstance(criterion, SkillSpecificExperienceCriterion):
-        target = canonical_skill(criterion.evaluation_config.skill)
+        targets = {canonical_skill(skill) for skill in criterion.evaluation_config.skill_options}
         for a in attributes:
             facts = a.facts or {}
             if a.kind == "employment":
                 skills = facts.get("skills") or []
-                if any(canonical_skill(str(s)) == target for s in skills if s is not None):
+                if any(canonical_skill(str(s)) in targets for s in skills if s is not None):
                     matched.append(a)
             elif a.kind == "skill":
                 name = facts.get("name") or facts.get("canonical_name") or ""
-                if canonical_skill(str(name)) == target:
+                if canonical_skill(str(name)) in targets:
                     matched.append(a)
 
     return [ReviewedAttributeRead.from_model(a) for a in matched]

@@ -22,7 +22,7 @@ from app.modules.evaluation.types import RuleResult
 RENDER_REVISION: str = "attribute_render_v1"
 __all__ = ["ALIAS_REVISION"]
 
-RULE_VERSION: str = "rules_v4"
+RULE_VERSION: str = "rules_v5"
 SCORING_VERSION: str = "scoring_v1"
 
 
@@ -127,6 +127,7 @@ class EvaluationInputs(BaseModel):
     scoring_version: str
     as_of_date: date
     desired_input_revision: int
+    work_evidence_llm_revision: int | None = None
 
 
 def compatibility_key(inputs: EvaluationInputs) -> CompatibilityKey:
@@ -143,7 +144,7 @@ def compatibility_key(inputs: EvaluationInputs) -> CompatibilityKey:
 def fingerprint(inputs: EvaluationInputs) -> str:
     """Produce deterministic SHA-256 fingerprint over complete evaluation inputs."""
     raw = json.dumps(
-        inputs.model_dump(mode="json"),
+        inputs.model_dump(mode="json", exclude_none=True),
         sort_keys=True,
         separators=(",", ":"),
         allow_nan=False,

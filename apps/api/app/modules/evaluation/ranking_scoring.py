@@ -15,7 +15,8 @@ from app.modules.documents.schema import DateSpec, EvidenceSpan
 from app.modules.evaluation.matching import ALIASES_V1, canonical_skill, matches_skill
 from app.modules.evaluation.rules import assess_fact
 from app.modules.evaluation.scoring import RULE_VERSION, WeightedResult, aggregate
-from app.modules.evaluation.types import RuleResult, result
+from app.modules.evaluation.types import RuleResult, alternative_preference, result
+from app.modules.evaluation.work_evidence import WorkEvidenceResult, assess_work_evidence
 from app.modules.vacancies.criteria import (
     CertificationCriterion,
     Criterion,
@@ -25,6 +26,8 @@ from app.modules.vacancies.criteria import (
     SkillContextCriterion,
     SkillPresenceCriterion,
     SkillSpecificExperienceCriterion,
+    WorkEvidenceCriterion,
+    criterion_variants,
 )
 
 # Bump this when automatic eligibility, scoring, or evidence rules change.
@@ -45,6 +48,10 @@ REASONS = {
     "related_passage": "This passage mentions the requirement. It does not provide enough detail to assess it.",
     "undated_skill_mention": "The CV mentions the skill, but the passage does not establish a duration of qualifying work.",
     "unscoreable": "The extracted detail is unclear or lacks a source passage that supports it.",
+    "work_evidence_demonstrated": "The cited CV passage describes the candidate doing this work.",
+    "work_evidence_related": "The cited passage is related, but it does not establish that the candidate did this work.",
+    "work_evidence_unavailable": "This requirement could not be assessed. Check the language and embedding model settings.",
+    "work_evidence_unverified": "The evidence proposed for this requirement could not be verified in the CV.",
 }
 
 
@@ -180,11 +187,43 @@ def _nearby_passage(pattern: re.Pattern[str] | None, blocks: dict[str, str]) -> 
     return []
 
 
+def _assess_grounded_criterion(
+    criterion: Criterion,
+    grounded: Sequence[ReviewedAttributeRead],
+    by_id: dict[str, ReviewedAttributeRead],
+    blocks: dict[str, str],
+    as_of: date,
+) -> tuple[RuleResult, list[EvidenceSpan]]:
+    pattern = _pattern(_terms(criterion))
+    scoped = _source_attributes(criterion, grounded, pattern)
+    assessment = assess_fact(criterion, scoped, as_of, require_confirmation=False)
+    if isinstance(criterion, SkillSpecificExperienceCriterion) and assessment.state == "not_demonstrated":
+        # Explicit lack of a skill can establish a zero. A bare skill listing leaves duration unknown.
+        related = [
+            a for a in scoped if a.scoreable and matches_skill(criterion.evaluation_config.skill, a)
+        ]
+        contrary = [str(a.id) for a in related if a.claim_context.negated]
+        if contrary and len(contrary) == len(related):
+            assessment = result("contradicted", "explicit_contrary", contrary)
+    citations = [span for attr_id in assessment.evidence_ids for span in by_id[attr_id].evidence]
+    if assessment.points is None and not citations:
+        citations = _nearby_passage(pattern, blocks)
+        if citations:
+            reason = (
+                "undated_skill_mention"
+                if isinstance(criterion, SkillSpecificExperienceCriterion)
+                else "related_passage"
+            )
+            assessment = result("needs_review", reason, facts=assessment.facts)
+    return assessment, citations
+
+
 def evaluate_cv(
     criteria: Sequence[Criterion],
     attributes: Sequence[ReviewedAttributeRead],
     blocks: dict[str, str],
     as_of: date,
+    work_evidence: dict[str, WorkEvidenceResult] | None = None,
 ) -> tuple[list[dict[str, Any]], list[str], Decimal | None]:
     grounded = [
         attr.model_copy(
@@ -206,34 +245,17 @@ def evaluate_cv(
     for criterion in criteria:
         if criterion.weight == 0:
             continue
-        pattern = _pattern(_terms(criterion))
-        scoped = _source_attributes(criterion, grounded, pattern)
-        assessment = assess_fact(criterion, scoped, as_of, require_confirmation=False)
-        if (
-            isinstance(criterion, SkillSpecificExperienceCriterion)
-            and assessment.state == "not_demonstrated"
-        ):
-            # Explicit lack of a skill can establish a zero. A bare skill listing leaves duration unknown.
-            related = [
-                a
-                for a in scoped
-                if a.scoreable and matches_skill(criterion.evaluation_config.skill, a)
-            ]
-            contrary = [str(a.id) for a in related if a.claim_context.negated]
-            if contrary and len(contrary) == len(related):
-                assessment = result("contradicted", "explicit_contrary", contrary)
-        citations = [
-            span for attr_id in assessment.evidence_ids for span in by_id[attr_id].evidence
-        ]
-        if assessment.points is None and not citations:
-            citations = _nearby_passage(pattern, blocks)
-            if citations:
-                reason = (
-                    "undated_skill_mention"
-                    if isinstance(criterion, SkillSpecificExperienceCriterion)
-                    else "related_passage"
-                )
-                assessment = result("needs_review", reason, facts=assessment.facts)
+        if isinstance(criterion, WorkEvidenceCriterion):
+            evidence = work_evidence.get(str(criterion.id)) if work_evidence is not None else None
+            assessment, citations = assess_work_evidence(evidence, blocks)
+        else:
+            assessment, citations = max(
+                (
+                    _assess_grounded_criterion(variant, grounded, by_id, blocks, as_of)
+                    for variant in criterion_variants(criterion)
+                ),
+                key=lambda outcome: alternative_preference(outcome[0]),
+            )
         unique = {(span.block_id, span.start, span.end): span for span in citations}
         weighted.append(WeightedResult(criterion.priority, criterion.weight, assessment))
         if criterion.priority == "mandatory" and assessment.state != "supported":

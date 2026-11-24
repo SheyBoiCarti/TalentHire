@@ -775,7 +775,8 @@
                   "skill_context": "#/components/schemas/SkillContextCriterion",
                   "skill_presence": "#/components/schemas/SkillPresenceCriterion",
                   "skill_specific_experience": "#/components/schemas/SkillSpecificExperienceCriterion",
-                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion"
+                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion",
+                  "work_evidence": "#/components/schemas/WorkEvidenceCriterion"
                 },
                 "propertyName": "evaluation_strategy"
               },
@@ -785,6 +786,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SkillContextCriterion"
+                },
+                {
+                  "$ref": "#/components/schemas/WorkEvidenceCriterion"
                 },
                 {
                   "$ref": "#/components/schemas/QualificationCriterion"
@@ -853,7 +857,8 @@
                   "skill_context": "#/components/schemas/SkillContextCriterion",
                   "skill_presence": "#/components/schemas/SkillPresenceCriterion",
                   "skill_specific_experience": "#/components/schemas/SkillSpecificExperienceCriterion",
-                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion"
+                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion",
+                  "work_evidence": "#/components/schemas/WorkEvidenceCriterion"
                 },
                 "propertyName": "evaluation_strategy"
               },
@@ -863,6 +868,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/SkillContextCriterion"
+                },
+                {
+                  "$ref": "#/components/schemas/WorkEvidenceCriterion"
                 },
                 {
                   "$ref": "#/components/schemas/QualificationCriterion"
@@ -2058,6 +2066,9 @@
                 "$ref": "#/components/schemas/SkillConfig"
               },
               {
+                "$ref": "#/components/schemas/WorkEvidenceConfig"
+              },
+              {
                 "$ref": "#/components/schemas/CredentialConfig"
               }
             ],
@@ -2067,6 +2078,7 @@
             "enum": [
               "skill_presence",
               "skill_context",
+              "work_evidence",
               "qualification",
               "certification",
               "total_work_experience",
@@ -2950,6 +2962,16 @@
             "title": "Accepted Work Types",
             "type": "array"
           },
+          "alternative_skills": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Alternative Skills",
+            "type": "array"
+          },
           "duration_policy_version": {
             "const": "calendar_month_union_v1",
             "title": "Duration Policy Version",
@@ -2969,10 +2991,10 @@
           }
         },
         "required": [
+          "skill",
           "minimum_months",
           "accepted_work_types",
-          "duration_policy_version",
-          "skill"
+          "duration_policy_version"
         ],
         "title": "ScopedSkillConfig",
         "type": "object"
@@ -3010,6 +3032,16 @@
       "SkillConfig": {
         "additionalProperties": false,
         "properties": {
+          "alternative_skills": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Alternative Skills",
+            "type": "array"
+          },
           "skill": {
             "maxLength": 200,
             "minLength": 1,
@@ -3026,6 +3058,16 @@
       "SkillContextConfig": {
         "additionalProperties": false,
         "properties": {
+          "alternative_skills": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Alternative Skills",
+            "type": "array"
+          },
           "evidence_terms": {
             "items": {
               "items": {
@@ -3893,6 +3935,71 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WorkEvidenceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "requirement": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement"
+        ],
+        "title": "WorkEvidenceConfig",
+        "type": "object"
+      },
+      "WorkEvidenceCriterion": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluation_config": {
+            "$ref": "#/components/schemas/WorkEvidenceConfig"
+          },
+          "evaluation_strategy": {
+            "const": "work_evidence",
+            "title": "Evaluation Strategy",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "mandatory",
+              "preferred",
+              "optional"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "priority",
+          "weight",
+          "evaluation_strategy",
+          "evaluation_config"
+        ],
+        "title": "WorkEvidenceCriterion",
         "type": "object"
       }
     }

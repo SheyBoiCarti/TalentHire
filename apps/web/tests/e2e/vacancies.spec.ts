@@ -29,6 +29,36 @@ test('keeps active criteria and manual applicants when the last draft criterion 
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeDisabled();
 });
 
+test('saves alternative skills on a single criterion', async ({ page }) => {
+  await createVacancy(page, `Frontend alternatives ${Date.now()}`);
+  await addSkillCriterion(page, 'Frontend development', 'React');
+  const alternatives = page.getByLabel('Alternative skills (optional)');
+  await alternatives.fill('Angular\nVue.js');
+  await page.getByRole('button', { name: 'Use these criteria' }).click();
+  const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
+  await expect(active.getByText('React or Angular or Vue.js', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Criteria' }).click();
+  await expect(active.getByText('React or Angular or Vue.js', { exact: true })).toBeVisible();
+  await expect(alternatives).toHaveValue('Angular\nVue.js');
+});
+
+test('activates a demonstrated experience criterion', async ({ page }) => {
+  await createVacancy(page, `Backend experience ${Date.now()}`);
+  await addSkillCriterion(page, 'Backend API experience');
+  await page.getByLabel('Criterion 1 strategy').selectOption('work_evidence');
+  await page.getByLabel('Work to look for').fill('Built or maintained backend APIs');
+  await page.getByRole('button', { name: 'Use these criteria' }).click();
+  const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
+  await expect(active.getByText('Built or maintained backend APIs', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole('tab', { name: 'Criteria' }).click();
+  await expect(page.getByLabel('Criterion 1 strategy')).toHaveValue('work_evidence');
+  await expect(page.getByLabel('Work to look for')).toHaveValue('Built or maintained backend APIs');
+});
+
 test('adds suggestions once, dismisses individual suggestions, and preserves the draft when clearing', async ({ page }) => {
   await activateLanguageModel(page);
   await createVacancy(page, 'Suggested role', 'SQL development experience required.');

@@ -31,3 +31,4 @@ from app.jobs.handlers.evaluate import KIND_APPLICATION_EVALUATE  # noqa: F401
 from app.jobs.handlers.index import KIND_PROFILE_INDEX  # noqa: F401
 from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE  # noqa: F401
 from app.jobs.handlers.suggestions import KIND_VACANCY_SUGGEST  # noqa: F401
+from app.jobs.handlers.work_evidence import KIND_WORK_EVIDENCE  # noqa: F401

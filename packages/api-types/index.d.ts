@@ -986,7 +986,7 @@ export interface components {
         /** CriteriaDraftWrite */
         CriteriaDraftWrite: {
             /** Criteria */
-            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["WorkEvidenceCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
             /** Expected Revision */
             expected_revision: number;
         };
@@ -1000,7 +1000,7 @@ export interface components {
              */
             created_at: string;
             /** Criteria */
-            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["WorkEvidenceCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
             /**
              * Id
              * Format: uuid
@@ -1427,12 +1427,12 @@ export interface components {
             /** Clarifications */
             clarifications?: string[];
             /** Evaluation Config */
-            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillContextConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["CredentialConfig"];
+            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillContextConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["WorkEvidenceConfig"] | components["schemas"]["CredentialConfig"];
             /**
              * Evaluation Strategy
              * @enum {string}
              */
-            evaluation_strategy: "skill_presence" | "skill_context" | "qualification" | "certification" | "total_work_experience" | "role_relevant_experience" | "industry_specific_experience" | "skill_specific_experience";
+            evaluation_strategy: "skill_presence" | "skill_context" | "work_evidence" | "qualification" | "certification" | "total_work_experience" | "role_relevant_experience" | "industry_specific_experience" | "skill_specific_experience";
             /**
              * Id
              * Format: uuid
@@ -1772,6 +1772,8 @@ export interface components {
         ScopedSkillConfig: {
             /** Accepted Work Types */
             accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
+            /** Alternative Skills */
+            alternative_skills?: string[];
             /**
              * Duration Policy Version
              * @constant
@@ -1791,11 +1793,15 @@ export interface components {
         };
         /** SkillConfig */
         SkillConfig: {
+            /** Alternative Skills */
+            alternative_skills?: string[];
             /** Skill */
             skill: string;
         };
         /** SkillContextConfig */
         SkillContextConfig: {
+            /** Alternative Skills */
+            alternative_skills?: string[];
             /** Evidence Terms */
             evidence_terms?: string[][];
             /** Skill */
@@ -2112,6 +2118,34 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
+        };
+        /** WorkEvidenceConfig */
+        WorkEvidenceConfig: {
+            /** Requirement */
+            requirement: string;
+        };
+        /** WorkEvidenceCriterion */
+        WorkEvidenceCriterion: {
+            evaluation_config: components["schemas"]["WorkEvidenceConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "work_evidence";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
         };
     };
     responses: never;

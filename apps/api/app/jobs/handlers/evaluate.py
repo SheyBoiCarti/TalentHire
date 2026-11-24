@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from typing import Any, cast
 
@@ -13,14 +14,15 @@ from sqlalchemy.orm import Session
 
 from app.common.time import utcnow
 from app.errors import AppError
+from app.jobs.handlers.documents import _resolve_llm_provider
+from app.jobs.handlers.index import _resolve_embedding_provider
 from app.jobs.registry import DEFINED_KINDS, registry
 from app.jobs.schemas import Lease
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
-from app.modules.evaluation.experience import select_records
+from app.modules.documents.models import SourceBlock
 from app.modules.evaluation.models import Evaluation
 from app.modules.evaluation.rules import assess_fact
 from app.modules.evaluation.scoring import (
@@ -34,6 +36,7 @@ from app.modules.evaluation.scoring import (
     compatibility_key,
     fingerprint,
 )
+from app.modules.evaluation.work_evidence import assess_work_evidence, search_work_evidence
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.retrieval.search import require_ready
 from app.modules.retrieval.service import RetrievalService
@@ -44,6 +47,7 @@ from app.modules.vacancies.criteria import (
     RoleRelevantExperienceCriterion,
     SkillSpecificExperienceCriterion,
     TotalWorkExperienceCriterion,
+    WorkEvidenceCriterion,
     validate_criteria,
 )
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
@@ -114,6 +118,9 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             raise AppError("obsolete_input", 409, "Criteria version not approved")
         raw_criteria: Sequence[Any] = crit_ver.criteria or []
         criteria: list[Criterion] = validate_criteria(cast(list[Criterion], raw_criteria))
+        work_criteria = [c for c in criteria if isinstance(c, WorkEvidenceCriterion) and c.weight > 0]
+        if work_criteria and setting.llm_revision != lease.llm_revision:
+            raise AppError("stale_revision", 409, "Language model settings changed")
 
         prof_ver = session.get(ProfileVersion, profile_id)
         if prof_ver is None or prof_ver.status != "approved":
@@ -124,6 +131,16 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
         if gen is None:
             raise AppError("generation_not_found", 404, "Embedding generation not found")
         embedding_identity = gen.identity_hash
+        dimension = gen.dimension
+        stored_llm = setting.llm
+        stored_embedding = setting.embedding
+        blocks = {
+            anchor: body for anchor, body in session.execute(
+                select(SourceBlock.anchor, SourceBlock.text)
+                .where(SourceBlock.document_id == prof_ver.document_id)
+                .order_by(SourceBlock.ordinal)
+            )
+        } if work_criteria else {}
 
         # Load all candidate attributes for structured scans
         raw_attrs = session.scalars(
@@ -148,10 +165,11 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
         scoring_version=SCORING_VERSION,
         as_of_date=as_of_date,
         desired_input_revision=desired_input_revision,
+        work_evidence_llm_revision=lease.llm_revision if work_criteria else None,
     )
     fp = fingerprint(inputs)
     comp_key = compatibility_key(inputs).model_dump(mode="json")
-    inputs_dict = inputs.model_dump(mode="json")
+    inputs_dict = inputs.model_dump(mode="json", exclude_none=True)
 
     # 3. Retrieve evidence and evaluate criteria outside DB transaction
     retrieval_service = RetrievalService(
@@ -162,9 +180,17 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
 
     weighted_results: list[WeightedResult] = []
     results_dict: dict[str, Any] = {}
+    evidence = search_work_evidence(
+        work_criteria, blocks, _resolve_embedding_provider(ctx, stored_embedding),
+        _resolve_llm_provider(ctx, stored_llm), dimension,
+    ) if work_criteria and stored_embedding and stored_llm else {}
 
     for c in criteria:
-        if isinstance(
+        if isinstance(c, WorkEvidenceCriterion):
+            r, citations = assess_work_evidence(evidence.get(str(c.id)), blocks)
+            if citations:
+                r = replace(r, facts={**r.facts, "citations": [span.model_dump() for span in citations]})
+        elif isinstance(
             c,
             (
                 TotalWorkExperienceCriterion,
@@ -174,15 +200,7 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             ),
         ):
             # Experience scopes scan full structured list, never top-K
-            records = select_records(candidate_attributes, c)
-            cfg = c.evaluation_config
-            dur_cfg = DurationConfig(
-                minimum_months=cfg.minimum_months,
-                accepted_work_types=tuple(cfg.accepted_work_types),
-                duration_policy_version=cfg.duration_policy_version,
-            )
-            dur_res = calculate_duration(records, dur_cfg, as_of_date)
-            r = assess_duration(dur_res, cfg.minimum_months)
+            r = assess_fact(c, candidate_attributes, as_of_date=as_of_date)
         else:
             # Fact criteria: hybrid retrieval
             retrieval_res = retrieval_service.retrieve(
@@ -238,6 +256,8 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             raise AppError("obsolete_input", 409, "Embedding generation changed")
         if embedding_revision is not None and setting_row.embedding_revision != embedding_revision:
             raise AppError("obsolete_input", 409, "Embedding revision changed")
+        if work_criteria and setting_row.llm_revision != lease.llm_revision:
+            raise AppError("stale_revision", 409, "Language model settings changed")
 
         vac_row = session.execute(
             select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()

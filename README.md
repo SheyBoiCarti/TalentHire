@@ -110,6 +110,12 @@ Open a vacancy on **Applicants** to upload PDFs or DOCX files. The worker evalua
    - **Explicit Consent Requirement:** Hosted providers require explicit opt-in confirmation (`Hosted: true` and destination agreement) before any candidate text or criteria data is transmitted.
    - **No Silent Downloads:** TalentVector never downloads models automatically or incurs unexpected bandwidth/costs.
 
+### Match Work Described in Different Words
+
+Choose **Demonstrated experience** in the criteria editor and describe the work, for example, **Built or maintained backend APIs**. The embedding model finds related passages in each CV, and the language model assesses what the quoted passage shows the candidate did. Implementing Express routes can count as API work. A framework list is a lead for review. Open **View match** to see the result and the original quote.
+
+This strategy uses both configured AI providers. Use **Skill presence** or **Skill in context** for named technologies such as React or Angular.
+
 ### Synthetic Demo Mode
 
 Start a separate synthetic workspace. If your regular workspace already uses port 3000, stop its web service first.

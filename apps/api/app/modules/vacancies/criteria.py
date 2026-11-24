@@ -28,8 +28,17 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class SkillConfig(_Strict):
+class _SkillOptions(_Strict):
     skill: ShortText
+    alternative_skills: list[ShortText] = Field(default_factory=list, max_length=10)
+
+    @property
+    def skill_options(self) -> tuple[str, ...]:
+        return (self.skill, *self.alternative_skills)
+
+
+class SkillConfig(_SkillOptions):
+    pass
 
 
 class SkillContextConfig(SkillConfig):
@@ -47,6 +56,10 @@ class CredentialConfig(_Strict):
     accepted_names: Annotated[list[ShortText], Field(min_length=1, max_length=100)]
 
 
+class WorkEvidenceConfig(_Strict):
+    requirement: ShortText
+
+
 class DurationConfig(_Strict):
     minimum_months: StrictInt = Field(ge=0, le=1200)
     accepted_work_types: Annotated[list[WorkType], Field(min_length=1, max_length=8)]
@@ -61,8 +74,8 @@ class IndustryConfig(DurationConfig):
     accepted_industries: Annotated[list[ShortText], Field(min_length=1, max_length=100)]
 
 
-class ScopedSkillConfig(DurationConfig):
-    skill: ShortText
+class ScopedSkillConfig(DurationConfig, _SkillOptions):
+    pass
 
 
 class _CriterionBase(_Strict):
@@ -80,6 +93,11 @@ class SkillPresenceCriterion(_CriterionBase):
 class SkillContextCriterion(_CriterionBase):
     evaluation_strategy: Literal["skill_context"]
     evaluation_config: SkillContextConfig
+
+
+class WorkEvidenceCriterion(_CriterionBase):
+    evaluation_strategy: Literal["work_evidence"]
+    evaluation_config: WorkEvidenceConfig
 
 
 class QualificationCriterion(_CriterionBase):
@@ -115,6 +133,7 @@ class SkillSpecificExperienceCriterion(_CriterionBase):
 Criterion = Annotated[
     SkillPresenceCriterion
     | SkillContextCriterion
+    | WorkEvidenceCriterion
     | QualificationCriterion
     | CertificationCriterion
     | TotalWorkExperienceCriterion
@@ -123,6 +142,19 @@ Criterion = Annotated[
     | SkillSpecificExperienceCriterion,
     Field(discriminator="evaluation_strategy"),
 ]
+
+
+def criterion_variants(criterion: Criterion) -> tuple[Criterion, ...]:
+    """Evaluate each accepted skill against the complete criterion on its own."""
+    config = criterion.evaluation_config
+    if not isinstance(config, _SkillOptions) or not config.alternative_skills:
+        return (criterion,)
+    return tuple(
+        criterion.model_copy(update={
+            "evaluation_config": config.model_copy(update={"skill": skill, "alternative_skills": []}),
+        })
+        for skill in config.skill_options
+    )
 
 
 class CriterionSet(BaseModel):

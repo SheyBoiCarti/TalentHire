@@ -156,24 +156,28 @@ def test_direct_sql_cannot_mutate_approved_criteria(client, db):
     detail = client.get(f"/api/v1/vacancies/{vacancy['id']}").json()
     assert approve(client, vacancy, draft, detail["revision"]).status_code == 200
 
-    with pytest.raises(DBAPIError):
+    version_id = uuid.UUID(draft["id"])
+    stored = db.get(CriteriaVersion, version_id)
+    assert stored is not None
+    approved_criteria = stored.criteria
+
+    with pytest.raises(DBAPIError, match="approved criteria are immutable"):
         db.execute(
             text("UPDATE criteria_versions SET criteria = '[]' WHERE id = :id"),
-            {"id": uuid.UUID(draft["id"])},
+            {"id": version_id},
         )
     db.rollback()
 
-    with pytest.raises(DBAPIError):
+    with pytest.raises(DBAPIError, match="approved criteria are immutable"):
         db.execute(
             text("DELETE FROM criteria_versions WHERE id = :id"),
-            {"id": uuid.UUID(draft["id"])},
+            {"id": version_id},
         )
     db.rollback()
 
-    db.expire_all()
-    stored = db.get(CriteriaVersion, uuid.UUID(draft["id"]))
+    stored = db.get(CriteriaVersion, version_id)
     assert stored is not None
-    assert stored.criteria[0]["evaluation_config"] == {"skill": "SQL"}
+    assert stored.criteria == approved_criteria
 
 
 def test_description_edit_increments_only_description_revision(client):

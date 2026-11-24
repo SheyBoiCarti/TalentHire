@@ -22,6 +22,7 @@ from app.modules.evaluation.matching import (
 )
 from app.modules.evaluation.types import (
     RuleResult,
+    alternative_preference,
     result,
 )
 from app.modules.vacancies.criteria import (
@@ -34,6 +35,7 @@ from app.modules.vacancies.criteria import (
     SkillPresenceCriterion,
     SkillSpecificExperienceCriterion,
     TotalWorkExperienceCriterion,
+    criterion_variants,
 )
 
 _matches_skill = matches_skill
@@ -48,12 +50,23 @@ def assess_fact(
     *,
     require_confirmation: bool = True,
 ) -> RuleResult:
-    """Assess a single criterion against candidate attributes with deterministic precedence.
+    """Assess a single criterion, using the strongest result among accepted skills."""
+    return max(
+        (
+            _assess_fact(variant, attributes, as_of_date, require_confirmation=require_confirmation)
+            for variant in criterion_variants(criterion)
+        ),
+        key=alternative_preference,
+    )
 
-    Evaluates: skill_presence, skill_context, qualification, certification,
-    and duration strategies (total_work_experience, role_relevant_experience,
-    industry_specific_experience, skill_specific_experience).
-    """
+
+def _assess_fact(
+    criterion: Criterion,
+    attributes: Sequence[ReviewedAttributeRead],
+    as_of_date: date | None,
+    *,
+    require_confirmation: bool,
+) -> RuleResult:
     strategy = criterion.evaluation_strategy
 
     if isinstance(

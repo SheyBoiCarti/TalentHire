@@ -130,11 +130,13 @@ function VacancyDescriptionForm({
 function criterionSummary(criterion: Criterion): string {
   switch (criterion.evaluation_strategy) {
     case 'skill_presence':
-      return criterion.evaluation_config.skill;
+      return skillSummary(criterion.evaluation_config);
     case 'skill_context': {
       const terms = criterion.evaluation_config.evidence_terms ?? [];
-      return [criterion.evaluation_config.skill, ...terms.map((group) => group.join(' / '))].join(' · ');
+      return [skillSummary(criterion.evaluation_config), ...terms.map((group) => group.join(' / '))].join(' · ');
     }
+    case 'work_evidence':
+      return criterion.evaluation_config.requirement;
     case 'qualification':
     case 'certification':
       return criterion.evaluation_config.accepted_names.join(', ');
@@ -145,8 +147,12 @@ function criterionSummary(criterion: Criterion): string {
     case 'industry_specific_experience':
       return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_industries.join(', ')}`;
     case 'skill_specific_experience':
-      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.skill}`;
+      return `${criterion.evaluation_config.minimum_months} months · ${skillSummary(criterion.evaluation_config)}`;
   }
+}
+
+function skillSummary(config: { skill: string; alternative_skills?: string[] }): string {
+  return [config.skill, ...(config.alternative_skills ?? [])].join(' or ');
 }
 
 export default function VacancyWorkspacePage() {

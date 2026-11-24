@@ -22,13 +22,15 @@ from app.modules.vacancies.criteria import (
     ShortText,
     SkillConfig,
     SkillContextConfig,
+    WorkEvidenceConfig,
 )
 
-SUGGESTION_PROMPT_REVISION = "draft_v4"
+SUGGESTION_PROMPT_REVISION = "draft_v5"
 
 Strategy = Literal[
     "skill_presence",
     "skill_context",
+    "work_evidence",
     "qualification",
     "certification",
     "total_work_experience",
@@ -40,6 +42,7 @@ Strategy = Literal[
 STRATEGY_CONFIG_MAP: dict[str, type[BaseModel]] = {
     "skill_presence": SkillConfig,
     "skill_context": SkillContextConfig,
+    "work_evidence": WorkEvidenceConfig,
     "qualification": CredentialConfig,
     "certification": CredentialConfig,
     "total_work_experience": DurationConfig,
@@ -55,6 +58,7 @@ EvaluationConfig = (
     | DurationConfig
     | SkillContextConfig
     | SkillConfig
+    | WorkEvidenceConfig
     | CredentialConfig
 )
 

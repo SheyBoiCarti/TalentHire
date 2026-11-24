@@ -9,6 +9,7 @@ import {
   STRATEGIES,
   WORK_TYPES,
   DURATION_STRATEGIES,
+  SKILL_STRATEGIES,
   inputClass,
   monthsFromYears,
 } from './criteria-editor';
@@ -134,9 +135,27 @@ export function CriteriaRow({
           </Button>
         </div>
       </div>
-      {(row.strategy === 'skill_presence' ||
-        row.strategy === 'skill_context' ||
-        row.strategy === 'skill_specific_experience') && (
+      {row.strategy === 'work_evidence' && (
+        <div className="grid gap-1">
+          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-requirement`}>
+            Work to look for
+          </label>
+          <textarea
+            id={`criterion-${index}-requirement`}
+            className={inputClass}
+            rows={2}
+            maxLength={200}
+            aria-describedby={`criterion-${index}-requirement-help`}
+            value={row.config.requirement}
+            placeholder="e.g. Built or maintained backend APIs"
+            onChange={(event) => onUpdateConfig(index, { requirement: event.target.value })}
+          />
+          <p id={`criterion-${index}-requirement-help`} className="text-xs text-[#68746a]">
+            Uses your language and embedding models to find work examples described in different words.
+          </p>
+        </div>
+      )}
+      {SKILL_STRATEGIES.includes(row.strategy) && (
         <div className="grid gap-1">
           <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-skill`}>
             {prefix} skill
@@ -149,6 +168,20 @@ export function CriteriaRow({
             placeholder="e.g. SQL"
             onChange={(event) => onUpdateConfig(index, { skill: event.target.value })}
           />
+          <label className="mt-2 text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-alternative-skills`}>
+            Alternative skills (optional)
+          </label>
+          <textarea
+            id={`criterion-${index}-alternative-skills`}
+            className={inputClass}
+            rows={2}
+            aria-describedby={`criterion-${index}-alternative-skills-help`}
+            value={row.config.alternative_skills}
+            onChange={(event) => onUpdateConfig(index, { alternative_skills: event.target.value })}
+          />
+          <p id={`criterion-${index}-alternative-skills-help`} className="text-xs text-[#68746a]">
+            Enter one alternative per line. Any listed skill can satisfy this criterion.
+          </p>
         </div>
       )}
       {row.strategy === 'skill_context' && (

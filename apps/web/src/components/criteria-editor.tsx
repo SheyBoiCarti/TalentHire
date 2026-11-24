@@ -13,6 +13,7 @@ export type WorkType = components['schemas']['DurationConfig']['accepted_work_ty
 export const STRATEGIES: { value: Strategy; label: string }[] = [
   { value: 'skill_presence', label: 'Skill presence' },
   { value: 'skill_context', label: 'Skill in context' },
+  { value: 'work_evidence', label: 'Demonstrated experience' },
   { value: 'qualification', label: 'Qualification' },
   { value: 'certification', label: 'Certification' },
   { value: 'total_work_experience', label: 'Total work experience' },
@@ -39,10 +40,14 @@ export const DURATION_STRATEGIES: Strategy[] = [
   'skill_specific_experience',
 ];
 
+export const SKILL_STRATEGIES: Strategy[] = ['skill_presence', 'skill_context', 'skill_specific_experience'];
+
 export const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
 
 export type EditorConfig = {
   skill: string;
+  alternative_skills: string;
+  requirement: string;
   evidence_terms: string;
   accepted_names: string;
   minimum_months: number;
@@ -66,6 +71,8 @@ export type Row = {
 function emptyConfig(): EditorConfig {
   return {
     skill: '',
+    alternative_skills: '',
+    requirement: '',
     evidence_terms: '',
     accepted_names: '',
     minimum_months: 24,
@@ -84,15 +91,22 @@ function durationOf(config: EditorConfig) {
   };
 }
 
+function alternativeSkillsOf(config: EditorConfig): string[] {
+  return config.alternative_skills.split('\n').map((phrase) => phrase.trim()).filter(Boolean);
+}
+
 function fromCriterion(criterion: Criterion): Row {
   const config = emptyConfig();
+  if ('skill' in criterion.evaluation_config) {
+    config.skill = criterion.evaluation_config.skill;
+    config.alternative_skills = criterion.evaluation_config.alternative_skills?.join('\n') ?? '';
+  }
   switch (criterion.evaluation_strategy) {
-    case 'skill_presence':
-      config.skill = criterion.evaluation_config.skill;
-      break;
     case 'skill_context':
-      config.skill = criterion.evaluation_config.skill;
       config.evidence_terms = criterion.evaluation_config.evidence_terms?.map((group) => group.join(', ')).join('\n') ?? '';
+      break;
+    case 'work_evidence':
+      config.requirement = criterion.evaluation_config.requirement;
       break;
     case 'qualification':
     case 'certification':
@@ -115,7 +129,6 @@ function fromCriterion(criterion: Criterion): Row {
     case 'skill_specific_experience':
       config.minimum_months = criterion.evaluation_config.minimum_months;
       config.accepted_work_types = [...criterion.evaluation_config.accepted_work_types];
-      config.skill = criterion.evaluation_config.skill;
       break;
   }
   return {
@@ -136,20 +149,23 @@ function toCriterion(row: Row): Criterion {
     weight: row.priority === 'optional' ? 0 : row.weight,
   };
   const names = row.config.accepted_names.split(',').map((value) => value.trim()).filter(Boolean);
+  const skillConfig = { skill: row.config.skill.trim(), alternative_skills: alternativeSkillsOf(row.config) };
   switch (row.strategy) {
     case 'skill_presence':
-      return { ...base, evaluation_strategy: 'skill_presence', evaluation_config: { skill: row.config.skill.trim() } };
+      return { ...base, evaluation_strategy: 'skill_presence', evaluation_config: skillConfig };
     case 'skill_context':
       return {
         ...base,
         evaluation_strategy: 'skill_context',
         evaluation_config: {
-          skill: row.config.skill.trim(),
+          ...skillConfig,
           evidence_terms: row.config.evidence_terms.split('\n')
             .map((line) => line.split(',').map((term) => term.trim()).filter(Boolean))
             .filter((group) => group.length > 0),
         },
       };
+    case 'work_evidence':
+      return { ...base, evaluation_strategy: 'work_evidence', evaluation_config: { requirement: row.config.requirement.trim() } };
     case 'qualification':
       return { ...base, evaluation_strategy: 'qualification', evaluation_config: { accepted_names: names } };
     case 'certification':
@@ -178,7 +194,7 @@ function toCriterion(row: Row): Criterion {
       return {
         ...base,
         evaluation_strategy: 'skill_specific_experience',
-        evaluation_config: { ...durationOf(row.config), skill: row.config.skill.trim() },
+        evaluation_config: { ...durationOf(row.config), ...skillConfig },
       };
   }
 }
@@ -222,13 +238,18 @@ function newRow(): Row {
 export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Row {
   const config = emptyConfig();
   const cfg = (proposal.evaluation_config || {}) as Record<string, unknown>;
+  if (typeof cfg.skill === 'string') {
+    config.skill = cfg.skill;
+    config.alternative_skills = Array.isArray(cfg.alternative_skills) ? cfg.alternative_skills.join('\n') : '';
+  }
   switch (proposal.evaluation_strategy) {
-    case 'skill_presence':
     case 'skill_context':
-      config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
-      if (proposal.evaluation_strategy === 'skill_context' && Array.isArray(cfg.evidence_terms)) {
+      if (Array.isArray(cfg.evidence_terms)) {
         config.evidence_terms = cfg.evidence_terms.map((group: string[]) => group.join(', ')).join('\n');
       }
+      break;
+    case 'work_evidence':
+      config.requirement = typeof cfg.requirement === 'string' ? cfg.requirement : '';
       break;
     case 'qualification':
     case 'certification':
@@ -265,7 +286,6 @@ export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Ro
       config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
         ? [...(cfg.accepted_work_types as WorkType[])]
         : ['full_time'];
-      config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
       break;
   }
   return {
@@ -367,6 +387,22 @@ export function CriteriaEditor({
     if (rows.some((row) => !row.name.trim())) {
       setLocalError('Every criterion needs a name.');
       return;
+    }
+    if (rows.some((row) => row.strategy === 'work_evidence' && !row.config.requirement.trim())) {
+      setLocalError('Describe the work the candidate should have done.');
+      return;
+    }
+    for (const row of rows) {
+      if (!SKILL_STRATEGIES.includes(row.strategy)) continue;
+      if (!row.config.skill.trim()) {
+        setLocalError('Enter a skill for each skill criterion.');
+        return;
+      }
+      const alternatives = alternativeSkillsOf(row.config);
+      if (alternatives.length > 10 || alternatives.some((phrase) => Array.from(phrase).length > 200)) {
+        setLocalError('Enter up to 10 alternative skills per criterion, each 200 characters or fewer.');
+        return;
+      }
     }
     if (
       rows.some(
