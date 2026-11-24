@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { addManualApplicant, addSkillCriterion, createVacancy } from './ranking-helpers';
 
 /** Helper to clear AI settings through the real API. */
 async function clearSettings(page: Page) {
@@ -82,60 +83,24 @@ test.describe('local release boundary and manual recruiting', () => {
   });
 
   test('pure manual recruiting operates end-to-end without any AI configuration', async ({ page }) => {
-    await page.goto('/vacancies');
-    await expect(page.getByRole('heading', { name: 'Requirements you can inspect' })).toBeVisible();
-
-    // Create vacancy without any AI keys or configuration
-    const vacancyTitle = `Manual Release Role ${Date.now()}`;
-    await page.getByLabel('Vacancy title').fill(vacancyTitle);
-    await page.getByLabel('Description (optional)').fill('Manual evaluation role with no AI.');
-    await page.getByRole('button', { name: 'Create vacancy' }).click();
-
-    const row = page
-      .getByRole('list', { name: 'Vacancy list' })
-      .getByRole('listitem')
-      .filter({ hasText: vacancyTitle });
-    await expect(row).toBeVisible();
-    await row.getByRole('link', { name: 'Open workspace' }).click();
-
-    // Verify AI settings unconfigured notification
-    await expect(page.getByText('AI settings are not fully configured')).toBeVisible();
-
-    // Define and approve manual criterion
-    await page.getByLabel('Criterion 1 name').fill('Systems Architecture');
-    await page.getByLabel('Criterion 1 skill').fill('Distributed Systems');
-    await expect(page.getByText('ACTIVE WEIGHT TOTAL: 100 / 100')).toBeVisible();
+    const title = `Manual Release Role ${Date.now()}`;
+    await createVacancy(page, title, 'Manual review role with no AI.');
+    await expect(page.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
+    await addSkillCriterion(page, 'Systems Architecture', 'Distributed Systems');
     await page.getByRole('button', { name: 'Save criteria draft' }).click();
     await expect(page.getByText('Criteria draft saved.')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Approve criteria' }).click();
-    await expect(page.getByText('Criteria approved and made immutable.')).toBeVisible();
-
-    const approvedTable = page.getByRole('table', { name: 'Approved criteria' });
-    await expect(
-      approvedTable.getByRole('cell', { name: 'Systems Architecture', exact: true }).first()
-    ).toBeVisible();
-
-    // Create and attach manual candidate
-    await page.getByLabel('New candidate name').fill('Manual Candidate Alpha');
-    await page.getByRole('button', { name: 'Create and attach' }).click();
-    await expect(page.getByText('Candidate created and attached to this vacancy.')).toBeVisible();
-
-    // Verify candidate in attached list and workspace
-    const attachedList = page.getByRole('list', { name: 'Attached candidates' });
-    await expect(attachedList.getByText('Manual Candidate Alpha')).toBeVisible();
-
-    const workspace = page.getByRole('region', { name: 'Applicant workspace' });
-    await expect(workspace.getByText('Manual Candidate Alpha')).toBeVisible();
-    const evalButton = workspace.getByRole('button', { name: 'Evaluate', exact: true });
-    await expect(evalButton).toBeDisabled();
-
-    // Reload page to verify persistence without any auth or external service
+    await page.getByRole('button', { name: 'Use these criteria' }).click();
+    await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
+    await page.getByRole('tab', { name: 'Applicants' }).click();
+    await addManualApplicant(page, 'Manual Candidate Alpha');
+    await page.getByRole('button', { name: 'View all applicants' }).click();
+    const applicants = page.getByRole('list', { name: 'Applicant matches' });
+    await expect(applicants.getByText('Manual Candidate Alpha')).toBeVisible();
+    await expect(applicants.getByText('No CV uploaded', { exact: true })).toBeVisible();
     await page.reload();
-    await expect(
-      page.getByRole('table', { name: 'Approved criteria' }).getByRole('cell', { name: 'Systems Architecture', exact: true }).first()
-    ).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Attached candidates' }).getByText('Manual Candidate Alpha')).toBeVisible();
+    await page.getByRole('button', { name: 'View all applicants' }).click();
+    await expect(applicants.getByText('Manual Candidate Alpha')).toBeVisible();
+
   });
 
   test('boundary security: rejects hostile Host, Origin, and boundary spoofing headers', async ({

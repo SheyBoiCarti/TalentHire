@@ -10,6 +10,15 @@ type SuggestionRead = components['schemas']['SuggestionRead'];
 type ProposedCriterion = components['schemas']['ProposedCriterion'];
 type JobRead = components['schemas']['JobRead'];
 
+function sourceSentence(description: string, source: ProposedCriterion['source']) {
+  const text = Array.from(description);
+  const before = text.slice(0, source.start).join('').split(/[\r\n]+|(?<=[.!?])[^\S\r\n]+/).at(-1) ?? '';
+  const after = text.slice(source.end).join('');
+  const rest = /[.!?]$/.test(source.excerpt) && /^\s/.test(after)
+    ? '' : after.match(/^[^\r\n]*?(?:[.!?](?=\s|$)|(?=[\r\n])|$)/)?.[0] ?? '';
+  return `${before}${source.excerpt}${rest}`.trim();
+}
+
 export interface CriteriaSuggestionsProps {
   vacancyId: string;
   description: string;
@@ -32,6 +41,7 @@ export function CriteriaSuggestions({
   const [jobStatus, setJobStatus] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedMessage, setCopiedMessage] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
 
   const suggestionsQuery = useQuery({
     queryKey: ['vacancy-suggestions', vacancyId],
@@ -44,9 +54,10 @@ export function CriteriaSuggestions({
         method: 'POST',
       }),
     onSuccess: (job) => {
-      setActiveJobId(job.id);
+      setActiveJobId(job.status === 'succeeded' ? null : job.id);
       setJobStatus(job.status);
       setErrorMessage(null);
+      if (job.status === 'succeeded') void queryClient.invalidateQueries({ queryKey: ['vacancy-suggestions', vacancyId] });
     },
     onError: (err) => {
       const msg = err instanceof ApiError ? err.message : 'Failed to request suggestions';
@@ -68,7 +79,7 @@ export function CriteriaSuggestions({
         } else if (job.status === 'failed' || job.status === 'cancelled') {
           setActiveJobId(null);
           setErrorMessage(
-            job.safe_error ? `Suggestion generation ${job.status}: ${job.safe_error}` : `Suggestion job ${job.status}`
+            'Suggestions could not be generated. Try again or enter the criteria manually.'
           );
         }
       } catch {
@@ -86,19 +97,32 @@ export function CriteriaSuggestions({
   const stale = Boolean(suggestion && (suggestion.stale || suggestion.description_revision !== descriptionRevision));
   const isDescriptionEmpty = !description || description.trim() === '';
   const isSuggesting = requestSuggestions.isPending || activeJobId !== null;
+  const selectedProposals = proposals.filter((proposal) => proposal.id && selected.includes(proposal.id));
+  const dismiss = useMutation({
+    mutationFn: ({ runId, proposalId }: { runId: string; proposalId?: string }) =>
+      request<SuggestionRead>(`/vacancies/${vacancyId}/suggestions/${runId}${proposalId ? `?proposal_id=${proposalId}` : ''}`, { method: 'DELETE' }),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['vacancy-suggestions', vacancyId], updated);
+      setErrorMessage(null);
+      setCopiedMessage(null);
+    },
+    onError: (failure) => {
+      setErrorMessage(failure instanceof Error ? failure.message : 'Suggestions could not be updated.');
+      void queryClient.invalidateQueries({ queryKey: ['vacancy-suggestions', vacancyId] });
+    },
+  });
 
   const handleCopySingle = (proposal: ProposedCriterion) => {
     if (stale) return;
     onCopyToEditor([proposal]);
-    setCopiedMessage(`Copied "${proposal.name}" to editor.`);
-    setTimeout(() => setCopiedMessage(null), 3000);
+    setCopiedMessage(`Added ${proposal.name} to the draft.`);
   };
 
-  const handleCopyAll = () => {
-    if (stale || proposals.length === 0) return;
-    onCopyToEditor(proposals);
-    setCopiedMessage(`Copied ${proposals.length} proposal(s) to editor.`);
-    setTimeout(() => setCopiedMessage(null), 3000);
+  const handleAddSelected = () => {
+    if (stale || selectedProposals.length === 0) return;
+    onCopyToEditor(selectedProposals);
+    setCopiedMessage(`Added ${selectedProposals.length} selected criteria to the draft.`);
+    setSelected([]);
   };
 
   return (
@@ -114,7 +138,7 @@ export function CriteriaSuggestions({
               ? jobStatus === 'running'
                 ? 'Analyzing description…'
                 : 'Queueing suggestions…'
-              : 'Suggest Criteria from Description'}
+              : 'Suggest criteria'}
           </Button>
           {suggestion && !isSuggesting && !errorMessage && (
             <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
@@ -124,22 +148,21 @@ export function CriteriaSuggestions({
             </span>
           )}
         </div>
-        {proposals.length > 0 && (
-          <Button
-            type="button"
-            variant="outline"
-            aria-label="Use suggestions"
-            disabled={disabled || stale || isSuggesting}
-            onClick={handleCopyAll}
-          >
-            Use suggestions
-          </Button>
+        {suggestion && (proposals.length > 0 || requirementsToReview.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={disabled || stale || isSuggesting || dismiss.isPending || !selectedProposals.length} onClick={handleAddSelected}>
+              Add selected
+            </Button>
+            <Button type="button" variant="ghost" disabled={disabled || isSuggesting || dismiss.isPending} onClick={() => dismiss.mutate({ runId: suggestion.id })}>
+              Clear suggestions
+            </Button>
+          </div>
         )}
       </div>
 
       {isDescriptionEmpty && (
         <p className="text-xs text-[#68746a]">
-          Add a vacancy description above to generate automated criteria proposals.
+          Add a job description on Overview to get suggestions.
         </p>
       )}
 
@@ -174,24 +197,19 @@ export function CriteriaSuggestions({
               <li key={source.start + ':' + source.end}>{source.excerpt}</li>
             ))}
           </ul>
-          {!disabled && <p>Use Add criterion below to enter any of these requirements.</p>}
+          {!disabled && <p>Use Add a criterion to enter any of these requirements.</p>}
         </div>
       )}
 
       {suggestion && !stale && !isSuggesting && !errorMessage && !disabled &&
         proposals.length === 0 && requirementsToReview.length === 0 && (
-          <p className="text-xs text-[#68746a]">Use Add criterion below to enter a requirement manually.</p>
+          <p className="text-xs text-[#68746a]">Use Add a criterion to enter a requirement manually.</p>
       )}
 
       {proposals.length > 0 && (
         <div className="grid gap-3 border-t border-[#e9ede5] pt-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-[#6e7f71]">
-              Proposed Criteria ({proposals.length})
-            </h3>
-            <span className="text-[11px] text-[#68746a]">
-              Unapproved drafts · Assign weights in the editor
-            </span>
+            <h3 className="font-semibold">Suggestions</h3>
           </div>
 
           <ul className="grid gap-3" aria-label="Suggested criteria list">
@@ -201,33 +219,42 @@ export function CriteriaSuggestions({
                 className="grid gap-2 rounded-md border border-[#e9ede5] bg-[#f9faf8] p-3 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-[#2d3a30] text-sm">
+                  <label className="flex items-start gap-2 font-semibold text-[#2d3a30] text-sm">
+                    <input className="mt-1" type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
+                      const id = proposal.id;
+                      if (id) setSelected((previous) => event.target.checked ? [...previous, id] : previous.filter((value) => value !== id));
+                    }} />
                     {proposal.name}
-                  </span>
-                  <div className="flex items-center gap-2">
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-medium text-[#245346]">
                       {proposal.evaluation_strategy.replaceAll('_', ' ')}
                     </span>
                     <span className="text-[11px] text-[#435245]">
                       {proposal.priority === 'optional' ? 'Optional (nice to have)' :
-                        proposal.priority === 'mandatory' ? 'Mandatory' :
+                        proposal.priority === 'mandatory' ? 'Required' :
                         proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
                     </span>
                     <Button
                       type="button"
                       variant="outline"
+                      aria-label={`Add ${proposal.name}`}
                       disabled={disabled || stale || isSuggesting}
                       onClick={() => handleCopySingle(proposal)}
                     >
-                      Copy to Editor
+                      Add
+                    </Button>
+                    <Button type="button" variant="ghost" aria-label={`Dismiss ${proposal.name}`} disabled={disabled || isSuggesting || dismiss.isPending || !proposal.id} onClick={() => {
+                      if (suggestion && proposal.id) dismiss.mutate({ runId: suggestion.id, proposalId: proposal.id });
+                    }}>
+                      Dismiss
                     </Button>
                   </div>
                 </div>
 
                 {proposal.source?.excerpt && (
                   <div className="rounded bg-white p-2 border border-[#dce2d9] text-[11px] text-[#435245]">
-                    <span className="font-semibold text-[#6e7f71]">Source excerpt: </span>
-                    <span className="italic">&ldquo;{proposal.source.excerpt}&rdquo;</span>
+                    <span className="italic">&ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;</span>
                   </div>
                 )}
 

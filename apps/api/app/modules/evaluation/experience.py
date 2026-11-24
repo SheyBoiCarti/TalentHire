@@ -23,7 +23,7 @@ from app.modules.vacancies.criteria import (
 
 
 def select_records(
-    attributes: Sequence[ReviewedAttributeRead], criterion: Criterion
+    attributes: Sequence[ReviewedAttributeRead], criterion: Criterion, *, require_confirmation: bool = True
 ) -> list[WorkRecord]:
     """Select and classify employment attributes into WorkRecords for the given criterion scope.
 
@@ -59,7 +59,7 @@ def select_records(
         if isinstance(criterion, TotalWorkExperienceCriterion):
             if not a.scoreable:
                 relevance = "exclude"
-            elif not a.confirmed:
+            elif require_confirmation and not a.confirmed:
                 relevance = "unresolved"
             else:
                 relevance = "include"
@@ -69,7 +69,7 @@ def select_records(
             matched = matches_role(criterion.evaluation_config.accepted_roles, a)
             if not matched or not a.scoreable:
                 relevance = "exclude"
-            elif not a.confirmed:
+            elif require_confirmation and not a.confirmed:
                 relevance = "unresolved"
             else:
                 relevance = "include"
@@ -79,7 +79,7 @@ def select_records(
             if matches_industry(criterion.evaluation_config.accepted_industries, a):
                 if not a.scoreable:
                     relevance = "exclude"
-                elif not a.confirmed:
+                elif require_confirmation and not a.confirmed:
                     relevance = "unresolved"
                 else:
                     relevance = "include"
@@ -95,7 +95,7 @@ def select_records(
             if target in skills:
                 if not a.scoreable:
                     relevance = "exclude"
-                elif not a.confirmed:
+                elif require_confirmation and not a.confirmed:
                     relevance = "unresolved"
                 else:
                     relevance = "include"

@@ -1,6 +1,6 @@
 """Deterministic evidence-backed criterion rules (T015 & T016).
 
-Pure module: consumes approved typed facts and returns immutable RuleResults.
+Pure module: consumes typed facts and returns immutable RuleResults.
 Imports only standard library, Pydantic, and pure project types.
 """
 
@@ -45,6 +45,8 @@ def assess_fact(
     criterion: Criterion,
     attributes: Sequence[ReviewedAttributeRead],
     as_of_date: date | None = None,
+    *,
+    require_confirmation: bool = True,
 ) -> RuleResult:
     """Assess a single criterion against candidate attributes with deterministic precedence.
 
@@ -70,7 +72,7 @@ def assess_fact(
             accepted_work_types=tuple(cfg.accepted_work_types),
             duration_policy_version=cfg.duration_policy_version,
         )
-        records = select_records(attributes, criterion)
+        records = select_records(attributes, criterion, require_confirmation=require_confirmation)
         dur_res = calculate_duration(records, dur_cfg, as_of)
         return assess_duration(dur_res, cfg.minimum_months)
 
@@ -116,23 +118,22 @@ def assess_fact(
             facts={"unscoreable_count": len(unscoreable)},
         )
 
-    # 3. Check confirmation
-    confirmed: list[ReviewedAttributeRead] = [a for a in scoreable if a.confirmed]
-    unconfirmed: list[ReviewedAttributeRead] = [a for a in scoreable if not a.confirmed]
+    # 3. Apply the caller's confirmation policy.
+    eligible = [a for a in scoreable if a.confirmed or not require_confirmation]
 
-    if not confirmed:
+    if not eligible:
         return result(
             "needs_review",
             "unconfirmed_evidence",
-            evidence_ids=[str(a.id) for a in unconfirmed],
-            facts={"unconfirmed_count": len(unconfirmed)},
+            evidence_ids=[str(a.id) for a in scoreable],
+            facts={"unconfirmed_count": len(scoreable)},
         )
 
-    # 4. Partition confirmed facts by polarity and ambiguity
+    # 4. Partition eligible facts by polarity and ambiguity.
     positives: list[ReviewedAttributeRead] = []
     negatives: list[ReviewedAttributeRead] = []
 
-    for a in confirmed:
+    for a in eligible:
         ctx = a.claim_context
         negated = ctx.negated if ctx else False
         if negated:

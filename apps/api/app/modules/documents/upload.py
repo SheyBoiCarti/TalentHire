@@ -15,9 +15,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from app import config
 from app.errors import AppError
 from app.jobs.handlers.documents import KIND_DOCUMENT_EXTRACT
+from app.jobs.models import Job
 from app.jobs.queue import Queue
+from app.jobs.schemas import JobRead
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
+from app.modules.candidates.service import require_active
 from app.modules.documents.models import CVUploadBatch, CVUploadReceipt, Document
 from app.modules.documents.schemas import (
     StagedFile,
@@ -193,9 +196,8 @@ class UploadService:
         stored_keys: list[uuid.UUID],
     ) -> UploadReceipt:
         savepoint = session.begin_nested()
-        doc_key = uuid.uuid4()
+        stored_count = len(stored_keys)
         try:
-            self.store.check_storage_budget(session, staged.size)
             candidate = Candidate(display_name=candidate_name_from_filename(staged.filename), status="active")
             session.add(candidate)
             session.flush()
@@ -204,33 +206,8 @@ class UploadService:
             session.add(application)
             session.flush()
 
-            self.store.commit(staged, doc_key)
-            stored_keys.append(doc_key)
-
-            document = Document(
-                id=uuid.uuid4(),
-                candidate_id=candidate.id,
-                storage_key=doc_key,
-                safe_filename=sanitize_filename(staged.filename),
-                media_type=media_type,
-                sha256=staged.sha256,
-                size_bytes=staged.size,
-                status="pending",
-            )
-            session.add(document)
-            session.flush()
-            job = self.queue.enqueue(
-                session,
-                kind=KIND_DOCUMENT_EXTRACT,
-                payload={
-                    "document_id": str(document.id),
-                    "candidate_id": str(candidate.id),
-                    "application_id": str(application.id),
-                },
-                key=f"document.extract:{document.id}",
-                candidate_id=candidate.id,
-                llm_revision=llm_revision,
-            )
+            document = self._store_document(session, application, staged, media_type, stored_keys)
+            job = self._extract(session, application, document.id, llm_revision)
             receipt = UploadReceipt(
                 ordinal=ordinal,
                 filename=document.safe_filename,
@@ -244,8 +221,125 @@ class UploadService:
             return receipt
         except Exception:
             savepoint.rollback()
-            if stored_keys and stored_keys[-1] == doc_key:
+            if len(stored_keys) > stored_count:
                 self.store.unlink(stored_keys.pop())
+            raise
+
+    def _store_document(
+        self, session: Session, application: Application, staged: StagedFile,
+        media_type: str, stored_keys: list[uuid.UUID],
+    ) -> Document:
+        self.store.check_storage_budget(session, staged.size)
+        key = uuid.uuid4()
+        self.store.commit(staged, key)
+        stored_keys.append(key)
+        document = Document(
+            id=uuid.uuid4(), candidate_id=application.candidate_id, storage_key=key,
+            safe_filename=sanitize_filename(staged.filename), media_type=media_type,
+            sha256=staged.sha256, size_bytes=staged.size, status="pending",
+        )
+        session.add(document)
+        application.cv_document_id = document.id
+        session.flush()
+        return document
+
+    def _extract(
+        self, session: Session, application: Application, document_id: uuid.UUID,
+        llm_revision: int | None, *, retry: bool = False,
+    ) -> JobRead:
+        key = f"document.extract:{document_id}"
+        if retry:
+            key += f":{uuid.uuid4()}"
+        return self.queue.enqueue(
+            session, kind=KIND_DOCUMENT_EXTRACT, key=key,
+            payload={
+                "document_id": str(document_id), "candidate_id": str(application.candidate_id),
+                "application_id": str(application.id),
+            },
+            candidate_id=application.candidate_id, llm_revision=llm_revision,
+        )
+
+    def _lock_upload(self, session: Session, vacancy_id: uuid.UUID) -> int:
+        setting = session.get(AISetting, 1, with_for_update=True)
+        _check_vacancy(session.get(Vacancy, vacancy_id, with_for_update=True))
+        _check_llm_ready(setting)
+        assert setting is not None
+        return setting.llm_revision
+
+    def _lock_application(self, session: Session, vacancy_id: uuid.UUID, application_id: uuid.UUID) -> Application:
+        statement = select(Application).where(
+            Application.id == application_id, Application.vacancy_id == vacancy_id,
+            Application.removed_at.is_(None),
+        )
+        candidate_id = session.scalar(statement.with_only_columns(Application.candidate_id))
+        if candidate_id is None:
+            raise AppError("not_found", 404, "Application not found")
+        require_active(session, candidate_id, lock=True)
+        return session.scalars(statement.with_for_update()).one()
+
+    def _document(self, session: Session, application: Application) -> Document | None:
+        if application.cv_document_id:
+            return session.get(Document, application.cv_document_id)
+        return session.scalar(select(Document).where(Document.candidate_id == application.candidate_id)
+                              .order_by(Document.created_at.desc(), Document.id.desc()).limit(1))
+
+    def _latest_extract(self, session: Session, document_id: uuid.UUID) -> Job | None:
+        return session.scalar(select(Job).where(
+            Job.kind == KIND_DOCUMENT_EXTRACT, Job.payload["document_id"].astext == str(document_id),
+        ).order_by(Job.created_at.desc(), Job.id.desc()).limit(1))
+
+    def retry(self, vacancy_id: uuid.UUID, application_id: uuid.UUID) -> JobRead:
+        with self.factory.begin() as session:
+            revision = self._lock_upload(session, vacancy_id)
+            application = self._lock_application(session, vacancy_id, application_id)
+            document = self._document(session, application)
+            if document is None:
+                raise AppError("not_found", 404, "CV not found")
+            previous = self._latest_extract(session, document.id)
+            if previous and previous.status in {"queued", "running", "succeeded"}:
+                return self.queue.read(previous.id)
+            return self._extract(session, application, document.id, revision, retry=True)
+
+    def replace(
+        self, vacancy_id: uuid.UUID, staged: StagedFile, *, application_id: uuid.UUID | None = None,
+        batch_id: uuid.UUID | None = None, ordinal: int = 0,
+    ) -> UploadReceipt:
+        demo_hashes = _get_demo_allowed_hashes() if config.settings.app_demo_mode == "synthetic" else None
+        media_type = self._media_type(staged, demo_hashes)
+        stored_keys: list[uuid.UUID] = []
+        try:
+            with self.factory.begin() as session:
+                revision = self._lock_upload(session, vacancy_id)
+                if application_id is not None:
+                    app = self._lock_application(session, vacancy_id, application_id)
+                    previous = self._document(session, app)
+                    if previous and previous.sha256 == staged.sha256:
+                        job = self._latest_extract(session, previous.id)
+                        if job and job.status in {"queued", "running", "succeeded"}:
+                            return UploadReceipt(
+                                ordinal=0, filename=previous.safe_filename, status="accepted",
+                                candidate_id=app.candidate_id, application_id=app.id, document_id=previous.id, job_id=job.id,
+                            )
+                    doc = self._store_document(session, app, staged, media_type, stored_keys)
+                    job_id = self._extract(session, app, doc.id, revision).id
+                    return UploadReceipt(
+                        ordinal=0, filename=doc.safe_filename, status="accepted",
+                        candidate_id=app.candidate_id, application_id=app.id, document_id=doc.id, job_id=job_id,
+                    )
+
+                batch = session.get(CVUploadBatch, batch_id) if batch_id else None
+                rejected = session.get(CVUploadReceipt, (batch_id, ordinal)) if batch and batch.vacancy_id == vacancy_id else None
+                if rejected is None:
+                    raise AppError("not_found", 404, "Upload receipt not found")
+                if rejected.payload["status"] != "rejected":
+                    return UploadReceipt.model_validate(rejected.payload)
+                receipt = self._accept_file(session, vacancy_id, staged, ordinal, media_type, revision, stored_keys)
+                rejected.candidate_id = receipt.candidate_id
+                rejected.payload = receipt.model_dump(mode="json")
+                return receipt
+        except Exception:
+            for key in stored_keys:
+                self.store.unlink(key)
             raise
 
     def process_batch(

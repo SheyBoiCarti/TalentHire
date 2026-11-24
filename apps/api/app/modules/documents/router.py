@@ -23,9 +23,10 @@ from app.db import get_session
 from app.errors import AppError
 from app.jobs.queue import Queue
 from app.jobs.registry import registry
+from app.jobs.schemas import JobRead
 from app.modules.candidates.models import Candidate
 from app.modules.documents.models import Document
-from app.modules.documents.schemas import StagedFile, UploadBatch, UploadHistory
+from app.modules.documents.schemas import StagedFile, UploadBatch, UploadHistory, UploadReceipt
 from app.modules.documents.security import format_rfc5987_content_disposition
 from app.modules.documents.storage import MAX_FILE_BYTES, DocumentStore
 from app.modules.documents.upload import UploadService
@@ -266,6 +267,54 @@ def list_uploads(
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> UploadHistory:
     return upload_service.history(vacancy_id, cursor, limit)
+
+
+@router.post("/vacancies/{vacancy_id}/applications/{application_id}/cv/retry", status_code=202)
+def retry_document(
+    vacancy_id: uuid.UUID, application_id: uuid.UUID,
+    service: Annotated[UploadService, Depends(get_upload_service)],
+) -> JobRead:
+    return service.retry(vacancy_id, application_id)
+
+
+async def _replacement(
+    request: Request, service: UploadService, vacancy_id: uuid.UUID, *,
+    application_id: uuid.UUID | None = None, batch_id: uuid.UUID | None = None, ordinal: int = 0,
+) -> UploadReceipt:
+    await run_in_threadpool(service.preflight, vacancy_id)
+    uploads = await parse_multipart_stream(
+        request.stream(), extract_boundary(request.headers.get("content-type", "")),
+        service.store.tmp_dir, max_files=1, max_request_bytes=MAX_FILE_BYTES + 65536,
+    )
+    if not uploads:
+        raise AppError("invalid_request", 422, "Choose a replacement CV")
+    upload = uploads[0]
+
+    def replace() -> UploadReceipt:
+        with upload.file:
+            staged = service.store.stage(cast(BinaryIO, upload.file), filename=upload.filename, content_type=upload.content_type)
+        try:
+            return service.replace(vacancy_id, staged, application_id=application_id, batch_id=batch_id, ordinal=ordinal)
+        finally:
+            staged.path.unlink(missing_ok=True)
+
+    return await run_in_threadpool(replace)
+
+
+@router.post("/vacancies/{vacancy_id}/applications/{application_id}/cv", status_code=202)
+async def replace_document(
+    vacancy_id: uuid.UUID, application_id: uuid.UUID, request: Request,
+    service: Annotated[UploadService, Depends(get_upload_service)],
+) -> UploadReceipt:
+    return await _replacement(request, service, vacancy_id, application_id=application_id)
+
+
+@router.post("/vacancies/{vacancy_id}/uploads/{batch_id}/{ordinal}/replacement", status_code=202)
+async def replace_rejected_upload(
+    vacancy_id: uuid.UUID, batch_id: uuid.UUID, ordinal: int, request: Request,
+    service: Annotated[UploadService, Depends(get_upload_service)],
+) -> UploadReceipt:
+    return await _replacement(request, service, vacancy_id, batch_id=batch_id, ordinal=ordinal)
 
 
 def _stage_and_upload(

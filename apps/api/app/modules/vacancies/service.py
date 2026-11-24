@@ -48,9 +48,7 @@ def _criteria_read(version: CriteriaVersion) -> CriteriaRead:
         ordinal=version.ordinal,
         status=cast(Literal["draft", "approved"], version.status),
         revision=version.revision,
-        criteria=list(
-            CriterionSet.model_validate({"criteria": version.criteria}).criteria
-        ),
+        criteria=CriterionSet.model_validate({"criteria": version.criteria}).criteria if version.criteria else [],
         approved_at=version.approved_at,
         created_at=version.created_at,
     )
@@ -194,9 +192,11 @@ class VacancyService:
         return vacancy
 
     def _write_draft(
-        self, session: Session, vacancy: Vacancy, criteria: builtins.list[Criterion]
+        self, session: Session, vacancy: Vacancy, criteria: builtins.list[Criterion], *, allow_empty: bool = False,
     ) -> CriteriaVersion:
-        payload = [criterion.model_dump(mode="json") for criterion in _validated(criteria)]
+        payload = [] if allow_empty and not criteria else [
+            criterion.model_dump(mode="json") for criterion in _validated(criteria)
+        ]
         latest = session.scalar(
             select(CriteriaVersion)
             .where(CriteriaVersion.vacancy_id == vacancy.id)
@@ -233,7 +233,7 @@ class VacancyService:
     ) -> CriteriaRead:
         with self.factory() as session:
             vacancy = self._lock_open(session, vacancy_id, expected_revision)
-            version = self._write_draft(session, vacancy, criteria)
+            version = self._write_draft(session, vacancy, criteria, allow_empty=True)
             vacancy.revision += 1
             session.commit()
             return _criteria_read(version)

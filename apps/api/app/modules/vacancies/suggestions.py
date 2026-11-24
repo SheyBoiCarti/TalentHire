@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.common.time import utcnow
 from app.errors import AppError
 from app.jobs.schemas import JobRead
 from app.modules.settings.models import AISetting
@@ -67,6 +68,13 @@ class SuggestionService:
                 "description_revision": vacancy.description_revision,
             }
             key = f"{vacancy.id}:{vacancy.description_revision}:{setting.llm_revision}:{SUGGESTION_PROMPT_REVISION}"
+            latest = self._latest(session, vacancy_id)
+            if latest and latest.description_revision == vacancy.description_revision and latest.llm_revision == setting.llm_revision:
+                prompt = latest.provenance.get("prompt_revision")
+                if not latest.stale and prompt in {SUGGESTION_PROMPT_REVISION, f"{SUGGESTION_PROMPT_REVISION}_repair"}:
+                    if not latest.review_edited:
+                        return self.queue.read(latest.job_id)
+                    key += f":{latest.id}"
             job = self.queue.enqueue(
                 session,
                 kind=KIND_VACANCY_SUGGEST,
@@ -84,27 +92,47 @@ class SuggestionService:
             if vacancy is None:
                 raise AppError("not_found", 404, "Vacancy not found")
 
-            run = session.execute(
-                select(SuggestionRun)
-                .where(SuggestionRun.vacancy_id == vacancy_id)
-                .order_by(SuggestionRun.created_at.desc(), SuggestionRun.id.desc())
-                .limit(1)
-            ).scalar_one_or_none()
+            run = self._latest(session, vacancy_id)
 
             if run is None:
                 return None
 
-            prompt_revision = run.provenance.get("prompt_revision")
-            return SuggestionRead(
-                id=run.id,
-                vacancy_id=run.vacancy_id,
-                description_revision=run.description_revision,
-                llm_revision=run.llm_revision,
-                provenance=run.provenance,
-                job_id=run.job_id,
-                draft=SuggestionDraft.model_validate(run.draft),
-                stale=run.stale or prompt_revision not in {
-                    SUGGESTION_PROMPT_REVISION, f"{SUGGESTION_PROMPT_REVISION}_repair"
-                },
-                created_at=run.created_at,
-            )
+            return self._read(run)
+
+    @staticmethod
+    def _latest(session: Session, vacancy_id: UUID) -> SuggestionRun | None:
+        return session.scalar(select(SuggestionRun).where(SuggestionRun.vacancy_id == vacancy_id)
+                              .order_by(SuggestionRun.created_at.desc(), SuggestionRun.id.desc()).limit(1))
+
+    @staticmethod
+    def _read(run: SuggestionRun) -> SuggestionRead:
+        return SuggestionRead(
+            id=run.id, vacancy_id=run.vacancy_id, description_revision=run.description_revision,
+            llm_revision=run.llm_revision, provenance=run.provenance, job_id=run.job_id,
+            draft=SuggestionDraft.model_validate(run.draft),
+            stale=run.stale or run.provenance.get("prompt_revision") not in {
+                SUGGESTION_PROMPT_REVISION, f"{SUGGESTION_PROMPT_REVISION}_repair"
+            }, created_at=run.created_at,
+        )
+
+    def dismiss(self, vacancy_id: UUID, run_id: UUID, proposal_id: UUID | None) -> SuggestionRead:
+        with self.factory() as session:
+            vacancy = session.get(Vacancy, vacancy_id, with_for_update=True)
+            if vacancy is None:
+                raise AppError("not_found", 404, "Vacancy not found")
+            if vacancy.status != "open":
+                raise AppError("vacancy_closed", 409, "Closed vacancies cannot change suggestions")
+            run = self._latest(session, vacancy_id)
+            if run is None or run.id != run_id:
+                raise AppError("stale_revision", 409, "Reload the current suggestions")
+            draft = SuggestionDraft.model_validate(run.draft)
+            if proposal_id is None:
+                draft = SuggestionDraft()
+            else:
+                draft.proposals = [proposal for proposal in draft.proposals if proposal.id != proposal_id]
+            run.draft = draft.model_dump(mode="json")
+            run.review_edited = True
+            run.updated_at = utcnow()
+            result = self._read(run)
+            session.commit()
+            return result

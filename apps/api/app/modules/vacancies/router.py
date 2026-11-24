@@ -133,3 +133,12 @@ def get_latest_suggestion(
     service: Annotated[SuggestionService, Depends(get_suggestion_service)],
 ) -> SuggestionRead | None:
     return service.latest(vacancy_id)
+
+
+@router.delete("/vacancies/{vacancy_id}/suggestions/{run_id}")
+def clear_suggestions(
+    vacancy_id: UUID, run_id: UUID,
+    service: Annotated[SuggestionService, Depends(get_suggestion_service)],
+    proposal_id: UUID | None = None,
+) -> SuggestionRead:
+    return service.dismiss(vacancy_id, run_id, proposal_id)

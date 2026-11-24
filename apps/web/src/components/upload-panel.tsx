@@ -5,26 +5,28 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
-import { ApiError, request, requestAll } from '@/lib/api';
-import { jobRefetchInterval } from '@/lib/polling';
+import { ApiError, request } from '@/lib/api';
 
-type UploadReceipt = components['schemas']['UploadReceipt'];
 type UploadBatch = components['schemas']['UploadBatch'];
-type UploadBatchRead = components['schemas']['UploadBatchRead'];
-type JobRead = components['schemas']['JobRead'];
+type UploadHistory = components['schemas']['UploadHistory'];
 
-const rejectionMessages: Record<string, string> = {
-  demo_file_not_allowed: 'Only bundled synthetic demo CVs are accepted in this workspace.',
-  file_too_large: 'The file exceeds the 10 MiB size limit.',
-  unsupported_media_type: 'Upload a valid PDF or DOCX file.',
-  invalid_file: 'The file could not be read as a valid PDF or DOCX.',
-  invalid_archive: 'The DOCX archive could not be read.',
-  zip_unsafe: 'The DOCX archive did not pass the file safety checks.',
-  storage_quota_exceeded: 'The workspace document storage limit has been reached.',
+export const cvFileTypes = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const errors: Record<string, string> = {
+  demo_file_not_allowed: 'Choose one of the bundled demo CVs.',
+  file_too_large: 'The file exceeds 10 MiB.',
+  unsupported_media_type: 'Choose a valid PDF or DOCX file.',
+  invalid_archive: 'The DOCX file could not be read.',
+  encrypted_pdf: 'The PDF is locked. Upload an unlocked copy.',
+  empty_document: 'The file does not contain readable text.',
+  corrupted_document: 'The file is damaged. Upload a readable copy.',
+  page_limit_exceeded: 'The PDF exceeds 20 pages.',
+  ai_not_configured: 'Set up the language model in AI settings, then retry.',
+  queue_full: 'The workspace is processing other files. Try again shortly.',
 };
 
-function receiptError(code?: string | null) {
-  return (code && rejectionMessages[code]) || 'The file could not be processed. Check the file and try again.';
+export function cvError(code: string | null | undefined) {
+  return (code && errors[code]) || 'This CV could not be processed. Retry or choose a readable file.';
 }
 
 function makeBatchId(): string {
@@ -35,152 +37,117 @@ function makeBatchId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-function ExtractionStatus({ jobId }: { jobId: string }) {
-  const job = useQuery({
-    queryKey: ['job', jobId],
-    queryFn: () => request<JobRead>(`/jobs/${jobId}`),
-    refetchInterval: jobRefetchInterval,
-  });
-  if (job.isError) {
-    return (
-      <button type="button" className="underline" onClick={() => void job.refetch()}>
-        Check extraction status again
-      </button>
-    );
+function planUpload(files: File[]) {
+  const batches: { id: string; files: File[] }[] = [];
+  let size = 0;
+  for (const file of files) {
+    let current = batches.at(-1);
+    if (!current || current.files.length === 50 || size + file.size > 190 * 1024 * 1024) {
+      current = { id: makeBatchId(), files: [] };
+      batches.push(current);
+      size = 0;
+    }
+    current.files.push(file);
+    size += file.size;
   }
-  const status = job.data?.status ?? 'queued';
-  return <span className="rounded bg-[#f4f7f4] px-2 py-0.5 text-[11px]" role="status">Extract: {status}</span>;
+  return { batches, next: 0, accepted: 0, rejected: 0 };
 }
 
-export function UploadPanel({
-  vacancyId,
-  onUploadSuccess,
-  disabled = false,
-  llmReady,
-}: {
+export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmReady }: {
   vacancyId: string;
   onUploadSuccess?: () => void;
   disabled?: boolean;
   llmReady: boolean;
 }) {
   const queryClient = useQueryClient();
-  const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
+  const [selected, setSelected] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [announcement, setAnnouncement] = useState('');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const batchIdRef = useRef<string | null>(null);
-  const historyKey = ['upload-history', vacancyId];
+  const [error, setError] = useState<string | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const plan = useRef<ReturnType<typeof planUpload> | null>(null);
+
   const history = useQuery({
-    queryKey: historyKey,
-    queryFn: ({ signal }) => requestAll<UploadBatchRead>(`/vacancies/${vacancyId}/uploads`, signal),
+    queryKey: ['upload-history', vacancyId],
+    queryFn: () => request<UploadHistory>(`/vacancies/${vacancyId}/uploads?limit=10`),
+    enabled: showHistory,
   });
 
-  const handleUpload = async (event: React.FormEvent) => {
+  async function upload(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedFiles?.length || uploading || disabled || !llmReady) return;
-
-    const batchId = batchIdRef.current ?? makeBatchId();
-    batchIdRef.current = batchId;
+    const current = plan.current;
+    if (!current || !selected || uploading || disabled || !llmReady) return;
     setUploading(true);
-    setErrorMessage(null);
-    setAnnouncement(`Uploading ${selectedFiles.length} file(s)…`);
-    const formData = new FormData();
-    for (const file of selectedFiles) formData.append('files', file);
+    setError(null);
 
     try {
-      const batch = await request<UploadBatch>(`/vacancies/${vacancyId}/uploads?batch_id=${batchId}`, {
-        method: 'POST',
-        body: formData,
-      });
-      const acceptedCount = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
-      setAnnouncement(`Upload complete. ${acceptedCount} accepted, ${batch.receipts.length - acceptedCount} rejected.`);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      setSelectedFiles(null);
-      batchIdRef.current = null;
-    } catch (error) {
-      const uncertain = !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
-      setErrorMessage(uncertain
-        ? 'The upload response was lost. Check Upload Receipts below or retry the same selection safely.'
-        : error.message);
+      while (current.next < current.batches.length) {
+        const { id, files } = current.batches[current.next];
+        setAnnouncement(`Uploading batch ${current.next + 1} of ${current.batches.length}…`);
+        const body = new FormData();
+        for (const file of files) body.append('files', file);
+        const batch = await request<UploadBatch>(`/vacancies/${vacancyId}/uploads?batch_id=${id}`, { method: 'POST', body });
+        const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
+        current.accepted += accepted;
+        current.rejected += batch.receipts.length - accepted;
+        current.next += 1;
+        onUploadSuccess?.();
+      }
+      setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file`);
+      if (fileInput.current) fileInput.current.value = '';
+      plan.current = null;
+      setSelected(0);
+    } catch (failure) {
+      const uncertain = !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500;
+      setError(uncertain ? 'The upload response was lost. Choose Upload CVs to resume this selection.' : failure.message);
+      setAnnouncement(`${current.accepted} uploaded so far.`);
     } finally {
-      await queryClient.invalidateQueries({ queryKey: historyKey });
+      void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
       onUploadSuccess?.();
       setUploading(false);
     }
-  };
+  }
 
-  const batches = history.data?.filter((batch) => batch.receipts.length > 0) ?? [];
   return (
-    <div className="grid gap-4" aria-label="CV Upload Panel">
-      <p role="status" className="sr-only">{announcement}</p>
+    <div className="grid gap-3">
       {!disabled && !llmReady && (
-        <p className="text-sm text-[#68746a]">
-          Set up a language model in <Link href="/settings" className="text-[#245346] underline">AI settings</Link> to upload CVs.
+        <p className="text-sm text-[#4c6256]">
+          Set up a language model in <Link href="/settings" className="underline">AI settings</Link> to upload CVs.
         </p>
       )}
-      <form onSubmit={handleUpload} className="flex flex-wrap items-center gap-3">
+      <form onSubmit={upload} className="flex min-w-0 flex-wrap items-center gap-3">
         <label htmlFor="cv-upload-input" className="sr-only">CV files</label>
         <input
-          id="cv-upload-input"
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+          id="cv-upload-input" ref={fileInput} type="file" multiple accept={cvFileTypes}
           disabled={uploading || disabled || !llmReady}
           onChange={(event) => {
-            batchIdRef.current = null;
-            setSelectedFiles(event.target.files);
-            setErrorMessage(null);
+            const files = Array.from(event.target.files ?? []);
+            plan.current = planUpload(files);
+            setSelected(files.length);
+            setAnnouncement(files.length ? `${files.length} files selected` : '');
+            setError(null);
           }}
-          className="min-w-0 max-w-full text-xs file:mr-3 file:rounded-md file:border file:border-[#dce2d9] file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-[#435245]"
+          className="min-w-0 max-w-full text-sm file:mr-3 file:rounded-md file:border file:border-[#dce2d9] file:bg-white file:px-3 file:py-1.5"
         />
-        <Button type="submit" disabled={uploading || disabled || !llmReady || !selectedFiles?.length}>
-          {uploading ? 'Uploading…' : 'Upload CVs'}
-        </Button>
+        <Button type="submit" disabled={uploading || disabled || !llmReady || !selected}>Upload CVs</Button>
       </form>
-      {errorMessage && <p role="alert" className="text-xs text-[#9e4b3e]">{errorMessage}</p>}
-      {history.isError && (
-        <p role="alert" className="text-xs text-[#9e4b3e]">
-          Could not load upload history.{' '}
-          <button type="button" className="underline" onClick={() => void history.refetch()}>Retry history</button>
-        </p>
-      )}
-      {batches.length > 0 && (
-        <div className="grid gap-3 border-t border-[#e9ede5] pt-3">
-          <h3 className="text-xs font-semibold text-[#6e7f71]">Upload Receipts</h3>
-          <ul className="grid gap-3" aria-label="Upload receipts list">
-            {batches.flatMap((batch) => batch.receipts.map((receipt: UploadReceipt, index) => (
-              <li key={`${batch.id}:${receipt.ordinal}`} className="flex flex-wrap items-center gap-2 rounded border border-[#e9ede5] bg-white p-2.5 text-xs">
-                {index === 0 && (
-                  <time className="basis-full text-xs text-[#68746a]" dateTime={batch.created_at}>
-                    {new Date(batch.created_at).toLocaleString()}
-                  </time>
-                )}
-                <span className="font-medium text-[#2d3a30]">{receipt.filename}</span>
-                {receipt.status === 'accepted' ? (
-                  <>
-                    <span className="rounded bg-[#e8f3ec] px-2 py-0.5 font-medium text-[#245346]">Accepted</span>
-                    {receipt.job_id && <ExtractionStatus jobId={receipt.job_id} />}
-                    {receipt.candidate_id && (
-                      <>
-                        <Link href={`/candidates/${receipt.candidate_id}?vacancy_id=${vacancyId}`} className="font-medium text-[#245346] underline">
-                          Review profile
-                        </Link>
-                        <Link href={`/candidates/${receipt.candidate_id}?vacancy_id=${vacancyId}`} className="font-medium text-[#245346] underline">
-                          View candidate
-                        </Link>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <span className="text-[#9e4b3e]">Rejected. {receiptError(receipt.error)}</span>
-                )}
-              </li>
-            )))}
-          </ul>
-        </div>
-      )}
+      {announcement && <p role="status" className="text-sm">{announcement}</p>}
+      {error && <p role="alert" className="text-sm text-[#9e4b3e]">{error}</p>}
+      <details className="text-sm text-[#4c6256]" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
+        <summary className="cursor-pointer">Upload receipts</summary>
+        {history.isError && <p role="alert">Upload receipts could not be loaded.</p>}
+        {history.data?.items.length === 0 && <p className="mt-2">No uploads yet.</p>}
+        {history.data && <ul className="mt-2 grid gap-1">
+          {history.data.items.map((batch) => {
+            const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
+            return <li key={batch.id}>
+              <time dateTime={batch.created_at}>{new Date(batch.created_at).toLocaleString()}</time>
+              {' · '}{accepted} accepted · {batch.receipts.length - accepted} need a readable file
+            </li>;
+          })}
+        </ul>}
+      </details>
     </div>
   );
 }

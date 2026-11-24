@@ -50,7 +50,7 @@ export default function VacanciesPage() {
       <section className="intro">
         <p className="eyebrow">VACANCIES</p>
         <h1>Requirements you can inspect</h1>
-        <p className="lede">Create a vacancy, type the criteria yourself and approve an immutable version. No AI provider is needed for this manual workflow.</p>
+        <p className="lede">Create a vacancy and set the weighted requirements for its applicant ranking.</p>
       </section>
       <section className="workspace-card mb-8" aria-labelledby="create-vacancy">
         <div className="card-heading"><span className="section-index">01 / NEW VACANCY</span><span className="phase-label">Manual</span></div>
@@ -93,7 +93,7 @@ export default function VacanciesPage() {
                     <Link href={`/vacancies/${vacancy.id}`} className="text-sm font-semibold text-[#245346] underline-offset-2 hover:underline">{vacancy.title}</Link>
                     <p className="mt-1 text-xs text-[#68746a]">
                       {vacancy.status === 'open' ? 'Open' : 'Closed'} · revision {vacancy.revision} ·{' '}
-                      {vacancy.active_criteria ? `approved criteria v${vacancy.active_criteria.ordinal}` : 'no approved criteria'}
+                      {vacancy.active_criteria ? `Criteria version ${vacancy.active_criteria.ordinal}` : 'Criteria needed'}
                       {vacancy.latest_draft ? ` · draft v${vacancy.latest_draft.ordinal} pending` : ''}
                     </p>
                   </div>

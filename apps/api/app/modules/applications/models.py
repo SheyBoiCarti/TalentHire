@@ -24,6 +24,10 @@ class Application(Base):
     __table_args__ = (
         UniqueConstraint("vacancy_id", "candidate_id", name="uq_applications_vacancy_candidate"),
         ForeignKeyConstraint(
+            ["cv_document_id", "candidate_id"], ["documents.id", "documents.candidate_id"],
+            name="fk_applications_cv_document", deferrable=True, initially="DEFERRED",
+        ),
+        ForeignKeyConstraint(
             ["current_evaluation_id", "id"],
             ["evaluations.id", "evaluations.application_id"],
             name="fk_applications_current_evaluation",
@@ -45,6 +49,8 @@ class Application(Base):
         UUID(as_uuid=True), nullable=True
     )
     desired_input_revision: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    cv_document_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

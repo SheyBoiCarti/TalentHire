@@ -51,6 +51,16 @@ def attach_application(
     return application
 
 
+@router.delete("/vacancies/{vacancy_id}/applications/{application_id}", status_code=204)
+def remove_application(
+    vacancy_id: UUID,
+    application_id: UUID,
+    service: Annotated[ApplicationService, Depends(get_application_service)],
+) -> Response:
+    service.remove(vacancy_id, application_id)
+    return Response(status_code=204)
+
+
 @router.post(
     "/vacancies/{vacancy_id}/applications/new-candidate",
     response_model=ApplicationRead,

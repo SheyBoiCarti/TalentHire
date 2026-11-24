@@ -2,15 +2,15 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { Tabs } from '@base-ui/react/tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
-import { ApplicantTable } from '@/components/applicant-table';
+import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
-import { applicationsRefetchInterval } from '@/lib/polling';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type CriteriaRead = components['schemas']['CriteriaRead'];
@@ -99,7 +99,7 @@ function VacancyDescriptionForm({
       <div className="grid gap-1">
         <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-description">Description</label>
         <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
-        <p className="text-xs text-[#68746a]">Editing the description never changes approved criteria or approved evaluations.</p>
+        <p className="text-xs text-[#68746a]">Apply any changes to ranking requirements on the Criteria tab.</p>
       </div>
       {message && <p role="status" className="text-sm text-[#345b43]">{message}</p>}
       <div className="flex flex-wrap gap-3">
@@ -130,8 +130,11 @@ function VacancyDescriptionForm({
 function criterionSummary(criterion: Criterion): string {
   switch (criterion.evaluation_strategy) {
     case 'skill_presence':
-    case 'skill_context':
       return criterion.evaluation_config.skill;
+    case 'skill_context': {
+      const terms = criterion.evaluation_config.evidence_terms ?? [];
+      return [criterion.evaluation_config.skill, ...terms.map((group) => group.join(' / '))].join(' · ');
+    }
     case 'qualification':
     case 'certification':
       return criterion.evaluation_config.accepted_names.join(', ');
@@ -150,6 +153,8 @@ export default function VacancyWorkspacePage() {
   const params = useParams<{ id: string }>();
   const vacancyId = params.id;
   const queryClient = useQueryClient();
+  const [tab, setTab] = useState('applicants');
+  const [manual, setManual] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState('');
@@ -173,13 +178,9 @@ export default function VacancyWorkspacePage() {
   const candidates = useQuery({
     queryKey: ['candidates'],
     queryFn: ({ signal }) => requestAll<CandidateRead>('/candidates', signal),
+    enabled: manual,
   });
-  const applications = useQuery({
-    queryKey: ['applications', vacancyId],
-    queryFn: ({ signal }) => requestAll<ApplicationRead>(`/vacancies/${vacancyId}/applications`, signal),
-    refetchInterval: (query) => applicationsRefetchInterval(query.state.data),
-    refetchOnWindowFocus: true,
-  });
+  const overview = useRanking(vacancyId, 'top', '', 0, tab === 'overview' && vacancy.isSuccess);
 
   const saveDraft = useMutation({
     mutationFn: ({ criteria, expectedRevision }: { criteria: Criterion[]; expectedRevision: number }) =>
@@ -211,14 +212,14 @@ export default function VacancyWorkspacePage() {
     onSuccess: async () => {
       setConflict(false);
       setPopulatedProposals(null);
-      setMessage('Criteria approved and made immutable.');
+      setMessage('Criteria are active. Ranking updates automatically.');
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
-      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
-      setMessage(failure instanceof ApiError ? failure.message : 'Approving the criteria failed.');
+      setMessage(failure instanceof ApiError ? failure.message : 'Applying the criteria failed.');
     },
   });
 
@@ -231,7 +232,7 @@ export default function VacancyWorkspacePage() {
       }),
     onSuccess: () => {
       setMessage('Candidate attached to this vacancy.');
-      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
     },
     onError: (failure) =>
@@ -249,7 +250,7 @@ export default function VacancyWorkspacePage() {
       setNewCandidate('');
       setSelectedCandidate(application.candidate_id);
       setMessage('Candidate created and attached to this vacancy.');
-      void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
     },
     onError: (failure) =>
@@ -257,7 +258,6 @@ export default function VacancyWorkspacePage() {
   });
 
   const data = vacancy.data;
-  const unconfigured = settings.data && (!settings.data.llm.ready || !settings.data.embedding.ready);
   const draftCriteria = data?.latest_draft?.criteria ?? data?.active_criteria?.criteria ?? [];
   const candidateList = candidates.data ?? [];
   const activeCandidate = candidateList.some((candidate) => candidate.id === selectedCandidate)
@@ -266,152 +266,122 @@ export default function VacancyWorkspacePage() {
   const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
 
   return (
-    <main>
+    <main className="vacancy-workspace">
       <header className="masthead">
         <Link href="/" aria-label="TalentVector home" className="wordmark"><span className="brand-mark" aria-hidden="true">tv</span>TalentVector</Link>
-        <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
+        <nav className="flex flex-wrap items-center gap-5 text-sm text-[#4c6256]" aria-label="Workspace">
           <Link href="/vacancies">Vacancies</Link>
           <Link href="/settings">AI settings</Link>
-          <span className="local-label"><span /> Local workspace</span>
         </nav>
       </header>
       <section className="intro">
-        <p className="eyebrow">VACANCY WORKSPACE</p>
         <h1>{data?.title ?? 'Vacancy'}</h1>
-        <p className="lede">
-          {data
-            ? `${data.status === 'open' ? 'Open' : 'Closed'} · revision ${data.revision} · ${data.active_criteria ? `approved criteria v${data.active_criteria.ordinal}` : 'no approved criteria'}`
-            : vacancy.isPending ? 'Loading the local vacancy record…' : null}
-        </p>
+        {data && <p className="lede">{data.status === 'open' ? 'Open vacancy' : 'Closed vacancy'}</p>}
+        {vacancy.isPending && <p role="status">Loading vacancy…</p>}
+        {vacancy.isError && <p role="alert">This vacancy is unavailable.</p>}
       </section>
       {conflict && (
-        <p role="alert" className="mb-6 rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-4 text-sm text-[#9e4b3e]">
-          This vacancy changed elsewhere. Reload to see the current revision, then retry.
+        <p role="alert" className="mb-4 rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-4 text-sm text-[#9e4b3e]">
+          This vacancy changed. Reload the latest version before saving.
           <button type="button" className="ml-2 underline" onClick={() => location.reload()}>Reload</button>
         </p>
       )}
-      {message && <p role="status" className="mb-6 text-sm text-[#345b43]">{message}</p>}
-      {unconfigured && data?.status === 'open' && (
-        <section className="workspace-card mb-6" aria-label="AI settings notice">
-          <div className="p-6 text-sm text-[#68746a]">
-            AI settings are not fully configured. Manual vacancy editing, criteria approval and candidate linking stay available.{' '}
-            <Link href="/settings" className="text-[#245346] underline underline-offset-2">Set up AI settings</Link>.
-          </div>
-        </section>
-      )}
-      {vacancy.isError && (
-        <section className="workspace-card mb-6">
-          <p role="alert" className="p-6 text-sm text-[#9e4b3e]">This vacancy is unavailable. It may not exist or the local services are offline.</p>
-        </section>
-      )}
+      {message && <p role="status" className="mb-4 text-sm text-[#345b43]">{message}</p>}
       {data && (
-        <>
-          <section className="workspace-card mb-8" aria-labelledby="vacancy-details">
-            <div className="card-heading"><span className="section-index">01 / DESCRIPTION</span><span className="phase-label">Description revision {data.description_revision}</span></div>
-            <VacancyDescriptionForm key={JSON.stringify([data.id, data.title, data.description_revision])} vacancy={data} onConflict={() => setConflict(true)} onSaved={(msg) => setMessage(msg)} />
-          </section>
+        <Tabs.Root value={tab} onValueChange={(value) => { if (typeof value === 'string') setTab(value); }}>
+          <Tabs.List aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-[#dce3d9]">
+            {['Overview', 'Criteria', 'Applicants', 'Shortlist'].map((name) => (
+              <Tabs.Tab className="vacancy-tab" key={name} value={name.toLowerCase()}>{name}</Tabs.Tab>
+            ))}
+          </Tabs.List>
 
-          <section className="workspace-card mb-8" aria-labelledby="criteria-title">
-            <div className="card-heading"><span className="section-index">02 / CRITERIA</span><span className="phase-label">{data.latest_draft ? `Draft v${data.latest_draft.ordinal}` : 'New draft'}</span></div>
-            <div className="grid gap-5 p-6">
-              <h2 id="criteria-title" className="text-xl">Typed requirements</h2>
-              <p className="text-sm text-[#68746a]">Weights are integers and active weights must total 100. Optional criteria always weigh zero. Nothing is normalized automatically.</p>
-              <CriteriaSuggestions
-                vacancyId={vacancyId}
-                description={data.description}
-                descriptionRevision={data.description_revision}
-                disabled={data.status !== 'open'}
-                unconfigured={!settings.data?.llm.ready}
-                onCopyToEditor={(proposals) => {
-                  setPopulatedProposals(proposals);
-                }}
-              />
-              <CriteriaEditor
-                key={editorKey}
-                initial={draftCriteria}
-                expectedRevision={data.revision}
-                disabled={data.status !== 'open'}
-                saving={saveDraft.isPending || approve.isPending}
-                error={null}
-                onSave={async (criteria, expectedRevision) => {
-                  await saveDraft.mutateAsync({ criteria, expectedRevision });
-                }}
-                onApprove={async (criteria, expectedRevision) => {
-                  await approve.mutateAsync({ criteria, expectedRevision });
-                }}
-                descriptionRevision={data.description_revision}
-                populatedProposals={populatedProposals}
-                onPopulatedProposalsConsumed={() => setPopulatedProposals(null)}
-              />
-            </div>
-          </section>
+          <Tabs.Panel value="overview" className="grid gap-5">
+            <section className="workspace-card grid gap-3 p-6" aria-labelledby="overview-progress">
+              <h2 id="overview-progress">Applicant progress</h2>
+              {overview.data && <RankingProgress ranking={overview.data} />}
+              {overview.isPending && <p role="status">Loading progress…</p>}
+              {overview.isError && <p role="alert">Applicant progress could not be loaded.</p>}
+              <div className="flex flex-wrap gap-2">
+                {data.status === 'open' && !data.active_criteria && <Button onClick={() => setTab('criteria')}>Set criteria to start ranking</Button>}
+                <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => setTab('applicants')}>
+                  {data.active_criteria ? 'View applicants' : 'Open applicants'}
+                </Button>
+              </div>
+            </section>
+            <section className="workspace-card" aria-labelledby="description-title">
+              <h2 id="description-title" className="px-6 pt-6">Job description</h2>
+              <VacancyDescriptionForm key={JSON.stringify([data.id, data.title, data.description_revision])} vacancy={data} onConflict={() => setConflict(true)} />
+            </section>
+          </Tabs.Panel>
 
-          <section className="workspace-card mb-8" aria-labelledby="active-criteria">
-            <div className="card-heading"><span className="section-index">03 / APPROVED SNAPSHOT</span><span className="phase-label">{data.active_criteria ? `v${data.active_criteria.ordinal} · immutable` : 'None yet'}</span></div>
-            <div className="p-6">
-              {data.active_criteria ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm" aria-label="Approved criteria">
-                    <thead className="text-xs text-[#6e7f71]">
-                      <tr><th className="pb-2">Name</th><th className="pb-2">Strategy</th><th className="pb-2">Scope</th><th className="pb-2">Priority</th><th className="pb-2">Weight</th></tr>
-                    </thead>
-                    <tbody>
-                      {data.active_criteria.criteria.map((criterion) => (
-                        <tr key={criterion.id} className="border-t border-[#e9ede5]">
-                          <td className="py-2">{criterion.name}</td>
-                          <td className="py-2">{criterion.evaluation_strategy.replaceAll('_', ' ')}</td>
-                          <td className="py-2">{criterionSummary(criterion)}</td>
-                          <td className="py-2">{criterion.priority}</td>
-                          <td className="py-2">{criterion.weight}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-[#68746a]" id="active-criteria">No approved criteria version yet.</p>
-              )}
-            </div>
-          </section>
+          <Tabs.Panel value="criteria" keepMounted>
+            <div className="grid gap-5">
+              <section className="workspace-card grid gap-5 p-6" aria-labelledby="criteria-draft-title">
+                <h2 id="criteria-draft-title">Criteria draft</h2>
+                <CriteriaSuggestions
+                  vacancyId={vacancyId} description={data.description} descriptionRevision={data.description_revision}
+                  disabled={data.status !== 'open'} unconfigured={!settings.data?.llm.ready} onCopyToEditor={setPopulatedProposals}
+                />
+                <CriteriaEditor
+                  key={editorKey} initial={draftCriteria} expectedRevision={data.revision}
+                  disabled={data.status !== 'open'} saving={saveDraft.isPending || approve.isPending} error={null}
+                  onSave={async (criteria, expectedRevision) => { await saveDraft.mutateAsync({ criteria, expectedRevision }); }}
+                  onApprove={async (criteria, expectedRevision) => { await approve.mutateAsync({ criteria, expectedRevision }); }}
+                  descriptionRevision={data.description_revision} populatedProposals={populatedProposals}
+                  onPopulatedProposalsConsumed={() => setPopulatedProposals(null)}
+                />
+              </section>
 
-          <section className="workspace-card mb-8" aria-labelledby="upload-title">
-            <div className="card-heading"><span className="section-index">04 / CV INGESTION</span><span className="phase-label">Upload CVs</span></div>
-            <div className="grid gap-5 p-6">
-              <h2 id="upload-title" className="text-xl">Upload Candidate CVs</h2>
-              <p className="text-sm text-[#68746a]">Upload PDF or DOCX CV documents. Candidates and extraction jobs are created atomically.</p>
-              {demo.data?.vacancy_id === vacancyId && (
-                <div className="rounded-md border border-[#dce2d9] p-4 text-sm">
-                  <h3 className="font-semibold text-[#183930]">Synthetic demo CVs</h3>
-                  <p className="mt-1 text-[#68746a]">Download the sample CVs and upload them below. Open each profile to verify its claims against the source.</p>
-                  <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2">
-                    {demo.data.cv_filenames.map((filename) => (
-                      <li key={filename}>
-                        <a className="text-[#245346] underline underline-offset-2" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>
-                          {filename}
-                        </a>
+              <section className="workspace-card grid gap-3 p-6" aria-labelledby="active-criteria">
+                <h2 id="active-criteria">Active criteria{data.active_criteria ? ` · Version ${data.active_criteria.ordinal}` : ''}</h2>
+                {data.active_criteria ? (
+                  <ul className="grid gap-2">
+                    {data.active_criteria.criteria.map((criterion) => (
+                      <li key={criterion.id} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 border-t border-[#e9ede5] py-3 text-sm">
+                        <div className="min-w-0">
+                          <strong>{criterion.name}</strong>
+                          <p className="text-[#4c6256]">{criterionSummary(criterion)}</p>
+                        </div>
+                        <span>{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {criterion.weight} points</span>
                       </li>
                     ))}
                   </ul>
-                </div>
-              )}
-              <UploadPanel
-                vacancyId={vacancyId}
-                disabled={data.status !== 'open'}
-                llmReady={settings.data?.llm.ready === true}
-                onUploadSuccess={() => {
-                  void queryClient.invalidateQueries({ queryKey: ['applications', vacancyId] });
-                  void queryClient.invalidateQueries({ queryKey: ['candidates'] });
-                }}
-              />
+                ) : <p>Apply a draft to start ranking CVs.</p>}
+              </section>
             </div>
-          </section>
+          </Tabs.Panel>
 
-          <section className="workspace-card mb-20" aria-labelledby="candidates-title">
-            <div className="card-heading"><span className="section-index">05 / CANDIDATES</span><span className="phase-label">{applications.data && `${applications.data.length} attached`}</span></div>
-            <div className="grid gap-5 p-6">
-              <h2 id="candidates-title" className="text-xl">Explicit applications</h2>
-              <p className="text-sm text-[#68746a]">Candidates are chosen by identity. Names are never matched or merged automatically.</p>
-              <div className="grid gap-3 md:grid-cols-2">
+          <Tabs.Panel value="applicants" keepMounted>
+            <div className="grid gap-5">
+              <section className="workspace-card grid gap-4 p-6" aria-labelledby="upload-title">
+                <h2 id="upload-title">Upload CVs</h2>
+                {demo.data?.vacancy_id === vacancyId && (
+                  <details className="text-sm">
+                    <summary className="cursor-pointer font-medium">Synthetic demo CVs</summary>
+                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                      {demo.data.cv_filenames.map((filename) => (
+                        <li key={filename}>
+                          <a className="text-[#245346] underline" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>{filename}</a>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+                <UploadPanel
+                  vacancyId={vacancyId} disabled={data.status !== 'open'} llmReady={settings.data?.llm.ready === true}
+                  onUploadSuccess={() => {
+                    void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
+                    void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+                  }}
+                />
+              </section>
+              <RankingWorkspace
+                vacancyId={vacancyId} closed={data.status === 'closed'} enabled={tab === 'applicants'}
+                onSetCriteria={() => setTab('criteria')}
+              />
+              <details className="workspace-card p-6" onToggle={(event) => setManual(event.currentTarget.open)}>
+                <summary className="cursor-pointer font-medium">Add a candidate manually</summary>
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="grid gap-1">
                   <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="attach-candidate">Candidate</label>
                   <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0}>
@@ -434,46 +404,16 @@ export default function VacancyWorkspacePage() {
                   <Button type="submit" disabled={createAndAttach.isPending || newCandidate.trim() === '' || data.status !== 'open'}>Create and attach</Button>
                 </form>
               </div>
-              {applications.isPending && <p role="status">Loading attached candidates…</p>}
-              {applications.isError && <p role="alert">Attached candidates are unavailable.</p>}
-              {applications.data && applications.data.length > 0 && (
-                <ul className="grid gap-2" aria-label="Attached candidates">
-                  {applications.data.map((application) => (
-                    <li key={application.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#e9ede5] pt-2 text-sm">
-                      <Link href={`/candidates/${application.candidate_id}?vacancy_id=${vacancyId}`} className="font-medium text-[#245346] underline underline-offset-2 hover:text-[#183930]">
-                        {application.candidate_display_name}
-                      </Link>
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                        <span className="text-xs text-[#68746a]">desired input revision {application.desired_input_revision} · {application.current_evaluation_id ? 'evaluated' : 'not evaluated'}</span>
-                        <Link
-                          href={`/candidates/${application.candidate_id}?vacancy_id=${vacancyId}#candidate-removal`}
-                          className="text-xs font-semibold text-[#9e4b3e] underline underline-offset-2"
-                          aria-label={`Remove candidate ${application.candidate_display_name}`}
-                        >
-                          Remove candidate
-                        </Link>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
 
-              {applications.data && (
-                <div className="border-t border-[#e9ede5] pt-6">
-                  <ApplicantTable
-                    vacancy={data}
-                    applications={applications.data}
-                    activeEmbeddingGenerationId={
-                      settings.isSuccess ? settings.data.active_generation_id : null
-                    }
-                  />
-                </div>
-              )}
+              </details>
             </div>
-          </section>
-        </>
+          </Tabs.Panel>
+
+          <Tabs.Panel value="shortlist">
+            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist />
+          </Tabs.Panel>
+        </Tabs.Root>
       )}
-      <footer><span>Built around evidence. Guided by people.</span><span>TalentVector / Local-first</span></footer>
     </main>
   );
 }

@@ -1,276 +1,109 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { activateLanguageModel, clearSettings, createVacancy, addSkillCriterion } from './ranking-helpers';
 
-/** Helper to clear AI settings through the real API. */
-async function clearSettings(page: Page) {
-  const response = await page.request.get('/api/v1/settings');
-  if (response.ok()) {
-    const body = (await response.json()) as { llm: { revision: number }; embedding: { revision: number } };
-    for (const capability of ['llm', 'embedding'] as const) {
-      if (body[capability]?.revision !== undefined) {
-        await page.request.delete(`/api/v1/settings/${capability}`, {
-          data: { expected_revision: body[capability].revision },
-          headers: { 'content-type': 'application/json' },
-        });
-      }
-    }
-  }
-}
+test.describe('automatic recruiter ranking', () => {
+  test.beforeEach(async ({ page }) => clearSettings(page));
 
-/** Helper to ensure synthetic demo providers are configured. */
-async function ensureDemoConfigured(page: Page) {
-  const response = await page.request.get('/api/v1/settings');
-  expect(response.ok()).toBeTruthy();
-  const body = (await response.json()) as {
-    llm: { ready: boolean; revision: number };
-    embedding: { ready: boolean; revision: number };
-  };
-
-  if (!body.llm.ready) {
-    await page.goto('/settings');
-    const llm = page.getByRole('form', { name: 'Language model settings' });
-    await llm.locator('#llm-provider').selectOption('mock');
-    await llm.locator('#llm-model').fill('synthetic-v1');
-    await llm.locator('#llm-hosted').uncheck();
-    await llm.getByRole('button', { name: 'Save and activate' }).click();
-    await expect(llm.getByText('Settings saved and active.')).toBeVisible();
-  }
-
-  if (!body.embedding.ready) {
-    await page.goto('/settings');
-    const embedding = page.getByRole('form', { name: 'Embedding model settings' });
-    await embedding.locator('#embedding-provider').selectOption('mock');
-    await embedding.locator('#embedding-model').fill('synthetic-v1');
-    await embedding.locator('#embedding-hosted').uncheck();
-    await embedding.getByRole('button', { name: 'Save and activate' }).click();
-    await expect(embedding.getByText('Settings saved and active.')).toBeVisible();
-  }
-}
-
-test.describe('recruiter deterministic workflow', () => {
-  test('opens the bundled Software Engineer demo and evaluates source-backed claims', async ({ page }) => {
+  test('ranks the bundled demo and reviews actual PDF evidence on desktop and phone', async ({ page }) => {
     test.setTimeout(90_000);
-    await clearSettings(page);
     await page.goto('/');
     await page.getByRole('button', { name: 'Open Software Engineer demo' }).click();
     await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true })).toBeVisible();
-    const workspaceUrl = page.url();
+    await page.getByRole('tab', { name: 'Overview' }).click();
     await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(/Alder Harbor/);
-    await page.getByRole('button', { name: 'Approve criteria' }).click();
-    await expect(page.getByRole('table', { name: 'Approved criteria' }).getByRole('row')).toHaveCount(4);
+    await page.getByRole('tab', { name: 'Criteria' }).click();
+    await page.getByRole('button', { name: 'Use these criteria' }).click();
+    await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
 
-    const profiles = [
-      { name: 'Mira Chen', excerpt: 'I built Python services that reconcile stock across three warehouses.' },
-      { name: 'Noah Patel', excerpt: 'Skills: automated testing.' },
-      { name: 'Elena Ruiz', excerpt: 'Our team delivered REST APIs for shipping quotes; my contribution is unspecified.' },
-    ];
-    const files = [];
-    for (const { name } of profiles) {
+    await page.getByRole('tab', { name: 'Applicants' }).click();
+    await page.getByText('Synthetic demo CVs', { exact: true }).click();
+    const profiles = ['Mira Chen', 'Noah Patel', 'Elena Ruiz'];
+    const files = await Promise.all(profiles.map(async (name) => {
       const filename = `${name}.pdf`;
-      const link = page.getByRole('link', { name: filename, exact: true });
-      await expect(link).toBeVisible();
-      const download = page.waitForEvent('download');
-      await link.click();
-      const cv = await download;
-      expect(cv.suggestedFilename()).toBe(filename);
-      const response = await page.request.get(cv.url());
+      const link = await page.getByRole('link', { name: filename }).getAttribute('href');
+      const response = await page.request.get(link!);
       expect(response.ok()).toBeTruthy();
-      files.push({ name: filename, mimeType: 'application/pdf', buffer: await response.body() });
-    }
+      return { name: filename, mimeType: 'application/pdf', buffer: await response.body() };
+    }));
     await page.getByLabel('CV files').setInputFiles(files);
-    await page.getByRole('button', { name: 'Upload CVs' }).click();
-    await expect(page.getByText('Extract: succeeded')).toHaveCount(3, { timeout: 30_000 });
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    const ranking = page.getByRole('list', { name: 'Applicant matches' });
+    await expect(ranking.locator(':scope > li')).toHaveCount(3, { timeout: 30_000 });
+    await expect(ranking.locator(':scope > li').first()).toContainText('Mira Chen');
+    await expect(ranking.locator(':scope > li').first()).toContainText('100 out of 100');
+    await expect(page.getByRole('button', { name: /approve profile|evaluate selected/i })).toHaveCount(0);
 
-    const profileUrls = await Promise.all(profiles.map(({ name }) =>
-      page.getByRole('list', { name: 'Upload receipts list' })
-        .getByRole('listitem').filter({ hasText: `${name}.pdf` })
-        .getByRole('link', { name: 'Review profile' }).getAttribute('href')
-    ));
-    for (const [index, profile] of profiles.entries()) {
-      const profileUrl = profileUrls[index];
-      expect(profileUrl).toBeTruthy();
-      await page.goto(profileUrl!);
-      await expect(page.getByText(`“${profile.excerpt}”`, { exact: true })).toBeVisible();
-      for (const skill of ['Python', 'Automated testing', 'REST APIs']) {
-        await page.getByLabel(`Confirm ${skill} claim`, { exact: true }).check();
-      }
-      await page.locator('#correction-reason').fill('Verified against the synthetic CV excerpts.');
-      await page.getByTestId('submit-correction-button').click();
-      await expect(page.getByText('Corrected draft profile created.')).toBeVisible();
-      await page.getByRole('button', { name: 'Approve profile' }).click();
-      await expect(page.getByText('Profile approved and made immutable.')).toBeVisible();
-    }
+    const launch = ranking.getByRole('button', { name: 'View match for Mira Chen' });
+    await launch.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Mira Chen' });
+    await expect(dialog.getByRole('heading', { name: 'How this score was calculated' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Original CV' })).toBeVisible();
+    const source = dialog.getByRole('button', { name: /Page 1.*reconcile stock across three warehouses/ });
+    await source.click();
+    await expect(dialog.getByText('Page 1 of 1')).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
+    await expect(dialog.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
 
-    // Newer rows occupy the first API pages while the three evaluated profiles stay comparable.
-    const vacancyId = new URL(workspaceUrl).pathname.split('/').at(-1);
-    for (let index = 1; index <= 20; index++) {
-      const vacancy = await page.request.post('/api/v1/vacancies', {
-        data: { title: `Pagination vacancy ${index}` },
-      });
-      expect(vacancy.ok()).toBeTruthy();
-      const candidate = await page.request.post('/api/v1/candidates', {
-        data: { display_name: `Pagination candidate ${index}` },
-      });
-      expect(candidate.ok()).toBeTruthy();
-      const attached = await page.request.post(`/api/v1/vacancies/${vacancyId}/applications`, {
-        data: { candidate_id: (await candidate.json()).id },
-      });
-      expect(attached.ok()).toBeTruthy();
-    }
-
-    await page.goto('/vacancies');
-    await page.getByRole('link', { name: 'Software Engineer', exact: true }).click();
-    await expect(page.getByLabel('Candidate', { exact: true }).locator('option').filter({ hasText: 'Mira Chen' })).toHaveCount(1);
-    await expect(page.getByRole('list', { name: 'Attached candidates' }).getByRole('listitem')).toHaveCount(23);
-
-    await expect(page.getByText('Index ready', { exact: true })).toHaveCount(3, { timeout: 30_000 });
-    const workspace = page.getByRole('region', { name: 'Applicant workspace' });
-    for (const { name } of profiles) await workspace.getByLabel(`Select ${name}`).check();
-    await workspace.getByRole('button', { name: 'Evaluate selected (3)' }).click();
-    const ranked = workspace.getByRole('table', { name: 'Current ranked applicants' });
-    await expect(ranked.getByRole('row')).toHaveCount(4, { timeout: 30_000 });
-    for (const [index, { name, excerpt }] of profiles.entries()) {
-      const row = ranked.getByRole('row').nth(index + 1);
-      await expect(row).toContainText(name);
-      await row.getByRole('button', { name: 'View evaluation' }).click();
-      const dialog = page.getByRole('dialog', { name: `Evaluation details for ${name}` });
-      const reason = ['individual_contribution', 'claim_without_context', 'ambiguous_responsibility'][index];
-      await expect(dialog.getByText(reason, { exact: true }).first()).toBeVisible();
-      await expect(dialog.getByText(excerpt, { exact: true })).toBeVisible();
-      await page.keyboard.press('Escape');
-    }
-
-    await ranked.getByLabel('Select Mira Chen').check();
-    await ranked.getByLabel('Select Noah Patel').check();
-    await workspace.getByRole('button', { name: 'Compare selected (2)' }).click();
-    const comparison = page.getByRole('dialog', { name: 'Applicant comparison' });
-    await expect(comparison.getByText('Partially Supported (50 pts)')).toBeVisible();
+    await ranking.getByRole('checkbox', { name: 'Compare Mira Chen' }).check();
+    await ranking.getByRole('checkbox', { name: 'Compare Noah Patel' }).check();
+    await page.getByRole('button', { name: 'Compare (2)' }).click();
+    await expect(page.getByRole('dialog', { name: 'Compare applicants' }).getByText('Noah Patel')).toBeVisible();
     await page.keyboard.press('Escape');
 
-    await clearSettings(page);
-    await page.reload();
-    await expect(ranked).toHaveCount(0);
-    const history = workspace.getByRole('table', { name: 'Historical and stale applicants' });
-    await expect(history.getByRole('row')).toHaveCount(4);
-    await history.getByRole('row').filter({ hasText: 'Mira Chen' })
-      .getByRole('button', { name: 'View evaluation' }).click();
-    await expect(page.getByRole('dialog').getByText(/Evaluation is historical/)).toBeVisible();
-    await expect(page.getByRole('dialog').getByText(profiles[0].excerpt, { exact: true })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole('button', { name: 'View match for Mira Chen' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await launch.click();
+    await source.click();
+    await expect(dialog.getByRole('tab', { name: 'Original CV' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
+    await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Match breakdown' }).click();
+    await expect(dialog.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await dialog.getByRole('tab', { name: 'Original CV' }).click();
+    await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
+    await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Add note' })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Shortlist', exact: true })).toBeVisible();
+    expect(await dialog.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate((el) => el.clientWidth));
   });
 
-  test('synthetic recruiter journey', async ({ page }) => {
-    // 1. Ensure independent demo LLM + embedding are active in settings
-    await ensureDemoConfigured(page);
+  test('automatically refreshes a corrected fact and keeps the recruiter’s review', async ({ page }) => {
+    await activateLanguageModel(page);
+    await createVacancy(page, 'Data engineer ranking', 'SQL development experience required.');
+    await addSkillCriterion(page, 'SQL');
+    await page.getByRole('button', { name: 'Use these criteria' }).click();
+    await page.getByRole('tab', { name: 'Applicants' }).click();
+    await page.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql-two-pages.pdf');
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await page.getByRole('button', { name: /View match for Synthetic Candidate/ }).click({ timeout: 20_000 });
+    const match = page.getByRole('dialog', { name: 'Synthetic Candidate' });
+    await expect(match.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await expect(match.getByText('Page 1 of 2')).toBeVisible({ timeout: 15_000 });
+    await match.getByRole('button', { name: /Page 2.*Built SQL reports/ }).click();
+    await expect(match.getByText('Page 2 of 2')).toBeVisible();
+    await expect(match.locator('[data-cited="true"]').first()).toBeVisible();
+    await match.getByRole('button', { name: 'Shortlist', exact: true }).click();
+    await match.getByLabel('Reason for changing the shortlist').fill('Relevant SQL work');
+    await match.getByRole('button', { name: 'Confirm shortlist' }).click();
+    await expect(match.getByRole('button', { name: 'Shortlisted', exact: true })).toBeVisible();
+    await match.getByRole('button', { name: 'Add note' }).click();
+    await match.getByLabel('Note', { exact: true }).fill('Ask about reporting scope');
+    await match.getByRole('button', { name: 'Save note' }).click();
+    await expect(match.getByText('Ask about reporting scope')).toBeVisible();
 
-    // 2. Verify 'Synthetic demo' label visible on dashboard
-    await page.goto('/');
-    await expect(page.getByText('Synthetic demo')).toBeVisible();
-
-    // 3. Navigate to Vacancies and create unique synthetic vacancy
-    await page.getByRole('link', { name: 'Vacancies', exact: true }).click();
-    const vacancyTitle = `Synthetic SQL role ${Date.now()}`;
-    await page.getByLabel('Vacancy title').fill(vacancyTitle);
-    await page.getByRole('button', { name: 'Create vacancy' }).click();
-
-    // Open newly created vacancy workspace
-    const vacancyRow = page
-      .getByRole('list', { name: 'Vacancy list' })
-      .getByRole('listitem')
-      .filter({ hasText: vacancyTitle });
-    await expect(vacancyRow).toBeVisible();
-    await vacancyRow.getByRole('link', { name: 'Open workspace' }).click();
-    await expect(page.getByRole('heading', { name: vacancyTitle })).toBeVisible();
-
-    // 4. Enter vacancy description and save
-    await page.getByRole('textbox', { name: 'Description' }).fill('SQL development experience required.');
-    await page.getByRole('button', { name: 'Save description' }).click();
-    await expect(page.getByText('Vacancy saved.')).toBeVisible();
-
-    // 5. Suggest criteria from description and await completion
-    await page.getByRole('button', { name: 'Suggest criteria' }).click();
-    await expect(page.getByText('Suggestions ready')).toBeVisible({ timeout: 30000 });
-
-    // 6. Use suggestions, set Weight 100, approve immutable criteria
-    await page.getByRole('button', { name: 'Use suggestions' }).click();
-    await page.getByLabel('Weight', { exact: true }).fill('100');
-    await page.getByRole('button', { name: 'Approve criteria' }).click();
-    await expect(page.getByText('Criteria approved and made immutable.')).toBeVisible();
-
-    // 7. Ingest synthetic PDF CV
-    await page.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql.pdf');
-    await page.getByRole('button', { name: 'Upload CVs' }).click();
-    await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Extract: succeeded')).toBeVisible({ timeout: 30000 });
-
-    // 8. Follow review profile link and inspect extracted source evidence
-    await page.getByRole('link', { name: 'Review profile' }).click();
-    await expect(page.getByText('Built SQL reports.')).toBeVisible({ timeout: 30000 });
-
-    // 9. Confirm SQL claim, record explicit draft correction with reason, approve profile
-    await page.getByLabel('Confirm SQL claim').check();
-    await page.locator('#display-name-input').fill('Alice Verified Candidate');
-    await page.locator('#correction-reason').fill('Verified primary SQL skill against source excerpt.');
-    await page.getByTestId('submit-correction-button').click();
-    await expect(page.getByText('Corrected draft profile created.')).toBeVisible();
-
-    await page.getByRole('button', { name: 'Approve profile' }).click();
-    await expect(page.getByText('Profile approved and made immutable.')).toBeVisible();
-
-    // 10. Navigate back to vacancy workspace and await index ready
-    await page.getByRole('link', { name: 'Back to vacancy' }).click();
-    await expect(page.getByText('Index ready')).toBeVisible({ timeout: 30000 });
-
-    // 11. Run evaluation and await demonstrated match
-    await page.getByRole('button', { name: 'Evaluate', exact: true }).click();
-    await expect(page.getByText('Demonstrated match')).toBeVisible({ timeout: 30000 });
-
-    // 12. Open evaluation details and verify explicit presence reason
-    await page.getByRole('button', { name: 'View evaluation' }).click();
-    await expect(page.getByText('explicit_presence')).toBeVisible({ timeout: 30000 });
-
-    // 13. Record manual review decision (shortlist + reason) and note
-    const detailDialog = page.getByRole('dialog', { name: /Evaluation details for Alice Verified Candidate/ });
-    await expect(detailDialog).toBeVisible();
-    await detailDialog.getByLabel('Shortlist').check();
-    await detailDialog.getByLabel('Decision reason').fill('Demonstrated strong SQL reports capability.');
-    await detailDialog.getByLabel('Note (optional)').fill('Scheduled for team technical interview.');
-    await detailDialog.getByRole('button', { name: 'Save decision & note' }).click();
-    await expect(detailDialog.getByText('Review recorded.')).toBeVisible();
-
-    // 14. Close dialog and verify state persistence across reload
-    await page.keyboard.press('Escape');
-    await expect(detailDialog).not.toBeVisible();
-    await expect(page.getByText('Shortlisted').first()).toBeVisible();
-
-    await page.reload();
-    await expect(page.getByText('Shortlisted').first()).toBeVisible();
-  });
-
-  test('normal unconfigured startup behavior is unaffected', async ({ page }) => {
-    // Clear settings to simulate clean unconfigured startup
-    await clearSettings(page);
-
-    // AI settings show unconfigured
-    await page.goto('/settings');
-    await expect(page.getByText('Not configured')).toHaveCount(2);
-
-    // Dashboard remains accessible and shows normal welcome
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Your local hiring workspace' })).toBeVisible();
-
-    // Manual vacancy workflow operates normally without AI
-    await page.goto('/vacancies');
-    const manualTitle = `Unconfigured Manual Role ${Date.now()}`;
-    await page.getByLabel('Vacancy title').fill(manualTitle);
-    await page.getByLabel('Description (optional)').fill('Role created without AI configuration.');
-    await page.getByRole('button', { name: 'Create vacancy' }).click();
-
-    const row = page
-      .getByRole('list', { name: 'Vacancy list' })
-      .getByRole('listitem')
-      .filter({ hasText: manualTitle });
-    await expect(row).toBeVisible();
-    await row.getByRole('link', { name: 'Open workspace' }).click();
-    await expect(page.getByRole('heading', { name: manualTitle })).toBeVisible();
-    await expect(page.getByText('AI settings are not fully configured')).toBeVisible();
+    await match.getByRole('button', { name: 'Correct extracted detail' }).click();
+    await match.getByLabel('CV detail').selectOption({ label: 'skill · SQL' });
+    await match.getByLabel('Remove this extracted detail').check();
+    await match.getByLabel('Reason for correction').fill('Treat the work detail as unverified.');
+    await match.getByRole('button', { name: 'Save correction' }).click();
+    await expect(match.getByRole('heading', { name: 'Insufficient CV evidence' })).toBeVisible({ timeout: 15_000 });
+    await expect(match.getByText('Ask about reporting scope')).toBeVisible();
+    await match.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('tab', { name: 'Shortlist' }).click();
+    await expect(page.getByRole('list', { name: 'Shortlisted applicants' }).getByText('Synthetic Candidate')).toBeVisible();
   });
 });

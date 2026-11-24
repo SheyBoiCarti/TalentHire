@@ -34,7 +34,10 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["host: tests requiring host Docker access"]
+markers = [
+    "host: tests requiring host Docker access",
+    "ranking_scale: end-to-end processing of 1,000 synthetic CVs",
+]
 
 [tool.ruff]
 target-version = "py312"

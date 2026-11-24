@@ -42,6 +42,7 @@ class SuggestionRun(Base):
     )
     draft: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    review_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utcnow
     )

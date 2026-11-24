@@ -10,8 +10,17 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
+from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
-from app.modules.candidates.schemas import CandidateList, CandidateRead
+from app.modules.candidates.schemas import (
+    CandidateCV,
+    CandidateLinks,
+    CandidateList,
+    CandidateRead,
+    CandidateVacancy,
+)
+from app.modules.documents.models import Document
+from app.modules.vacancies.models import Vacancy
 from app.pagination import paginate_query
 
 NOT_FOUND = AppError("not_found", 404, "Candidate not found")
@@ -53,6 +62,26 @@ class CandidateService:
     def get(self, candidate_id: UUID) -> CandidateRead:
         with self.factory() as session:
             return _read(require_active(session, candidate_id))
+
+    def links(self, candidate_id: UUID) -> CandidateLinks:
+        with self.factory() as session:
+            require_active(session, candidate_id)
+            documents = [
+                CandidateCV(id=doc_id, filename=filename)
+                for doc_id, filename in session.execute(
+                    select(Document.id, Document.safe_filename).where(Document.candidate_id == candidate_id)
+                    .order_by(Document.created_at.desc(), Document.id.desc())
+                )
+            ]
+            vacancies = [
+                CandidateVacancy(id=vacancy_id, title=title)
+                for vacancy_id, title in session.execute(
+                    select(Vacancy.id, Vacancy.title).join(Application, Application.vacancy_id == Vacancy.id)
+                    .where(Application.candidate_id == candidate_id, Application.removed_at.is_(None))
+                    .order_by(Application.created_at.desc(), Application.id.desc())
+                )
+            ]
+            return CandidateLinks(documents=documents, vacancies=vacancies)
 
     def list(self, cursor: str | None = None, limit: int = 20) -> CandidateList:
         with self.factory() as session:

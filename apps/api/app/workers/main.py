@@ -4,6 +4,7 @@ import signal
 import sys
 from datetime import UTC, datetime
 from threading import Event, Thread
+from time import monotonic
 from types import FrameType
 from typing import Any
 
@@ -16,6 +17,7 @@ from app.db import SessionLocal
 from app.jobs.queue import Queue
 from app.jobs.registry import HandlerRegistry, registry
 from app.jobs.worker import WorkerContext, run_once
+from app.modules.evaluation.ranking import advance_rankings
 
 logger = logging.getLogger(__name__)
 
@@ -100,12 +102,20 @@ def run_worker_loop(
 ) -> None:
     context.cancellation.clear()
     consecutive_failures = 0
+    next_ranking_check = 0.0
     while not stopped.is_set():
         try:
+            ranked = False
+            if monotonic() >= next_ranking_check:
+                ranked = advance_rankings(context.factory)
+                next_ranking_check = monotonic() + 1
             attempted = run_once(context, registry)
             consecutive_failures = 0
-            if not attempted and not stopped.is_set():
-                stopped.wait(1.0)
+            if not attempted:
+                if ranked:
+                    next_ranking_check = 0
+                elif not stopped.is_set():
+                    stopped.wait(1.0)
         except Exception:
             consecutive_failures += 1
             logger.exception(

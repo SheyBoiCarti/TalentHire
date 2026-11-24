@@ -31,6 +31,10 @@ class Job(Base):
         UniqueConstraint("kind", "idempotency_key", name="uq_jobs_kind_idempotency_key"),
         Index("ix_jobs_candidate_id", "candidate_id"),
         Index("ix_jobs_payload_application_id", text("(payload->>'application_id')")),
+        Index(
+            "ix_jobs_extract_document", text("(payload->>'document_id')"), "created_at", "id",
+            postgresql_where=text("kind = 'document.extract'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

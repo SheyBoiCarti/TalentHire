@@ -40,3 +40,49 @@ footer { display:flex; justify-content:space-between; font-size:10px; color:#657
   .workspace-card > .p-6, .card-heading, .status-layout { padding-inline: 16px; }
   .card-heading { flex-wrap: wrap; gap: 8px; }
 }
+
+.vacancy-tab {
+  padding: .65rem .8rem;
+  border-bottom: 2px solid transparent;
+  color: #4c6256;
+  font-size: .9rem;
+  font-weight: 600;
+}
+.vacancy-workspace { padding-bottom: 3rem; }
+.vacancy-workspace h2 { margin-bottom: 0; }
+.vacancy-tab[data-active] {
+  border-bottom-color: #245346;
+  color: #183930;
+}
+.vacancy-tab:focus-visible {
+  outline: 2px solid #53816e;
+  outline-offset: -2px;
+}
+
+.cv-pdf-page {
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #dce3d9;
+}
+.cv-pdf-highlight { background: #ffe169; opacity: .55; }
+.cv-pdf-text {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  line-height: 1;
+  text-align: initial;
+  text-size-adjust: none;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+}
+.cv-pdf-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  cursor: text;
+  white-space: pre;
+  transform-origin: 0 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+  transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
+}
+.cv-pdf-text .markedContent { display: contents; }

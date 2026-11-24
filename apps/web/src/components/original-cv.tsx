@@ -1,0 +1,210 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist';
+import type { components } from '@api-types';
+import { Button } from '@/components/ui/button';
+
+type Document = components['schemas']['MatchDocument'];
+export type Citation = components['schemas']['EvidenceSpan'];
+type Rect = { left: number; top: number; width: number; height: number };
+
+export function citationPage(citation: Citation) {
+  const page = /^pdf:p(\d+):/.exec(citation.block_id)?.[1];
+  return page ? Number(page) : null;
+}
+
+function passageRects(excerpt: string, layer: TextLayer, container: HTMLElement): Rect[] {
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\u00ad]/gu, '');
+  const needle = normalize(excerpt);
+  if (!needle) return [];
+  const positions: { div: HTMLElement; offset: number }[] = [];
+  let pageText = '';
+  for (const [index, div] of layer.textDivs.entries()) {
+    const text = layer.textContentItemsStr[index] || '';
+    for (let offset = 0; offset < text.length; offset++) {
+      const normalized = normalize(text[offset]);
+      pageText += normalized;
+      for (let index = 0; index < normalized.length; index++) positions.push({ div, offset });
+    }
+  }
+  const start = pageText.indexOf(needle);
+  if (start < 0 || pageText.indexOf(needle, start + 1) >= 0) return [];
+  const origin = container.getBoundingClientRect();
+  const rects: Rect[] = [];
+  for (let index = start; index < start + needle.length;) {
+    const first = positions[index++];
+    let last = first;
+    while (index < start + needle.length && positions[index].div === first.div) last = positions[index++];
+    const node = first.div.firstChild;
+    if (!node || node.nodeType !== Node.TEXT_NODE) continue;
+    const range = document.createRange();
+    range.setStart(node, first.offset);
+    range.setEnd(node, last.offset + 1);
+    for (const rect of range.getClientRects()) {
+      rects.push({ left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height });
+    }
+  }
+  return rects;
+}
+
+function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
+  url: string;
+  page: number;
+  excerpt: string | undefined;
+  onPage: (page: number) => void;
+  onUnavailable: () => void;
+}) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy>();
+  const [width, setWidth] = useState(0);
+  const [rects, setRects] = useState<Rect[]>([]);
+  const panel = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const textLayer = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let task: PDFDocumentLoadingTask | undefined;
+    void (async () => {
+      try {
+        const [pdfjs, response] = await Promise.all([import('pdfjs-dist'), fetch(url, { signal: controller.signal })]);
+        if (!response.ok) throw new Error('PDF is unavailable');
+        const data = new Uint8Array(await response.arrayBuffer());
+        if (controller.signal.aborted) return;
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdfjs-dist/build/pdf.worker.min.mjs', import.meta.url).toString();
+        task = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
+        task.onPassword = () => onUnavailable();
+        const source = await task.promise;
+        if (!controller.signal.aborted) setPdf(source);
+      } catch {
+        if (!controller.signal.aborted) onUnavailable();
+      }
+    })();
+    return () => {
+      controller.abort();
+      void task?.destroy().catch(() => undefined);
+    };
+  }, [url, onUnavailable]);
+
+  useEffect(() => {
+    const container = stage.current;
+    const surface = canvas.current;
+    const layerElement = textLayer.current;
+    if (!pdf || !container || !surface || !layerElement || width === 0) return;
+    let cancelled = false;
+    let render: RenderTask | undefined;
+    let layer: TextLayer | undefined;
+    void (async () => {
+      try {
+        const [pdfjs, source] = await Promise.all([import('pdfjs-dist'), pdf.getPage(page)]);
+        if (cancelled) return;
+        const original = source.getViewport({ scale: 1 });
+        const scale = Math.min(width / original.width, 2);
+        const viewport = source.getViewport({ scale });
+        const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        container.style.width = `${viewport.width}px`;
+        container.style.height = `${viewport.height}px`;
+        container.style.setProperty('--total-scale-factor', String(scale * viewport.userUnit));
+        surface.width = Math.ceil(viewport.width * pixelRatio);
+        surface.height = Math.ceil(viewport.height * pixelRatio);
+        render = source.render({
+          canvas: surface, viewport, transform: [pixelRatio, 0, 0, pixelRatio, 0, 0],
+          annotationMode: pdfjs.AnnotationMode.DISABLE,
+        });
+        layer = new pdfjs.TextLayer({ textContentSource: source.streamTextContent(), container: layerElement, viewport });
+        await Promise.all([render.promise, layer.render()]);
+        if (!cancelled) setRects(excerpt ? passageRects(excerpt, layer, container) : []);
+      } catch {
+        if (!cancelled) onUnavailable();
+      }
+    })();
+    return () => {
+      cancelled = true;
+      render?.cancel();
+      layer?.cancel();
+      layerElement.replaceChildren();
+    };
+  }, [pdf, page, width, excerpt, onUnavailable]);
+
+  return (
+    <div ref={panel} className="grid min-w-0 gap-3">
+      {pdf ? (
+        <nav aria-label="CV pages" className="flex flex-wrap items-center gap-2 text-sm">
+          <Button type="button" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous page</Button>
+          <span aria-live="polite">Page {page} of {pdf.numPages}</span>
+          <Button type="button" variant="outline" disabled={page >= pdf.numPages} onClick={() => onPage(page + 1)}>Next page</Button>
+        </nav>
+      ) : <p role="status" className="text-sm">Loading original PDF…</p>}
+      <div ref={stage} className="cv-pdf-page relative mx-auto max-w-full overflow-hidden rounded-sm" aria-label={`Original PDF page ${page}`}>
+        <canvas ref={canvas} aria-hidden="true" className="block h-full w-full" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          {rects.map((rect, index) => <div className="cv-pdf-highlight absolute" data-cited="true" key={index} style={rect} />)}
+        </div>
+        <div ref={textLayer} className="cv-pdf-text" />
+      </div>
+    </div>
+  );
+}
+
+function SourceText({ blocks, citation }: { blocks: Document['blocks']; citation?: Citation }) {
+  const passage = useRef<HTMLElement>(null);
+  useEffect(() => {
+    passage.current?.scrollIntoView({ block: 'nearest' });
+  }, [citation]);
+  return (
+    <div className="grid gap-3 rounded-lg border border-[#dce3d9] bg-white p-3 text-sm">
+      {blocks.map((block) => {
+        if (block.anchor !== citation?.block_id) return <p key={block.anchor} className="whitespace-pre-wrap">{block.text}</p>;
+        // Evidence offsets count Unicode code points, while JavaScript strings count UTF-16 code units.
+        const text = Array.from(block.text);
+        return (
+          <p key={block.anchor} className="whitespace-pre-wrap">
+            {text.slice(0, citation.start).join('')}
+            <mark ref={passage} className="bg-[#ffea8a] text-inherit">{text.slice(citation.start, citation.end).join('')}</mark>
+            {text.slice(citation.end).join('')}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+export function OriginalCV({ document, page, citation, onPage }: {
+  document: Document;
+  page: number;
+  citation?: Citation;
+  onPage: (page: number) => void;
+}) {
+  const [unavailable, setUnavailable] = useState(false);
+  const fallback = useCallback(() => setUnavailable(true), []);
+  const url = `/api/v1/documents/${document.id}/content`;
+  const pdf = document.media_type === 'application/pdf';
+  return (
+    <div className="grid gap-3 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-sm">
+        <span className="min-w-0 font-medium">{document.filename}</span>
+        <a className="font-medium text-[#245346] underline underline-offset-2" href={url} download>Download CV</a>
+      </div>
+      {pdf && !unavailable ? (
+        <PdfPreview
+          url={url} page={page} onPage={onPage} onUnavailable={fallback}
+          excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
+        />
+      ) : (
+        <>
+          <p className="text-sm text-[#4c6256]">Download the original to view its layout.</p>
+          {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
+        </>
+      )}
+    </div>
+  );
+}

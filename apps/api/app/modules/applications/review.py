@@ -48,7 +48,7 @@ class ReviewService:
             # 1. Discover candidate_id for contract-ordered lock
             app_meta = session.execute(
                 select(Application.id, Application.candidate_id).where(
-                    Application.id == application_id
+                    Application.id == application_id, Application.removed_at.is_(None)
                 )
             ).first()
             if app_meta is None:
@@ -59,9 +59,10 @@ class ReviewService:
             require_active(session, cand_id, lock=True)
 
             # 3. Lock application
-            session.execute(
-                select(Application).where(Application.id == application_id).with_for_update()
-            ).scalar_one()
+            if session.scalar(select(Application).where(
+                Application.id == application_id, Application.removed_at.is_(None),
+            ).with_for_update()) is None:
+                raise APP_NOT_FOUND
 
             # 4. Check shortlist change against prior review history
             prev_shortlist = session.scalar(
@@ -106,7 +107,7 @@ class ReviewService:
         with self.factory() as session:
             app_meta = session.execute(
                 select(Application.id, Application.candidate_id).where(
-                    Application.id == application_id
+                    Application.id == application_id, Application.removed_at.is_(None)
                 )
             ).first()
             if app_meta is None:

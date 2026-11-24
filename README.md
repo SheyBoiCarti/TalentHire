@@ -2,7 +2,7 @@
 
 TalentVector is a single-user, local-first recruitment workspace. It combines structured manual recruitment workflows with optional, privacy-respecting AI capabilities.
 
-AI extracts and retrieves factual claims from candidate CVs against weighted criteria; deterministic rules calculate scores. The recruiter remains fully in control of requirements, criteria approval, profile verification, and hiring decisions.
+AI extracts job-related facts and supporting passages from candidate CVs. Deterministic rules apply the vacancy’s weighted criteria and rank the full applicant pool. Recruiters set the criteria, review the evidence, and make the shortlist decisions.
 
 ---
 
@@ -82,7 +82,7 @@ TalentVector is engineered from the ground up for strict local privacy:
 TalentVector is completely functional without configuring any AI models or API keys:
 1. **Create Vacancies:** Open **Vacancies** and define a new role with description.
 2. **Define Criteria:** Add structured skills, experience duration, and minimum qualifications.
-3. **Weight & Approve:** Assign weights totaling 100 points and approve the criteria to generate an immutable snapshot.
+3. **Activate criteria:** Assign weights totaling 100 points and select **Use these criteria**.
 4. **Attach Candidates:** Add candidates manually to the vacancy.
 5. **Review & Shortlist:** Review candidate details, record recruiter notes, and update candidate stages manually.
 
@@ -94,7 +94,9 @@ All manual data persists in the local database and survives container restarts.
 
 AI capabilities are independent and optional:
 - **Language Model (LLM):** Suggests criteria from job descriptions and extracts structured claims from uploaded CVs.
-- **Embedding Model:** Generates vector representations of criteria and candidate evidence for semantic retrieval.
+- **Embedding Model:** Supports semantic retrieval for legacy evaluations. Automatic CV ranking uses the grounded claims from the language model.
+
+Open a vacancy on **Applicants** to upload PDFs or DOCX files. The worker evaluates each readable CV when criteria are active. Review the top 20 through **View match**, or search the full pool with **View all applicants**. A match includes the original PDF, criterion points, and cited evidence. DOCX files include a source text view and a download link. The **Shortlist** tab retains recruiter notes and decisions as scores refresh.
 
 ### Supported Providers
 1. **Ollama (Local / Self-Hosted):**
@@ -117,10 +119,9 @@ APP_DEMO_MODE=synthetic docker compose -p talentvector-demo up --build -d --wait
 ```
 
 1. Open [the local dashboard](http://localhost:3000) and select **Open Software Engineer demo**. This creates the sample vacancy with a criteria draft and configures Mock for any unconfigured AI capability.
-2. Read the job description and approve the draft criteria for Python backend development, automated testing, and REST API development.
-3. Download the three **Synthetic demo CVs** from the vacancy workspace. Select them under **Upload Candidate CVs** and upload them as a batch.
-4. Open **Review profile** for each applicant. Compare the claims with the cited excerpts, confirm the claims, save the correction, and approve the profile.
-5. When the indexes are ready, evaluate the applicants. Mira Chen provides individual evidence for all three requirements. Noah Patel lists automated testing without a work example. Elena Ruiz describes a team API project without specifying her contribution. Open each evaluation to inspect the evidence, or select two applicants and compare them.
+2. Read the job description on **Overview**. On **Criteria**, select **Use these criteria** to activate the draft requirements for Python backend development, automated testing, and REST API development.
+3. On **Applicants**, download the three **Synthetic demo CVs** and select them under **Upload CVs**. The ranking updates as each CV is processed.
+4. Open **View match** to inspect the points and CV passages. Mira Chen provides individual evidence for all three requirements. Noah Patel lists automated testing without a work example. Elena Ruiz describes a team API project without specifying her contribution. Select two applicants to compare their results.
 
 The demo runs locally with `mock / synthetic-v1` for extraction and embeddings. It requires no hosted provider, API key, or model download. The bundled vacancy, criteria, and PDF files are in the [demo fixtures](apps/api/tests/fixtures/demo_manifest.json).
 
@@ -202,6 +203,10 @@ Measured on Ubuntu 24.04 LTS with all four containers healthy:
 - **Startup Latency:** ~12–15 seconds from `docker compose up -d --wait` to all four services healthy.
 - **Heartbeat Frequency:** Background worker updates `worker_heartbeat` singleton timestamp every 20 seconds.
 
+### Recruiter Ranking Scale
+
+In one Docker Compose run, uploading, parsing, and ranking 1,000 synthetic PDFs took **24 minutes and 49 seconds** with a single worker limited to one CPU and 512 MiB. All 1,000 CVs were ranked without profile approvals or fact confirmations. All 20 first-page matches came from the final upload batch. Repeat the measurement with `make test-ranking-scale`.
+
 ### Live-Tested Provider Verification Matrix
 | Capability | Provider | Model | Dimensions | Verification Date | Mode |
 | --- | --- | --- | --- | --- | --- |
@@ -225,6 +230,9 @@ make test-unit
 
 # 2. Integration tests (PostgreSQL + pgvector, excluded host tests)
 make test-integration
+
+# Measure upload, extraction, and ranking time for 1,000 synthetic CVs
+make test-ranking-scale
 
 # 3. Host release boundary test (verifies compose published ports and volume isolation)
 uv run --project apps/api pytest apps/api/tests/integration/test_release_boundary.py

@@ -66,7 +66,7 @@ class EvaluationService:
             ).scalar_one_or_none()
             app_meta = session.execute(
                 select(Application.vacancy_id, Application.candidate_id).where(
-                    Application.id == application_id
+                    Application.id == application_id, Application.removed_at.is_(None)
                 )
             ).first()
             if app_meta is None or (vacancy_id is not None and app_meta.vacancy_id != vacancy_id):
@@ -95,7 +95,7 @@ class EvaluationService:
 
             app = session.execute(
                 select(Application)
-                .where(Application.id == application_id, Application.vacancy_id == vac_id)
+                .where(Application.id == application_id, Application.vacancy_id == vac_id, Application.removed_at.is_(None))
                 .with_for_update()
             ).scalar_one_or_none()
             if app is None:
@@ -202,7 +202,7 @@ class EvaluationService:
                 raise AppError("evaluation_not_found", 404, "Evaluation not found")
 
             app = session.get(Application, eval_row.application_id)
-            if app is None:
+            if app is None or app.removed_at is not None:
                 raise AppError("application_not_found", 404, "Application not found")
 
             cand = session.get(Candidate, app.candidate_id)

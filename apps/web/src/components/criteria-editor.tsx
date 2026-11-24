@@ -302,7 +302,7 @@ export function CriteriaEditor({
   populatedProposals?: ProposedCriterion[] | null;
   onPopulatedProposalsConsumed?: () => void;
 }) {
-  const [rows, setRows] = useState<Row[]>(() => (initial.length ? initial.map(fromCriterion) : [newRow()]));
+  const [rows, setRows] = useState<Row[]>(() => initial.map(fromCriterion));
   const appliedProposalsRef = useRef<ProposedCriterion[] | null>(null);
   const onConsumedRef = useRef(onPopulatedProposalsConsumed);
   useEffect(() => {
@@ -314,13 +314,12 @@ export function CriteriaEditor({
     if (populatedProposals && populatedProposals !== appliedProposalsRef.current) {
       appliedProposalsRef.current = populatedProposals;
       setRows((prev) => {
-        const isBlank = prev.length === 1 && !prev[0].name.trim() && !prev[0].config.skill.trim();
-        const newRows = populatedProposals.map((proposal, index) => ({
-          ...fromProposal(proposal, isBlank ? index : prev.length + index),
-          id: newId(),
+        const proposals = [...new Map(populatedProposals.map((proposal) => [proposal.id, proposal])).values()];
+        const newRows = proposals.filter((proposal) => !prev.some((row) => row.id === proposal.id)).map((proposal, index) => ({
+          ...fromProposal(proposal, prev.length + index),
           sourceDescriptionRevision: descriptionRevision,
         }));
-        return isBlank ? newRows : [...prev, ...newRows];
+        return [...prev, ...newRows];
       });
       if (populatedProposals.length > 0) {
         onConsumedRef.current?.();
@@ -341,15 +340,7 @@ export function CriteriaEditor({
   const invalidYears = rows.some(
     (row) => DURATION_STRATEGIES.includes(row.strategy) && row.config.years !== '' && monthsFromYears(row.config.years) === null,
   );
-  const overlapping = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const row of rows) {
-      const skill = row.config.skill.trim().toLowerCase();
-      if (!skill) continue;
-      seen.set(skill, (seen.get(skill) ?? 0) + 1);
-    }
-    return [...seen.entries()].filter(([, count]) => count > 1).map(([skill]) => skill);
-  }, [rows]);
+  const weightsValid = activeTotal === 100 && rows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
 
   const update = (index: number, patch: Partial<Row>) => {
     setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
@@ -365,20 +356,16 @@ export function CriteriaEditor({
   const submit = async (approving = false) => {
     setLocalError(null);
     if (invalidYears || staleCopy) return;
-    if (activeTotal !== 100) {
-      setLocalError('Active (mandatory and preferred) weights must total exactly 100.');
+    if ((approving || rows.length > 0) && activeTotal !== 100) {
+      setLocalError('Required and preferred weights must total exactly 100.');
       return;
     }
     if (rows.some((row) => (row.priority !== 'optional' || row.weight > 0) && row.weight <= 0)) {
-      setLocalError('Active criteria (mandatory and preferred) must have a positive weight.');
+      setLocalError('Required and preferred criteria must have a positive weight.');
       return;
     }
     if (rows.some((row) => !row.name.trim())) {
       setLocalError('Every criterion needs a name.');
-      return;
-    }
-    if (approving && overlapping.length > 0) {
-      setLocalError(`Duplicate skills detected: ${overlapping.join(', ')}. Combine them into one criterion.`);
       return;
     }
     if (
@@ -403,17 +390,12 @@ export function CriteriaEditor({
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="connection-label">
-          ACTIVE WEIGHT TOTAL: <strong>{activeTotal} / 100</strong>
+          Active weight total <strong>{activeTotal} / 100</strong>
         </span>
         <Button type="button" variant="outline" disabled={disabled || saving} onClick={() => setRows((current) => [...current, newRow()])}>
-          Add criterion
+          Add a criterion
         </Button>
       </div>
-      {overlapping.length > 0 && (
-        <p role="alert" className="text-sm text-[#9e6b2f]">
-          Overlapping skill criteria: {overlapping.join(', ')}. Both remain independent; nothing is deduplicated.
-        </p>
-      )}
       {rows.map((row, index) => (
         <CriteriaRow
           key={row.id}
@@ -433,8 +415,7 @@ export function CriteriaEditor({
             The description changed after you copied suggestions.
           </p>
           <Button type="button" variant="outline" onClick={() => {
-            const remaining = rows.filter((row) => !isOutdatedCopy(row));
-            setRows(remaining.length ? remaining : [newRow()]);
+            setRows(rows.filter((row) => !isOutdatedCopy(row)));
           }}>
             Remove outdated suggestions
           </Button>
@@ -444,21 +425,21 @@ export function CriteriaEditor({
         <p role="alert" className="text-sm text-[#9e4b3e]">{localError ?? error}</p>
       )}
       <div className="flex flex-wrap gap-3">
-        <Button type="button" disabled={disabled || saving || invalidYears || staleCopy} onClick={() => void submit()}>
+        <Button type="button" variant="outline" disabled={disabled || saving || invalidYears || staleCopy} onClick={() => void submit()}>
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
         {onApprove && (
           <Button
             type="button"
-            disabled={disabled || saving || activeTotal !== 100 || invalidYears || staleCopy}
+            disabled={disabled || saving || !weightsValid || invalidYears || staleCopy}
             onClick={() => void submit(true)}
           >
-            {saving ? 'Approving…' : 'Approve criteria'}
+            {saving ? 'Saving…' : 'Use these criteria'}
           </Button>
         )}
       </div>
-      {rows.length > 0 && activeTotal !== 100 && (
-        <p className="text-xs text-[#68746a]">Active weights must total 100 before the draft can be saved or approved.</p>
+      {rows.length > 0 && !weightsValid && (
+        <p className="text-sm text-[#68746a]">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
       )}
     </div>
   );

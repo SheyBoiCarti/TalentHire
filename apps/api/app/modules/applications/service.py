@@ -13,6 +13,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.common.time import utcnow
 from app.errors import AppError
 from app.jobs.models import Job
 from app.jobs.schemas import JobRead
@@ -21,6 +22,7 @@ from app.modules.applications.schemas import ApplicationList, ApplicationRead, R
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.candidates.service import require_active
+from app.modules.documents.models import Document
 from app.modules.evaluation.models import Evaluation
 from app.modules.evaluation.schemas import EvaluationRead
 from app.modules.evaluation.scoring import RULE_VERSION
@@ -321,6 +323,8 @@ class ApplicationService:
         with self.factory() as session:
             self._lock_open_vacancy(session, vacancy_id)
             require_active(session, candidate_id, lock=True)
+            document_id = session.scalar(select(Document.id).where(Document.candidate_id == candidate_id)
+                                         .order_by(Document.created_at.desc(), Document.id.desc()).limit(1))
             inserted_id = session.execute(
                 pg_insert(Application)
                 .values(
@@ -329,6 +333,7 @@ class ApplicationService:
                     candidate_id=candidate_id,
                     revision=0,
                     desired_input_revision=0,
+                    cv_document_id=document_id,
                 )
                 .on_conflict_do_nothing(
                     index_elements=[Application.vacancy_id, Application.candidate_id]
@@ -342,7 +347,10 @@ class ApplicationService:
                         Application.candidate_id == candidate_id,
                     )
                 ).scalar_one()
-                created = False
+                created = application.removed_at is not None
+                if created:
+                    application.removed_at = None
+                    application.revision += 1
             else:
                 inserted = session.get(Application, inserted_id)
                 if inserted is None:  # pragma: no cover - RETURNING guarantees the row
@@ -356,6 +364,23 @@ class ApplicationService:
     def attach(self, vacancy_id: UUID, candidate_id: UUID) -> ApplicationRead:
         return self.attach_result(vacancy_id, candidate_id)[0]
 
+    def remove(self, vacancy_id: UUID, application_id: UUID) -> None:
+        with self.factory() as session:
+            vacancy = session.get(Vacancy, vacancy_id, with_for_update=True)
+            if vacancy is None:
+                raise vacancy_missing_error()
+            application = session.scalar(select(Application).where(
+                Application.vacancy_id == vacancy_id, Application.id == application_id,
+            ).with_for_update())
+            if application is None:
+                raise AppError("not_found", 404, "Application not found")
+            if application.removed_at is None:
+                application.removed_at = utcnow()
+                application.current_evaluation_id = None
+                application.desired_input_revision += 1
+                application.revision += 1
+                session.commit()
+
     def list(
         self, vacancy_id: UUID, cursor: str | None = None, limit: int = 20
     ) -> ApplicationList:
@@ -367,6 +392,7 @@ class ApplicationService:
                 .join(Candidate, Candidate.id == Application.candidate_id)
                 .where(
                     Application.vacancy_id == vacancy_id,
+                    Application.removed_at.is_(None),
                     Candidate.status == "active",
                 )
             )

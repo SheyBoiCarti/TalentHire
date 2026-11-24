@@ -91,6 +91,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/candidates/{candidate_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Candidate Links */
+        get: operations["candidate_links_api_v1_candidates__candidate_id__links_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/demo/software-engineer": {
         parameters: {
             query?: never;
@@ -262,6 +279,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/profiles/{id}/correct-for-ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Ranking Profile */
+        post: operations["correct_ranking_profile_api_v1_profiles__id__correct_for_ranking_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings": {
         parameters: {
             query?: never;
@@ -383,6 +417,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vacancies/{id}/applications/{application_id}/match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Match */
+        get: operations["read_match_api_v1_vacancies__id__applications__application_id__match_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vacancies/{id}/evaluate": {
         parameters: {
             query?: never;
@@ -394,6 +445,23 @@ export interface paths {
         put?: never;
         /** Evaluate Vacancy Batch */
         post: operations["evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{id}/ranking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Ranking */
+        get: operations["read_ranking_api_v1_vacancies__id__ranking_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -447,6 +515,57 @@ export interface paths {
         put?: never;
         /** Create And Attach Candidate */
         post: operations["create_and_attach_candidate_api_v1_vacancies__vacancy_id__applications_new_candidate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Application */
+        delete: operations["remove_application_api_v1_vacancies__vacancy_id__applications__application_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}/cv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Document */
+        post: operations["replace_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}/cv/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Document */
+        post: operations["retry_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -522,6 +641,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vacancies/{vacancy_id}/suggestions/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clear Suggestions */
+        delete: operations["clear_suggestions_api_v1_vacancies__vacancy_id__suggestions__run_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vacancies/{vacancy_id}/uploads": {
         parameters: {
             query?: never;
@@ -534,6 +670,23 @@ export interface paths {
         put?: never;
         /** Upload Documents */
         post: operations["upload_documents_api_v1_vacancies__vacancy_id__uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vacancies/{vacancy_id}/uploads/{batch_id}/{ordinal}/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Rejected Upload */
+        post: operations["replace_rejected_upload_api_v1_vacancies__vacancy_id__uploads__batch_id___ordinal__replacement_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -607,10 +760,27 @@ export interface components {
             /** Expected Revision */
             expected_revision: number;
         };
+        /** CandidateCV */
+        CandidateCV: {
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** CandidateCreate */
         CandidateCreate: {
             /** Display Name */
             display_name: string;
+        };
+        /** CandidateLinks */
+        CandidateLinks: {
+            /** Documents */
+            documents: components["schemas"]["CandidateCV"][];
+            /** Vacancies */
+            vacancies: components["schemas"]["CandidateVacancy"][];
         };
         /** CandidateList */
         CandidateList: {
@@ -642,6 +812,16 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "deleting";
+        };
+        /** CandidateVacancy */
+        CandidateVacancy: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
         };
         /** CapabilitySettings */
         CapabilitySettings: {
@@ -1119,6 +1299,52 @@ export interface components {
              */
             status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
         };
+        /** MatchDetail */
+        MatchDetail: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /** As Of Date */
+            as_of_date: string | null;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Correction Profile Id */
+            correction_profile_id: string | null;
+            /** Criteria */
+            criteria: components["schemas"]["RankedCriterion"][];
+            /** Criteria Version */
+            criteria_version: number | null;
+            document: components["schemas"]["MatchDocument"] | null;
+            /** Name */
+            name: string;
+            /** Profile Id */
+            profile_id: string | null;
+            /** Score */
+            score: number | null;
+            /** Scoring Version */
+            scoring_version: string | null;
+            /** Shortlisted */
+            shortlisted: boolean;
+        };
+        /** MatchDocument */
+        MatchDocument: {
+            /** Blocks */
+            blocks: components["schemas"]["SourceBlockDTO"][];
+            /** Filename */
+            filename: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Media Type */
+            media_type: string;
+        };
         /** ProbeResult */
         ProbeResult: {
             /** Dimension */
@@ -1243,6 +1469,124 @@ export interface components {
             /** Weight */
             weight: number;
         };
+        /** RankedApplicant */
+        RankedApplicant: {
+            /**
+             * Application Id
+             * Format: uuid
+             */
+            application_id: string;
+            /**
+             * Candidate Id
+             * Format: uuid
+             */
+            candidate_id: string;
+            /** Error */
+            error: string | null;
+            /** Filename */
+            filename: string | null;
+            /** Job Id */
+            job_id: string | null;
+            /** Latest Note */
+            latest_note: string | null;
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number | null;
+            /** Required Gaps */
+            required_gaps: string[];
+            /** Score */
+            score: number | null;
+            /** Shortlisted */
+            shortlisted: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "ranked" | "insufficient" | "processing" | "needs_file" | "awaiting_criteria" | "no_cv";
+        };
+        /** RankedCriterion */
+        RankedCriterion: {
+            /** Citations */
+            citations: components["schemas"]["EvidenceSpan"][];
+            /**
+             * Criterion Id
+             * Format: uuid
+             */
+            criterion_id: string;
+            /** Earned Points */
+            earned_points: number;
+            /** Facts */
+            facts: {
+                [key: string]: unknown;
+            };
+            /** Maximum Points */
+            maximum_points: number;
+            /** Name */
+            name: string;
+            /** Priority */
+            priority: string;
+            /** Reason */
+            reason: string;
+            /** Reason Code */
+            reason_code: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "supported" | "partially_supported" | "contradicted" | "not_demonstrated" | "needs_review" | "conflicting_evidence";
+        };
+        /** RankingCounts */
+        RankingCounts: {
+            /**
+             * Awaiting Criteria
+             * @default 0
+             */
+            awaiting_criteria: number;
+            /**
+             * Insufficient
+             * @default 0
+             */
+            insufficient: number;
+            /**
+             * Needs File
+             * @default 0
+             */
+            needs_file: number;
+            /**
+             * No Cv
+             * @default 0
+             */
+            no_cv: number;
+            /**
+             * Processing
+             * @default 0
+             */
+            processing: number;
+            /**
+             * Ranked
+             * @default 0
+             */
+            ranked: number;
+        };
+        /** RankingPage */
+        RankingPage: {
+            /** Active Criteria */
+            active_criteria: number | null;
+            /** Applicants */
+            applicants: components["schemas"]["RankedApplicant"][];
+            counts: components["schemas"]["RankingCounts"];
+            /** Displayed Criteria */
+            displayed_criteria: number | null;
+            /** In Progress */
+            in_progress: boolean;
+            /** Rejected Uploads */
+            rejected_uploads: components["schemas"]["RejectedUpload"][];
+            /** Scoring Version */
+            scoring_version: string | null;
+            /** Total Matching */
+            total_matching: number;
+        };
         /** RegenerateWrite */
         RegenerateWrite: {
             /**
@@ -1270,6 +1614,20 @@ export interface components {
             running: number;
             /** Total */
             total: number;
+        };
+        /** RejectedUpload */
+        RejectedUpload: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Error */
+            error: string | null;
+            /** Filename */
+            filename: string;
+            /** Ordinal */
+            ordinal: number;
         };
         /** ReviewCreate */
         ReviewCreate: {
@@ -1511,6 +1869,15 @@ export interface components {
             priority: "mandatory" | "preferred" | "optional";
             /** Weight */
             weight: number;
+        };
+        /** SourceBlockDTO */
+        SourceBlockDTO: {
+            /** Anchor */
+            anchor: string;
+            /** Ordinal */
+            ordinal: number;
+            /** Text */
+            text: string;
         };
         /** SourceSpan */
         SourceSpan: {
@@ -1992,6 +2359,37 @@ export interface operations {
             };
         };
     };
+    candidate_links_api_v1_candidates__candidate_id__links_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                candidate_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateLinks"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_demo_api_v1_demo_software_engineer_get: {
         parameters: {
             query?: never;
@@ -2308,6 +2706,41 @@ export interface operations {
             };
         };
     };
+    correct_ranking_profile_api_v1_profiles__id__correct_for_ranking_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileCorrectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProfileRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_settings_api_v1_settings_get: {
         parameters: {
             query?: never;
@@ -2573,6 +3006,38 @@ export interface operations {
             };
         };
     };
+    read_match_api_v1_vacancies__id__applications__application_id__match_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post: {
         parameters: {
             query?: never;
@@ -2595,6 +3060,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EvaluateReceipt"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_ranking_api_v1_vacancies__id__ranking_get: {
+        parameters: {
+            query?: {
+                search?: string;
+                offset?: number;
+                limit?: number;
+                mode?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RankingPage"];
                 };
             };
             /** @description Validation Error */
@@ -2778,6 +3279,100 @@ export interface operations {
             };
         };
     };
+    remove_application_api_v1_vacancies__vacancy_id__applications__application_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     save_draft_api_v1_vacancies__vacancy_id__criteria_draft_put: {
         parameters: {
             query?: never;
@@ -2946,6 +3541,40 @@ export interface operations {
             };
         };
     };
+    clear_suggestions_api_v1_vacancies__vacancy_id__suggestions__run_id__delete: {
+        parameters: {
+            query?: {
+                proposal_id?: string | null;
+            };
+            header?: never;
+            path: {
+                vacancy_id: string;
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_uploads_api_v1_vacancies__vacancy_id__uploads_get: {
         parameters: {
             query?: {
@@ -3000,6 +3629,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UploadBatch"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_rejected_upload_api_v1_vacancies__vacancy_id__uploads__batch_id___ordinal__replacement_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+                batch_id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadReceipt"];
                 };
             };
             /** @description Validation Error */

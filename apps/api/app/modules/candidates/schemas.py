@@ -28,3 +28,18 @@ class CandidateList(BaseModel):
     model_config = ConfigDict(extra="forbid")
     items: list[CandidateRead]
     next_cursor: str | None
+
+
+class CandidateCV(BaseModel):
+    id: UUID
+    filename: str
+
+
+class CandidateVacancy(BaseModel):
+    id: UUID
+    title: str
+
+
+class CandidateLinks(BaseModel):
+    documents: list[CandidateCV]
+    vacancies: list[CandidateVacancy]

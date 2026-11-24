@@ -11,6 +11,7 @@ import { ApiError, request } from '@/lib/api';
 type CandidateRead = components['schemas']['CandidateRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
 type JobRead = components['schemas']['JobRead'];
+type CandidateLinks = components['schemas']['CandidateLinks'];
 
 export default function CandidateDetailPage() {
   const params = useParams<{ id: string }>();
@@ -43,6 +44,11 @@ export default function CandidateDetailPage() {
 
   const candidate = candidateQuery.data;
   const profile = profileQuery.data ?? null;
+  const links = useQuery({
+    queryKey: ['candidate-links', candidateId],
+    queryFn: () => request<CandidateLinks>(`/candidates/${candidateId}/links`),
+    enabled: candidate?.status === 'active',
+  });
 
   const deletion = useMutation({
     mutationFn: () => request<JobRead>(`/candidates/${candidateId}`, { method: 'DELETE' }),
@@ -68,12 +74,13 @@ export default function CandidateDetailPage() {
 
     void queryClient.invalidateQueries({ queryKey: ['candidates'] });
     void queryClient.invalidateQueries({ queryKey: ['applications'] });
+    void queryClient.invalidateQueries({ queryKey: ['ranking'] });
     void queryClient.invalidateQueries({ queryKey: ['upload-history'] });
     router.replace(vacancyId ? `/vacancies/${vacancyId}` : '/vacancies');
   }, [deletionStatus, queryClient, router, vacancyId]);
 
   function removeCandidate() {
-    if (window.confirm('Permanently remove this candidate, including their documents, profile, and applications?')) {
+    if (window.confirm('Permanently delete this candidate, including their CVs, profile, and all applications?')) {
       deletion.mutate();
     }
   }
@@ -129,7 +136,7 @@ export default function CandidateDetailPage() {
           >
             {deleting ? 'Removing candidate…' : deletionFailed || candidate.status === 'deleting'
               ? 'Resume candidate removal'
-              : 'Remove candidate'}
+              : 'Permanently delete candidate'}
           </button>
           {deleting && <p role="status" className="mt-3 text-sm">Candidate removal is in progress.</p>}
           {(deletion.error || deletionFailed) && (
@@ -143,7 +150,30 @@ export default function CandidateDetailPage() {
       )}
 
       {candidate && !deleting && !deletionFailed && candidate.status !== 'deleting' && deletionStatus !== 'succeeded' && (
-        <div className="mb-20">
+        <div className="mb-20 grid gap-5">
+          {links.isError && <p role="alert">CVs and vacancy links could not be loaded.</p>}
+          {links.data && (links.data.documents.length > 0 || links.data.vacancies.length > 0) && (
+            <section className="workspace-card grid gap-3 p-6" aria-label="Candidate CVs and vacancies">
+              {links.data.documents.length > 0 && <div>
+                <h2>Original CVs</h2>
+                <ul className="grid gap-1 text-sm">
+                  {links.data.documents.map((document) => <li key={document.id}>
+                    <a className="text-[#245346] underline" href={`/api/v1/documents/${document.id}/content`} download>{document.filename}</a>
+                  </li>)}
+                </ul>
+              </div>}
+              {links.data.vacancies.length > 0 && <div>
+                <h2>Vacancies</h2>
+                <ul className="grid gap-1 text-sm">
+                  {links.data.vacancies.map((vacancy) => <li key={vacancy.id}>
+                    <Link className="text-[#245346] underline" href={`/vacancies/${vacancy.id}`}>{vacancy.title}</Link>
+                  </li>)}
+                </ul>
+              </div>}
+            </section>
+          )}
+          <details className="workspace-card p-6">
+            <summary className="mb-4 cursor-pointer font-medium">Profile review and history</summary>
           {profileQuery.isError ? (
             <section className="workspace-card grid justify-items-start gap-2 p-6">
               <p role="alert">Could not load the candidate profile.</p>
@@ -163,6 +193,7 @@ export default function CandidateDetailPage() {
               }}
             />
           )}
+          </details>
         </div>
       )}
 

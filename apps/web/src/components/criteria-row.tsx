@@ -101,7 +101,7 @@ export function CriteriaRow({
               })
             }
           >
-            <option value="mandatory">Mandatory</option>
+            <option value="mandatory">Required</option>
             <option value="preferred">Preferred</option>
             <option value="optional">Optional (weight 0)</option>
           </select>
@@ -127,7 +127,7 @@ export function CriteriaRow({
           <Button
             type="button"
             variant="outline"
-            disabled={disabled || saving || rowCount === 1}
+            disabled={disabled || saving}
             onClick={() => onRemove(index)}
           >
             Remove {prefix.toLowerCase()}

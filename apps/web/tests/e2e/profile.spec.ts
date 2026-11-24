@@ -38,7 +38,7 @@ test.describe('profile review and approval flow', () => {
     await page.getByLabel('Vacancy title').fill('Staff Data Engineer');
     await page.getByLabel('Description (optional)').fill('Role for testing CV ingestion and review.');
     await page.getByRole('button', { name: 'Create vacancy' }).click();
-    await page.getByRole('link', { name: 'Open workspace' }).click();
+    await page.getByRole('listitem').filter({ hasText: 'Staff Data Engineer' }).getByRole('link', { name: 'Open workspace' }).click();
     await expect(page.getByRole('heading', { name: 'Staff Data Engineer' })).toBeVisible();
 
     // 3. Upload synthetic PDF CV
@@ -50,13 +50,15 @@ test.describe('profile review and approval flow', () => {
     });
     await page.getByRole('button', { name: 'Upload CVs' }).click();
 
-    // 4. Wait for receipt and extraction job completion
-    await expect(page.getByText('Accepted', { exact: true })).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText('Extract: succeeded')).toBeVisible({ timeout: 20000 });
-
-    // 5. Navigate to candidate profile page
-    await page.getByRole('link', { name: 'View candidate' }).click();
+    // Wait for extraction, then open the separate candidate profile.
+    await expect(page.getByLabel('CV processing counts')).toContainText('1 awaiting criteria', { timeout: 20_000 });
+    await page.getByRole('button', { name: 'View all applicants' }).click();
+    await page.getByText('Applicant actions', { exact: true }).click();
+    await page.getByRole('link', { name: 'Candidate profile' }).click();
     await expect(page.getByText('CANDIDATE PROFILE')).toBeVisible();
+
+    await expect(page.getByRole('link', { name: 'alice_resume.pdf' })).toBeVisible();
+    await page.getByText('Profile review and history', { exact: true }).click();
 
     // 6. Verify draft profile, status badge, and source evidence excerpt
     const statusBadge = page.getByTestId('profile-status-badge');
@@ -84,6 +86,7 @@ test.describe('profile review and approval flow', () => {
 
     // 10. Verify state persists across page reload
     await page.reload();
+    await page.getByText('Profile review and history', { exact: true }).click();
     await expect(statusBadge).toContainText('Approved · Immutable');
     await expect(page.getByTestId('candidate-display-name')).toHaveText('Alice Verified Engineer');
     // Ensure approve button is gone on approved profile

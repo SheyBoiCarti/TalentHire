@@ -1,4 +1,4 @@
-.PHONY: test-unit test-integration test-host test-e2e lint contracts contracts-check test check-compose
+.PHONY: test-unit test-integration test-ranking-scale test-host test-e2e lint contracts contracts-check test check-compose
 COMPOSE_TEST = docker compose -p talentvector-tests -f compose.yaml -f compose.test.yaml
 # !reset requires Docker Compose >= 2.24.4.
 check-compose:
@@ -8,7 +8,10 @@ test-unit:
 	docker compose run --rm --no-deps web npm run test:unit -- $(WEB_ARGS)
 test-integration:
 	docker compose up -d db
-	docker compose run --rm -e APP_ENV=test api uv run --frozen pytest -m "not host" tests/integration $(ARGS)
+	docker compose run --rm -e APP_ENV=test api uv run --frozen pytest -m "not host and not ranking_scale" tests/integration $(ARGS)
+test-ranking-scale: check-compose
+	$(COMPOSE_TEST) up -d --wait db
+	$(COMPOSE_TEST) run --build --rm --no-deps -e APP_DEMO_MODE=off api uv run --frozen pytest -s -m ranking_scale tests/integration/test_recruiter_ranking.py $(ARGS)
 test-host:
 	uv run --project apps/api pytest apps/api/tests/integration/test_release_boundary.py
 test-e2e: check-compose

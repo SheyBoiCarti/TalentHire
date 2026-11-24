@@ -73,8 +73,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
           <div>
             <h2 id="status-title">A place to begin.</h2>
             <p>
-              Create a vacancy, approve weighted criteria and attach explicit candidates. AI
-              settings are optional and independent for each capability.
+              Set a vacancy’s requirements, upload CVs, and review the ranked matches and supporting evidence.
             </p>
             <p className="privacy-note">No account or AI provider is needed to start.</p>
             <div className="mt-5 flex flex-wrap gap-3">

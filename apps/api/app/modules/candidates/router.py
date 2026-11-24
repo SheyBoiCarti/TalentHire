@@ -11,7 +11,12 @@ from app.jobs.queue import Queue
 from app.jobs.registry import registry
 from app.jobs.schemas import JobRead
 from app.modules.candidates.deletion import DeletionService
-from app.modules.candidates.schemas import CandidateCreate, CandidateList, CandidateRead
+from app.modules.candidates.schemas import (
+    CandidateCreate,
+    CandidateLinks,
+    CandidateList,
+    CandidateRead,
+)
 from app.modules.candidates.service import CandidateService
 
 router = APIRouter(tags=["candidates"])
@@ -48,6 +53,13 @@ def read_candidate(
     candidate_id: UUID, service: Annotated[CandidateService, Depends(get_candidate_service)]
 ) -> CandidateRead:
     return service.get(candidate_id)
+
+
+@router.get("/candidates/{candidate_id}/links")
+def candidate_links(
+    candidate_id: UUID, service: Annotated[CandidateService, Depends(get_candidate_service)],
+) -> CandidateLinks:
+    return service.links(candidate_id)
 
 
 @router.delete(

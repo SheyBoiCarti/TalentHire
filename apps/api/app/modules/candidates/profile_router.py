@@ -47,6 +47,17 @@ def correct_profile(
     )
 
 
+@router.post("/{id}/correct-for-ranking", response_model=ProfileRead, status_code=status.HTTP_201_CREATED)
+def correct_ranking_profile(
+    id: UUID, payload: ProfileCorrectionRequest,
+    service: Annotated[ProfileService, Depends(get_profile_service)],
+) -> ProfileRead:
+    return service.correct(
+        id, expected_revision=payload.expected_revision, reason=payload.reason,
+        attributes=payload.attributes, display_name=payload.display_name, for_ranking=True,
+    )
+
+
 @router.post("/{id}/approve", response_model=ProfileRead, status_code=status.HTTP_200_OK)
 def approve_profile(
     id: UUID,

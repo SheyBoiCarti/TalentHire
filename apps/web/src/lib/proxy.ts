@@ -1,6 +1,7 @@
 /** Raw streaming transport. Incoming request bodies are never consumed here. */
 const fetchHeaders = ['sec-fetch-site', 'sec-fetch-mode', 'sec-fetch-dest', 'sec-fetch-user'];
 const mutations = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const uploadPath = /^\/api\/v1\/vacancies\/[^/%\\]+\/(?:uploads|uploads\/[^/%\\]+\/\d+\/replacement|applications\/[^/%\\]+\/cv)$/;
 function error(status: number, code: string, message: string): Response {
   return Response.json({ error: { code, message } }, { status });
 }
@@ -21,7 +22,7 @@ export function validateBoundary(request: Request): Response | null {
   if (mutations.has(request.method) && request.body !== null) {
     const contentType = headers.get('content-type') ?? '';
     const mediaType = contentType.split(';', 1)[0].trim().toLowerCase();
-    const upload = request.method === 'POST' && /^\/api\/v1\/vacancies\/[^/%\\]+\/uploads$/.test(new URL(request.url).pathname);
+    const upload = request.method === 'POST' && uploadPath.test(new URL(request.url).pathname);
     if (mediaType !== 'application/json' && !(upload && mediaType === 'multipart/form-data' && /;\s*boundary=(?:"[^"\r\n]+"|[^;\s]+)(?:;|$)/i.test(contentType))) {
       return error(415, 'unsupported_media_type', 'A JSON body or vacancy multipart upload is required');
     }

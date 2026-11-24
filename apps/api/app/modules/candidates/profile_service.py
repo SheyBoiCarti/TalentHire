@@ -137,6 +137,7 @@ class ProfileService:
         reason: str,
         attributes: list[ReviewedAttributeInput],
         display_name: str | None = None,
+        for_ranking: bool = False,
     ) -> ProfileRead:
         reason_clean = (reason or "").strip()
         if not (1 <= len(reason_clean) <= 2000):
@@ -158,18 +159,32 @@ class ProfileService:
             if draft is None:
                 raise AppError("not_found", 404, "Profile not found")
 
-            if draft.status != "draft" and draft.id != candidate.approved_profile_version_id:
+            if for_ranking:
+                latest = session.scalar(select(ProfileVersion.id).where(
+                    ProfileVersion.candidate_id == cid, ProfileVersion.document_id == draft.document_id,
+                ).order_by(ProfileVersion.ordinal.desc()).limit(1))
+                if latest != draft.id:
+                    raise AppError("stale_revision", 409, "Reload the latest extracted details")
+            elif draft.status != "draft" and draft.id != candidate.approved_profile_version_id:
                 raise AppError("invalid_state", 400, "Only drafts and the current approved profile can be corrected")
             if draft.revision != expected_revision:
                 raise AppError("stale_revision", 409, "Profile revision conflict")
 
             doc_blocks = self._source_blocks(session, draft.document_id)
+            original_attributes = [
+                ReviewedAttributeInput(
+                    kind=attr.kind, facts=attr.facts, evidence=attr.evidence,
+                    claim_context=attr.claim_context, confirmed=attr.confirmed,
+                )
+                for attr in (ReviewedAttributeRead.from_model(a) for a in draft.attributes)
+            ] if for_ranking else []
 
             # Validate attributes and derive scoreable server-side
             validated_attrs: list[dict[str, Any]] = []
             for attr in attributes:
+                changed = for_ranking and attr not in original_attributes
                 for span in attr.evidence:
-                    if span.block_id not in doc_blocks:
+                    if span.block_id not in doc_blocks and (changed or not for_ranking):
                         raise AppError(
                             "invalid_evidence",
                             422,
@@ -182,6 +197,8 @@ class ProfileService:
                 )
                 valid_ev, _ = validate_evidence(attr, doc_blocks)
                 facts_ok = _is_facts_valid(attr.kind, attr.facts)
+                if changed and not (valid_ev and facts_ok):
+                    raise AppError("invalid_evidence", 422, "Corrected details need an exact passage from the original CV")
                 claim_type = (
                     attr.claim_context.claim_type
                     if hasattr(attr.claim_context, "claim_type")
@@ -207,7 +224,7 @@ class ProfileService:
                         "claim_context": attr.claim_context.model_dump(mode="json")
                         if isinstance(attr.claim_context, BaseModel)
                         else attr.claim_context,
-                        "confirmed": bool(attr.confirmed),
+                        "confirmed": bool(attr.confirmed) and not changed,
                         "scoreable": is_scoreable,
                     }
                 )
@@ -226,6 +243,8 @@ class ProfileService:
             )
 
             provenance = {**draft.provenance, "correction_reason": reason_clean}
+            if for_ranking:
+                provenance.update({"revision_origin": "recruiter_cv_correction", "supersedes": str(draft.id)})
 
             new_draft = ProfileVersion(
                 id=uuid.uuid4(),

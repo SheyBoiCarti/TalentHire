@@ -266,6 +266,7 @@ def extract_profile(
         }
     if settings_meta:
         prov.update(settings_meta)
+    prov["revision_origin"] = "automatic_cv_extraction"
 
     return ExtractedProfile(
         suggested_display_name=raw_profile.suggested_display_name,

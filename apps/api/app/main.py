@@ -1,3 +1,4 @@
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ ORIGINAL_HEADERS = (
     "x-tv-original-origin",
     *("x-tv-original-" + name for name in FETCH_HEADERS),
 )
+UPLOAD_PATH = re.compile(r"/api/v1/vacancies/[^/]+/(?:uploads|uploads/[^/]+/\d+/replacement|applications/[^/]+/cv)")
 
 
 class RequestBoundary:
@@ -45,11 +47,7 @@ class RequestBoundary:
             return
 
         path = scope.get("path", "")
-        is_upload = (
-            scope["method"] == "POST"
-            and path.startswith(API_PREFIX + "/vacancies/")
-            and path.endswith("/uploads")
-        )
+        is_upload = scope["method"] == "POST" and UPLOAD_PATH.fullmatch(path) is not None
 
         maximum = (201 * 1024 * 1024) if is_upload else self.settings.max_json_bytes
         if length > maximum:

@@ -194,6 +194,25 @@
         "title": "ApproveWrite",
         "type": "object"
       },
+      "CandidateCV": {
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename"
+        ],
+        "title": "CandidateCV",
+        "type": "object"
+      },
       "CandidateCreate": {
         "additionalProperties": false,
         "properties": {
@@ -208,6 +227,30 @@
           "display_name"
         ],
         "title": "CandidateCreate",
+        "type": "object"
+      },
+      "CandidateLinks": {
+        "properties": {
+          "documents": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateCV"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "vacancies": {
+            "items": {
+              "$ref": "#/components/schemas/CandidateVacancy"
+            },
+            "title": "Vacancies",
+            "type": "array"
+          }
+        },
+        "required": [
+          "documents",
+          "vacancies"
+        ],
+        "title": "CandidateLinks",
         "type": "object"
       },
       "CandidateList": {
@@ -290,6 +333,25 @@
           "created_at"
         ],
         "title": "CandidateRead",
+        "type": "object"
+      },
+      "CandidateVacancy": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "CandidateVacancy",
         "type": "object"
       },
       "CapabilitySettings": {
@@ -1603,6 +1665,162 @@
         "title": "JobRead",
         "type": "object"
       },
+      "MatchDetail": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "as_of_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of Date"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "correction_profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Profile Id"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RankedCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "criteria_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Version"
+          },
+          "document": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchDocument"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "scoring_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Version"
+          },
+          "shortlisted": {
+            "title": "Shortlisted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "application_id",
+          "candidate_id",
+          "name",
+          "shortlisted",
+          "profile_id",
+          "correction_profile_id",
+          "criteria_version",
+          "scoring_version",
+          "as_of_date",
+          "score",
+          "criteria",
+          "document"
+        ],
+        "title": "MatchDetail",
+        "type": "object"
+      },
+      "MatchDocument": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/SourceBlockDTO"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "media_type": {
+            "title": "Media Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "filename",
+          "media_type",
+          "blocks"
+        ],
+        "title": "MatchDocument",
+        "type": "object"
+      },
       "ProbeResult": {
         "additionalProperties": false,
         "properties": {
@@ -1959,6 +2177,311 @@
         "title": "QualificationCriterion",
         "type": "object"
       },
+      "RankedApplicant": {
+        "properties": {
+          "application_id": {
+            "format": "uuid",
+            "title": "Application Id",
+            "type": "string"
+          },
+          "candidate_id": {
+            "format": "uuid",
+            "title": "Candidate Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
+          },
+          "latest_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Note"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "required_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Required Gaps",
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "shortlisted": {
+            "title": "Shortlisted",
+            "type": "boolean"
+          },
+          "state": {
+            "enum": [
+              "ranked",
+              "insufficient",
+              "processing",
+              "needs_file",
+              "awaiting_criteria",
+              "no_cv"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "application_id",
+          "candidate_id",
+          "name",
+          "rank",
+          "score",
+          "required_gaps",
+          "state",
+          "shortlisted",
+          "latest_note",
+          "filename",
+          "error",
+          "job_id"
+        ],
+        "title": "RankedApplicant",
+        "type": "object"
+      },
+      "RankedCriterion": {
+        "properties": {
+          "citations": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceSpan"
+            },
+            "title": "Citations",
+            "type": "array"
+          },
+          "criterion_id": {
+            "format": "uuid",
+            "title": "Criterion Id",
+            "type": "string"
+          },
+          "earned_points": {
+            "title": "Earned Points",
+            "type": "number"
+          },
+          "facts": {
+            "additionalProperties": true,
+            "title": "Facts",
+            "type": "object"
+          },
+          "maximum_points": {
+            "title": "Maximum Points",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reason_code": {
+            "title": "Reason Code",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "supported",
+              "partially_supported",
+              "contradicted",
+              "not_demonstrated",
+              "needs_review",
+              "conflicting_evidence"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "criterion_id",
+          "name",
+          "priority",
+          "maximum_points",
+          "earned_points",
+          "state",
+          "reason",
+          "reason_code",
+          "facts",
+          "citations"
+        ],
+        "title": "RankedCriterion",
+        "type": "object"
+      },
+      "RankingCounts": {
+        "properties": {
+          "awaiting_criteria": {
+            "default": 0,
+            "title": "Awaiting Criteria",
+            "type": "integer"
+          },
+          "insufficient": {
+            "default": 0,
+            "title": "Insufficient",
+            "type": "integer"
+          },
+          "needs_file": {
+            "default": 0,
+            "title": "Needs File",
+            "type": "integer"
+          },
+          "no_cv": {
+            "default": 0,
+            "title": "No Cv",
+            "type": "integer"
+          },
+          "processing": {
+            "default": 0,
+            "title": "Processing",
+            "type": "integer"
+          },
+          "ranked": {
+            "default": 0,
+            "title": "Ranked",
+            "type": "integer"
+          }
+        },
+        "title": "RankingCounts",
+        "type": "object"
+      },
+      "RankingPage": {
+        "properties": {
+          "active_criteria": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active Criteria"
+          },
+          "applicants": {
+            "items": {
+              "$ref": "#/components/schemas/RankedApplicant"
+            },
+            "title": "Applicants",
+            "type": "array"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/RankingCounts"
+          },
+          "displayed_criteria": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displayed Criteria"
+          },
+          "in_progress": {
+            "title": "In Progress",
+            "type": "boolean"
+          },
+          "rejected_uploads": {
+            "items": {
+              "$ref": "#/components/schemas/RejectedUpload"
+            },
+            "title": "Rejected Uploads",
+            "type": "array"
+          },
+          "scoring_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Version"
+          },
+          "total_matching": {
+            "title": "Total Matching",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "applicants",
+          "rejected_uploads",
+          "counts",
+          "active_criteria",
+          "displayed_criteria",
+          "scoring_version",
+          "in_progress",
+          "total_matching"
+        ],
+        "title": "RankingPage",
+        "type": "object"
+      },
       "RegenerateWrite": {
         "additionalProperties": false,
         "properties": {
@@ -2025,6 +2548,42 @@
           "generation_id"
         ],
         "title": "ReindexStatusRead",
+        "type": "object"
+      },
+      "RejectedUpload": {
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "ordinal",
+          "filename",
+          "error"
+        ],
+        "title": "RejectedUpload",
         "type": "object"
       },
       "ReviewCreate": {
@@ -2640,6 +3199,30 @@
           "evaluation_config"
         ],
         "title": "SkillSpecificExperienceCriterion",
+        "type": "object"
+      },
+      "SourceBlockDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "anchor": {
+            "title": "Anchor",
+            "type": "string"
+          },
+          "ordinal": {
+            "title": "Ordinal",
+            "type": "integer"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "anchor",
+          "text",
+          "ordinal"
+        ],
+        "title": "SourceBlockDTO",
         "type": "object"
       },
       "SourceSpan": {
@@ -3684,6 +4267,49 @@
         ]
       }
     },
+    "/api/v1/candidates/{candidate_id}/links": {
+      "get": {
+        "operationId": "candidate_links_api_v1_candidates__candidate_id__links_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "candidate_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Candidate Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CandidateLinks"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Candidate Links",
+        "tags": [
+          "candidates"
+        ]
+      }
+    },
     "/api/v1/demo/software-engineer": {
       "get": {
         "operationId": "read_demo_api_v1_demo_software_engineer_get",
@@ -4102,6 +4728,59 @@
         ]
       }
     },
+    "/api/v1/profiles/{id}/correct-for-ranking": {
+      "post": {
+        "operationId": "correct_ranking_profile_api_v1_profiles__id__correct_for_ranking_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCorrectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Correct Ranking Profile",
+        "tags": [
+          "profiles"
+        ]
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "operationId": "read_settings_api_v1_settings_get",
@@ -4483,6 +5162,59 @@
         ]
       }
     },
+    "/api/v1/vacancies/{id}/applications/{application_id}/match": {
+      "get": {
+        "operationId": "read_match_api_v1_vacancies__id__applications__application_id__match_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Match",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
     "/api/v1/vacancies/{id}/evaluate": {
       "post": {
         "operationId": "evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post",
@@ -4535,6 +5267,94 @@
           }
         },
         "summary": "Evaluate Vacancy Batch",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{id}/ranking": {
+      "get": {
+        "operationId": "read_ranking_api_v1_vacancies__id__ranking_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Search",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "top",
+              "pattern": "^(top|all|shortlist|needs_file|insufficient)$",
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RankingPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Ranking",
         "tags": [
           "evaluations"
         ]
@@ -4810,6 +5630,158 @@
         ]
       }
     },
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}": {
+      "delete": {
+        "operationId": "remove_application_api_v1_vacancies__vacancy_id__applications__application_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Remove Application",
+        "tags": [
+          "applications"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}/cv": {
+      "post": {
+        "operationId": "replace_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{vacancy_id}/applications/{application_id}/cv/retry": {
+      "post": {
+        "operationId": "retry_document_api_v1_vacancies__vacancy_id__applications__application_id__cv_retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Document",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
     "/api/v1/vacancies/{vacancy_id}/criteria/draft": {
       "put": {
         "operationId": "save_draft_api_v1_vacancies__vacancy_id__criteria_draft_put",
@@ -5071,6 +6043,76 @@
         ]
       }
     },
+    "/api/v1/vacancies/{vacancy_id}/suggestions/{run_id}": {
+      "delete": {
+        "operationId": "clear_suggestions_api_v1_vacancies__vacancy_id__suggestions__run_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "proposal_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Proposal Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Clear Suggestions",
+        "tags": [
+          "vacancies"
+        ]
+      }
+    },
     "/api/v1/vacancies/{vacancy_id}/uploads": {
       "get": {
         "operationId": "list_uploads_api_v1_vacancies__vacancy_id__uploads_get",
@@ -5196,6 +6238,68 @@
           }
         },
         "summary": "Upload Documents",
+        "tags": [
+          "documents"
+        ]
+      }
+    },
+    "/api/v1/vacancies/{vacancy_id}/uploads/{batch_id}/{ordinal}/replacement": {
+      "post": {
+        "operationId": "replace_rejected_upload_api_v1_vacancies__vacancy_id__uploads__batch_id___ordinal__replacement_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "title": "Ordinal",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadReceipt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Rejected Upload",
         "tags": [
           "documents"
         ]
