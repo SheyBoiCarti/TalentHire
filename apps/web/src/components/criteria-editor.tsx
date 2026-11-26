@@ -42,7 +42,7 @@ export const DURATION_STRATEGIES: Strategy[] = [
 
 export const SKILL_STRATEGIES: Strategy[] = ['skill_presence', 'skill_context', 'skill_specific_experience'];
 
-export const inputClass = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-border';
+export const inputClass = 'field';
 
 export type EditorConfig = {
   skill: string;

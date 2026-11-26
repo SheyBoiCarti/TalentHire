@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Tabs } from '@base-ui/react/tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
@@ -21,7 +21,7 @@ type SettingsRead = components['schemas']['SettingsRead'];
 type DemoRead = components['schemas']['DemoRead'];
 type Criterion = CriteriaRead['criteria'][number];
 
-const inputClass = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-border';
+const inputClass = 'field';
 
 function isConflict(failure: unknown): boolean {
   return failure instanceof ApiError && failure.code === 'stale_revision';
@@ -162,6 +162,11 @@ export default function VacancyWorkspacePage() {
   const vacancyId = params.id;
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('applicants');
+  const tabList = useRef<HTMLDivElement>(null);
+  function openTab(next: 'applicants' | 'criteria') {
+    setTab(next);
+    tabList.current?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
+  }
   const [manual, setManual] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -309,9 +314,9 @@ export default function VacancyWorkspacePage() {
       )}
       {data && (
         <Tabs.Root value={tab} onValueChange={(value) => { if (typeof value === 'string') setTab(value); }}>
-          <Tabs.List aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-border">
+          <Tabs.List ref={tabList} aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-border">
             {['Overview', 'Criteria', 'Applicants', 'Shortlist'].map((name) => (
-              <Tabs.Tab className="vacancy-tab" key={name} value={name.toLowerCase()}>{name}</Tabs.Tab>
+              <Tabs.Tab className="vacancy-tab" data-tab={name.toLowerCase()} key={name} value={name.toLowerCase()}>{name}</Tabs.Tab>
             ))}
           </Tabs.List>
 
@@ -338,8 +343,8 @@ export default function VacancyWorkspacePage() {
                   </div>
                 )}
                 <div className="action-row">
-                  {data.status === 'open' && !data.active_criteria && <Button onClick={() => setTab('criteria')}>Set criteria to start ranking</Button>}
-                  <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => setTab('applicants')}>
+                  {data.status === 'open' && !data.active_criteria && <Button onClick={() => openTab('criteria')}>Set criteria to start ranking</Button>}
+                  <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => openTab('applicants')}>
                     {data.active_criteria ? 'View applicants' : 'Open applicants'}
                   </Button>
                 </div>
@@ -466,13 +471,13 @@ export default function VacancyWorkspacePage() {
 
               <RankingWorkspace
                 vacancyId={vacancyId} closed={data.status === 'closed'} enabled={tab === 'applicants'}
-                onSetCriteria={() => setTab('criteria')}
+                onSetCriteria={() => openTab('criteria')}
               />
             </div>
           </Tabs.Panel>
 
           <Tabs.Panel value="shortlist">
-            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist onOpenApplicants={() => setTab('applicants')} />
+            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist onOpenApplicants={() => openTab('applicants')} />
           </Tabs.Panel>
         </Tabs.Root>
       )}

@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { join } from 'node:path';
 
 export async function clearSettings(page: Page) {
   const response = await page.request.get('/api/v1/settings');
@@ -46,4 +47,20 @@ export async function addManualApplicant(page: Page, name: string) {
   await page.getByLabel('New candidate name').fill(name);
   await page.getByRole('button', { name: 'Create and attach' }).click();
   await expect(page.getByText('Candidate created and attached to this vacancy.')).toBeVisible();
+}
+
+export async function captureWorkspace(page: Page, name: string, width: number) {
+  const result = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(result, `${name} reflows at ${width}px`).toBeLessThanOrEqual(width);
+  const dialog = page.getByRole('dialog');
+  if (await dialog.count()) {
+    const popup = await dialog.evaluate((element) => ({ width: element.clientWidth, content: element.scrollWidth }));
+    expect(popup.content, `${name} dialog reflows at ${width}px`).toBeLessThanOrEqual(popup.width);
+  } else if (process.env.TALENTHIRE_SCREENSHOTS) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+  const folder = process.env.TALENTHIRE_SCREENSHOTS;
+  if (folder) {
+    await page.screenshot({ path: join(folder, `${width}-${name}.png`), animations: 'disabled' });
+  }
 }

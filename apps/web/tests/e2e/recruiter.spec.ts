@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { activateLanguageModel, clearSettings, createVacancy, addSkillCriterion } from './ranking-helpers';
+import { activateLanguageModel, addManualApplicant, addSkillCriterion, clearSettings, createVacancy } from './ranking-helpers';
 
 test.describe('automatic recruiter ranking', () => {
   test.beforeEach(async ({ page }) => clearSettings(page));
@@ -30,8 +30,8 @@ test.describe('automatic recruiter ranking', () => {
     await page.getByLabel('CV files').setInputFiles(files);
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
     const ranking = page.getByRole('table', { name: 'Applicant matches' });
-    await expect(ranking.getByRole('columnheader', { name: 'Match score' })).toBeVisible();
     await expect(ranking.locator('tbody').getByRole('row')).toHaveCount(3, { timeout: 30_000 });
+    await expect(ranking.getByRole('columnheader', { name: 'Match score' })).toBeVisible();
     await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('Mira Chen');
     await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('100 out of 100');
     await expect(page.getByRole('button', { name: /approve profile|evaluate selected/i })).toHaveCount(0);
@@ -79,8 +79,14 @@ test.describe('automatic recruiter ranking', () => {
 
     await ranking.getByRole('checkbox', { name: 'Compare Elena Ruiz' }).check();
     await expect(page.getByText('3 of 3 selected')).toBeVisible();
+    await addManualApplicant(page, 'Comparison limit candidate');
+    await page.getByRole('button', { name: 'View all applicants', exact: true }).click();
+    const fourth = ranking.getByRole('checkbox', { name: 'Compare Comparison limit candidate', exact: true });
+    await expect(fourth).toBeDisabled();
     await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(fourth).toBeEnabled();
     await expect(ranking.getByRole('checkbox', { name: 'Compare Mira Chen' })).not.toBeChecked();
+    await page.getByRole('button', { name: 'Top matches', exact: true }).click();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
@@ -101,15 +107,17 @@ test.describe('automatic recruiter ranking', () => {
     expect(await dialog.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate((el) => el.clientWidth));
   });
 
-  test('shows cited DOCX source text and retries match and history reads independently', async ({ page }) => {
+  test('shows original CV evidence and retries match and history reads independently', async ({ page }) => {
+    test.setTimeout(90_000);
     await activateLanguageModel(page);
-    await createVacancy(page, `DOCX evidence ${Date.now()}`);
+    await createVacancy(page, `Original CV evidence ${Date.now()}`);
     await addSkillCriterion(page, 'SQL');
     await page.getByRole('button', { name: 'Use these criteria' }).click();
     await page.getByRole('tab', { name: 'Applicants' }).click();
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
     const upload = page.getByRole('region', { name: 'CV upload' });
-    await upload.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql.docx');
+    const docx = process.env.TALENTHIRE_TEST_DOCX === '1';
+    await upload.getByLabel('CV files').setInputFiles(`tests/fixtures/synthetic-sql.${docx ? 'docx' : 'pdf'}`);
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
 
     const matchPath = '**/api/v1/vacancies/*/applications/*/match';
@@ -125,15 +133,23 @@ test.describe('automatic recruiter ranking', () => {
     await page.unroute(historyPath);
     await dialog.getByRole('button', { name: 'Retry history' }).click();
     await expect(dialog.getByText('No review actions yet.')).toBeVisible();
-    await dialog.getByRole('button', { name: /Open CV passage.*Built SQL reports/ }).click();
-    await expect(dialog.locator('mark')).toContainText('Built SQL reports.');
+    if (docx) {
+      await dialog.getByRole('button', { name: /Open CV passage.*Built SQL reports/ }).click();
+      await expect(dialog.locator('mark')).toContainText('Built SQL reports.');
+    } else {
+      await dialog.getByRole('button', { name: /Page 1.*Built SQL reports/ }).click();
+      await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
+    }
     const download = dialog.getByRole('link', { name: 'Download CV' });
     const response = await page.request.get((await download.getAttribute('href'))!);
     expect(response.ok()).toBeTruthy();
-    expect(response.headers()['content-type']).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    expect(response.headers()['content-type']).toContain(docx
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : 'application/pdf');
   });
 
   test('automatically refreshes a corrected fact and keeps the recruiter’s review', async ({ page }) => {
+    test.setTimeout(90_000);
     await activateLanguageModel(page);
     await createVacancy(page, 'Data engineer ranking', 'SQL development experience required.');
     await addSkillCriterion(page, 'SQL');

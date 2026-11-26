@@ -359,7 +359,7 @@ export function ProfileReview({
                 value={displayName}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-xs outline-none focus:border-border"
+                className="field"
                 placeholder="Candidate display name"
               />
             </div>
@@ -377,7 +377,7 @@ export function ProfileReview({
                 value={reason}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setReason(e.target.value)}
-                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs outline-none focus:border-border"
+                className="field"
               />
             </div>
 

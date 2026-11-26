@@ -173,6 +173,7 @@ textarea.field { padding-block: 8px; }
   h1 { font-size: 20px; line-height: 28px; }
   .app-rail nav a, .breadcrumbs a, .workspace-action, .field, .vacancy-tab, summary { min-height: 44px; }
   .breadcrumbs a { display: inline-flex; align-items: center; }
+  .vacancy-tab { padding-inline: 8px; }
   .workspace-section { padding: 12px; }
   .workspace-dialog-phone { height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
 }
@@ -205,8 +206,8 @@ textarea.field { padding-block: 8px; }
 .cv-pdf-text .markedContent { display: contents; }
 
 @media (max-width: 767px) {
-  .vacancy-list, .vacancy-list tbody { display: block; }
-  .vacancy-list thead {
+  .stacked-table, .stacked-table tbody { display: block; }
+  .stacked-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -244,15 +245,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 @media (max-width: 767px) {
   .cv-file-input, .cv-file-input::file-selector-button, .row-action, .row-check, .applicant-table summary { min-height: 44px; }
   .row-check { min-width: 44px; }
-  .applicant-table, .applicant-table tbody { display: block; }
-  .applicant-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .applicant-table tbody tr {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) minmax(76px, max-content);
@@ -273,17 +265,8 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
 
 .cv-pdf-highlight { scroll-margin-block: 32px; }
 .comparison-table tbody th { font-weight: 600; }
-.comparison-table th:first-child { width: 22%; }
+.comparison-table thead th:first-child { width: 22%; }
 @media (max-width: 767px) {
-  .comparison-table, .comparison-table tbody { display: block; }
-  .comparison-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
   .comparison-table tbody tr { display: grid; height: auto; padding: 12px; border-bottom: 1px solid var(--divider); }
   .comparison-table tbody tr:last-child { border-bottom: 0; }
   .comparison-table tbody th { display: block; width: auto; padding: 0 0 4px; border: 0; }

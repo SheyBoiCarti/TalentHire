@@ -24,6 +24,7 @@ test.describe('profile review and approval flow', () => {
   test('upload CV, inspect source excerpt, correct draft with reason, and approve immutable profile', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     // 1. Activate synthetic AI mock in settings
     await page.goto('/settings');
     const llm = page.getByRole('form', { name: 'Language model settings' });

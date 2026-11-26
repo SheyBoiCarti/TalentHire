@@ -125,7 +125,7 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
           <option value={-1}>Add a missing detail</option>
         </select>
       </label>
-      {original && <label className="flex items-center gap-2"><input type="checkbox" checked={removed} onChange={(event) => setRemoved(event.target.checked)} /> Remove this extracted detail</label>}
+      {original && <label className="check-label"><input type="checkbox" checked={removed} onChange={(event) => setRemoved(event.target.checked)} /> Remove this extracted detail</label>}
       {!removed && (
         <>
           {!original && <label className="grid gap-1">Detail type
@@ -151,7 +151,7 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
               </label>
             ))}
           </div>
-          {activeKind === 'employment' && <label className="flex items-center gap-2">
+          {activeKind === 'employment' && <label className="check-label">
             <input type="checkbox" checked={edited.ongoing === undefined ? Boolean(original?.facts.ongoing) : edited.ongoing === 'true'} onChange={(event) => setEdited({ ...edited, ongoing: String(event.target.checked) })} /> Current employment
           </label>}
           <label className="grid gap-1">Evidence type
@@ -166,7 +166,7 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
               <option value="individual">Individual</option><option value="team">Team</option><option value="unknown">Unknown</option>
             </select>
           </label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={claimContext?.negated ?? false} onChange={(event) => setContext({ ...claimContext, negated: event.target.checked })} /> The CV explicitly denies this claim</label>
+          <label className="check-label"><input type="checkbox" checked={claimContext?.negated ?? false} onChange={(event) => setContext({ ...claimContext, negated: event.target.checked })} /> The CV explicitly denies this claim</label>
           <label className="grid gap-1">Source passage
             <select className={fieldStyle} value={blockId} required onChange={(event) => {
               const block = document.blocks.find((block) => block.anchor === event.target.value);

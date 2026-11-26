@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
@@ -20,9 +21,11 @@ const statuses = {
 export function JobStatus({
   jobId,
   initialJob,
+  onTerminal,
 }: {
   jobId?: string | null;
   initialJob?: JobRead | null;
+  onTerminal?: () => void;
 }) {
   const query = useQuery({
     queryKey: ['job', jobId],
@@ -34,6 +37,10 @@ export function JobStatus({
 
   const job = query.data ?? initialJob;
   const status = job && statuses[job.status];
+  const terminal = job?.status === 'succeeded' || job?.status === 'failed' || job?.status === 'cancelled';
+  useEffect(() => {
+    if (terminal) onTerminal?.();
+  }, [job?.id, onTerminal, terminal]);
   return (
     <div className="action-row">
       {status && (

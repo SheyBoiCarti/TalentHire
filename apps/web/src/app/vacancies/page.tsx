@@ -108,7 +108,7 @@ export default function VacanciesPage() {
         {vacancies.isPending && <p className="workspace-section" role="status">Loading vacancies…</p>}
         {vacancies.data && (
           <>
-            <table aria-label="Vacancy list" role="table" className="workspace-table vacancy-list">
+            <table aria-label="Vacancy list" role="table" className="workspace-table stacked-table vacancy-list">
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader" scope="col">Vacancy</th>
