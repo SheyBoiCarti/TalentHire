@@ -40,7 +40,7 @@ test.describe('automatic recruiter ranking', () => {
     await launch.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Mira Chen' });
-    await expect(dialog.getByRole('heading', { name: 'How this score was calculated' })).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Match breakdown' })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'Original CV' })).toBeVisible();
     const source = dialog.getByRole('button', { name: /Page 1.*reconcile stock across three warehouses/ });
     await source.click();
@@ -49,12 +49,38 @@ test.describe('automatic recruiter ranking', () => {
     await expect(dialog.getByText('100 out of 100', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
+    await expect(launch).toBeFocused();
 
     await ranking.getByRole('checkbox', { name: 'Compare Mira Chen' }).check();
     await ranking.getByRole('checkbox', { name: 'Compare Noah Patel' }).check();
-    await page.getByRole('button', { name: 'Compare', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Compare applicants' }).getByText('Noah Patel')).toBeVisible();
+    const compare = page.getByRole('button', { name: 'Compare', exact: true });
+    await compare.click();
+    const comparison = page.getByRole('dialog', { name: 'Compare applicants' });
+    const comparisonTable = comparison.getByRole('table', { name: 'Criterion comparison' });
+    await expect(comparisonTable.getByRole('columnheader', { name: 'Mira Chen' })).toBeVisible();
+    await expect(comparisonTable.getByRole('columnheader', { name: 'Noah Patel' })).toBeVisible();
+    await expect(comparisonTable.getByRole('rowheader', { name: 'REST API development', exact: true })).toBeVisible();
+    await expect(comparisonTable.getByRole('rowheader')).toHaveCount(4);
     await page.keyboard.press('Escape');
+    await expect(compare).toBeFocused();
+
+    // Simulate a transient version change between the two match reads.
+    await page.route('**/api/v1/vacancies/*/applications/*/match', async (route) => {
+      const response = await route.fetch();
+      const data = await response.json();
+      if (data.name === 'Noah Patel') data.criteria_version += 1;
+      await route.fulfill({ response, json: data });
+    });
+    await compare.click();
+    await expect(comparison.getByText(/Ranking results changed while loading/)).toBeVisible();
+    await expect(comparisonTable).toHaveCount(0);
+    await page.unroute('**/api/v1/vacancies/*/applications/*/match');
+    await page.keyboard.press('Escape');
+
+    await ranking.getByRole('checkbox', { name: 'Compare Elena Ruiz' }).check();
+    await expect(page.getByText('3 of 3 selected')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear selection' }).click();
+    await expect(ranking.getByRole('checkbox', { name: 'Compare Mira Chen' })).not.toBeChecked();
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
@@ -62,6 +88,7 @@ test.describe('automatic recruiter ranking', () => {
     await launch.click();
     await source.click();
     await expect(dialog.getByRole('tab', { name: 'Original CV' })).toHaveAttribute('aria-selected', 'true');
+    await expect(dialog.getByRole('tabpanel', { name: 'Original CV' })).toBeFocused();
     await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
     await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
     await dialog.getByRole('tab', { name: 'Match breakdown' }).click();
@@ -72,6 +99,38 @@ test.describe('automatic recruiter ranking', () => {
     await expect(dialog.getByRole('button', { name: 'Add note' })).toBeVisible();
     await expect(dialog.getByRole('button', { name: 'Shortlist', exact: true })).toBeVisible();
     expect(await dialog.evaluate((el) => el.scrollWidth)).toBeLessThanOrEqual(await dialog.evaluate((el) => el.clientWidth));
+  });
+
+  test('shows cited DOCX source text and retries match and history reads independently', async ({ page }) => {
+    await activateLanguageModel(page);
+    await createVacancy(page, `DOCX evidence ${Date.now()}`);
+    await addSkillCriterion(page, 'SQL');
+    await page.getByRole('button', { name: 'Use these criteria' }).click();
+    await page.getByRole('tab', { name: 'Applicants' }).click();
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    const upload = page.getByRole('region', { name: 'CV upload' });
+    await upload.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql.docx');
+    await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+
+    const matchPath = '**/api/v1/vacancies/*/applications/*/match';
+    const historyPath = '**/api/v1/applications/*/reviews';
+    await page.route(matchPath, (route) => route.fulfill({ status: 500 }));
+    await page.route(historyPath, (route) => route.fulfill({ status: 500 }));
+    await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('alert')).toContainText('This applicant match is unavailable.');
+    await page.unroute(matchPath);
+    await dialog.getByRole('button', { name: 'Retry match' }).click();
+    await expect(dialog.getByRole('button', { name: 'Retry history' })).toBeVisible();
+    await page.unroute(historyPath);
+    await dialog.getByRole('button', { name: 'Retry history' }).click();
+    await expect(dialog.getByText('No review actions yet.')).toBeVisible();
+    await dialog.getByRole('button', { name: /Open CV passage.*Built SQL reports/ }).click();
+    await expect(dialog.locator('mark')).toContainText('Built SQL reports.');
+    const download = dialog.getByRole('link', { name: 'Download CV' });
+    const response = await page.request.get((await download.getAttribute('href'))!);
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()['content-type']).toContain('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   });
 
   test('automatically refreshes a corrected fact and keeps the recruiter’s review', async ({ page }) => {
