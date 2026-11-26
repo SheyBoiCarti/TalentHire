@@ -43,21 +43,21 @@ export function CriteriaRow({
   const duration = DURATION_STRATEGIES.includes(row.strategy);
 
   return (
-    <fieldset disabled={disabled || saving} className="grid min-w-0 gap-3 rounded-md border border-[#e4e9df] p-4">
-      <legend className="px-1 text-xs font-semibold text-[#6e7f71]">{prefix}</legend>
+    <fieldset disabled={disabled || saving} className="grid min-w-0 gap-3 border-t border-border pb-2">
+      <legend className="field-label pr-2">{prefix}</legend>
       {row.clarifications && row.clarifications.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-md bg-[#fff8e6] p-2 text-xs text-[#8a6100]">
+        <div className="flex flex-wrap items-center gap-2 rounded-md bg-warning-soft p-2 text-xs text-warning">
           <span className="font-semibold">Clarification required:</span>
           {row.clarifications.map((flag, fi) => (
-            <span key={fi} className="rounded bg-[#ffeaa7] px-2 py-0.5 font-medium">
+            <span key={fi} className="rounded bg-warning-soft px-2 py-0.5 font-medium">
               {flag}
             </span>
           ))}
         </div>
       )}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1.25fr)_minmax(72px,0.75fr)]">
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-name`}>
+          <label className="field-label" htmlFor={`criterion-${index}-name`}>
             {prefix} name
           </label>
           <input
@@ -69,26 +69,7 @@ export function CriteriaRow({
           />
         </div>
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-strategy`}>
-            {prefix} strategy
-          </label>
-          <select
-            id={`criterion-${index}-strategy`}
-            className={inputClass}
-            value={row.strategy}
-            onChange={(event) => onUpdate(index, { strategy: event.target.value as Strategy })}
-          >
-            {STRATEGIES.map((strategy) => (
-              <option key={strategy.value} value={strategy.value}>
-                {strategy.label}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-priority`}>
+          <label className="field-label" htmlFor={`criterion-${index}-priority`}>
             {prefix} priority
           </label>
           <select
@@ -108,7 +89,7 @@ export function CriteriaRow({
           </select>
         </div>
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-weight`}>
+          <label className="field-label" htmlFor={`criterion-${index}-weight`}>
             {rowCount === 1 ? 'Weight' : `${prefix} weight`}
           </label>
           <input
@@ -124,6 +105,25 @@ export function CriteriaRow({
             onChange={(event) => onUpdate(index, { weight: Number(event.target.value) })}
           />
         </div>
+      </div>
+      <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
+        <div className="grid gap-1">
+          <label className="field-label" htmlFor={`criterion-${index}-strategy`}>
+            {prefix} strategy
+          </label>
+          <select
+            id={`criterion-${index}-strategy`}
+            className={inputClass}
+            value={row.strategy}
+            onChange={(event) => onUpdate(index, { strategy: event.target.value as Strategy })}
+          >
+            {STRATEGIES.map((strategy) => (
+              <option key={strategy.value} value={strategy.value}>
+                {strategy.label}
+              </option>
+            ))}
+          </select>
+        </div>
         <div className="flex items-end">
           <Button
             type="button"
@@ -137,7 +137,7 @@ export function CriteriaRow({
       </div>
       {row.strategy === 'work_evidence' && (
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-requirement`}>
+          <label className="field-label" htmlFor={`criterion-${index}-requirement`}>
             Work to look for
           </label>
           <textarea
@@ -150,14 +150,14 @@ export function CriteriaRow({
             placeholder="e.g. Built or maintained backend APIs"
             onChange={(event) => onUpdateConfig(index, { requirement: event.target.value })}
           />
-          <p id={`criterion-${index}-requirement-help`} className="text-xs text-[#68746a]">
+          <p id={`criterion-${index}-requirement-help`} className="text-xs text-secondary">
             Uses your language and embedding models to find work examples described in different words.
           </p>
         </div>
       )}
       {SKILL_STRATEGIES.includes(row.strategy) && (
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-skill`}>
+          <label className="field-label" htmlFor={`criterion-${index}-skill`}>
             {prefix} skill
           </label>
           <input
@@ -168,7 +168,7 @@ export function CriteriaRow({
             placeholder="e.g. SQL"
             onChange={(event) => onUpdateConfig(index, { skill: event.target.value })}
           />
-          <label className="mt-2 text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-alternative-skills`}>
+          <label className="mt-2 field-label" htmlFor={`criterion-${index}-alternative-skills`}>
             Alternative skills (optional)
           </label>
           <textarea
@@ -179,14 +179,14 @@ export function CriteriaRow({
             value={row.config.alternative_skills}
             onChange={(event) => onUpdateConfig(index, { alternative_skills: event.target.value })}
           />
-          <p id={`criterion-${index}-alternative-skills-help`} className="text-xs text-[#68746a]">
+          <p id={`criterion-${index}-alternative-skills-help`} className="text-xs text-secondary">
             Enter one alternative per line. Any listed skill can satisfy this criterion.
           </p>
         </div>
       )}
       {row.strategy === 'skill_context' && (
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-evidence-terms`}>
+          <label className="field-label" htmlFor={`criterion-${index}-evidence-terms`}>
             {prefix} required evidence phrases
           </label>
           <textarea
@@ -197,14 +197,14 @@ export function CriteriaRow({
             value={row.config.evidence_terms}
             onChange={(event) => onUpdateConfig(index, { evidence_terms: event.target.value })}
           />
-          <p id={`criterion-${index}-evidence-help`} className="text-xs text-[#68746a]">
+          <p id={`criterion-${index}-evidence-help`} className="text-xs text-secondary">
             Put each requirement on its own line and separate equivalent phrases with commas. One cited work example must match a phrase from each line. Leave blank to assess general use of the skill.
           </p>
         </div>
       )}
       {(row.strategy === 'qualification' || row.strategy === 'certification') && (
         <div className="grid gap-1">
-          <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-names`}>
+          <label className="field-label" htmlFor={`criterion-${index}-names`}>
             {prefix} accepted names
           </label>
           <input
@@ -220,7 +220,7 @@ export function CriteriaRow({
         <>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="grid gap-1">
-              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-months`}>
+              <label className="field-label" htmlFor={`criterion-${index}-months`}>
                 {prefix} minimum months
               </label>
               <input
@@ -235,7 +235,7 @@ export function CriteriaRow({
               />
             </div>
             <div className="grid gap-1">
-              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-years`}>
+              <label className="field-label" htmlFor={`criterion-${index}-years`}>
                 {prefix} years (optional)
               </label>
               <input
@@ -257,14 +257,14 @@ export function CriteriaRow({
                 }}
               />
               {row.config.years !== '' && monthsFromYears(row.config.years) === null && (
-                <p role="alert" className="text-xs text-[#9e4b3e]">
+                <p role="alert" className="text-xs text-danger">
                   Enter whole months directly; that year value is not exactly representable.
                 </p>
               )}
             </div>
           </div>
           <div className="grid gap-1">
-            <span className="text-xs font-semibold text-[#6e7f71]">{prefix} accepted work types</span>
+            <span className="field-label">{prefix} accepted work types</span>
             <div className="flex flex-wrap gap-3 text-sm">
               {WORK_TYPES.map((type) => (
                 <label key={type.value} className="flex items-center gap-1">
@@ -286,7 +286,7 @@ export function CriteriaRow({
           </div>
           {row.strategy === 'role_relevant_experience' && (
             <div className="grid gap-1">
-              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-roles`}>
+              <label className="field-label" htmlFor={`criterion-${index}-roles`}>
                 {prefix} accepted roles
               </label>
               <input
@@ -300,7 +300,7 @@ export function CriteriaRow({
           )}
           {row.strategy === 'industry_specific_experience' && (
             <div className="grid gap-1">
-              <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`criterion-${index}-industries`}>
+              <label className="field-label" htmlFor={`criterion-${index}-industries`}>
                 {prefix} accepted industries
               </label>
               <input

@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
@@ -113,24 +114,25 @@ export function CriteriaSuggestions({
   });
 
   const handleCopySingle = (proposal: ProposedCriterion) => {
-    if (stale) return;
+    if (disabled || stale || isSuggesting) return;
     onCopyToEditor([proposal]);
     setCopiedMessage(`Added ${proposal.name} to the draft.`);
   };
 
   const handleAddSelected = () => {
-    if (stale || selectedProposals.length === 0) return;
+    if (disabled || stale || isSuggesting || selectedProposals.length === 0) return;
     onCopyToEditor(selectedProposals);
     setCopiedMessage(`Added ${selectedProposals.length} selected criteria to the draft.`);
     setSelected([]);
   };
 
   return (
-    <div className="grid gap-4" aria-label="Criteria Suggestions from Description">
+    <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
+            variant="outline"
             disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
             onClick={() => requestSuggestions.mutate()}
           >
@@ -141,7 +143,7 @@ export function CriteriaSuggestions({
               : 'Suggest criteria'}
           </Button>
           {suggestion && !isSuggesting && !errorMessage && (
-            <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
+            <span role="status" className="rounded bg-success-soft px-2 py-0.5 text-xs font-semibold text-primary">
               {stale ? 'Suggestions outdated' :
                 hasGenerationError ? 'Could not generate criteria. Review the listed requirements below.' :
                 proposals.length > 0 ? 'Suggestions ready' : 'No criteria were suggested for this description.'}
@@ -149,7 +151,17 @@ export function CriteriaSuggestions({
           )}
         </div>
         {suggestion && (proposals.length > 0 || requirementsToReview.length > 0) && (
-          <div className="flex flex-wrap gap-2">
+          <div className="action-row">
+            {proposals.length > 1 && (
+              <Button type="button" variant="outline" disabled={disabled || stale || isSuggesting || dismiss.isPending} onClick={() => {
+                if (disabled || stale || isSuggesting) return;
+                onCopyToEditor(proposals);
+                setSelected([]);
+                setCopiedMessage(`Added ${proposals.length} criteria to the draft.`);
+              }}>
+                Add all
+              </Button>
+            )}
             <Button type="button" variant="outline" disabled={disabled || stale || isSuggesting || dismiss.isPending || !selectedProposals.length} onClick={handleAddSelected}>
               Add selected
             </Button>
@@ -160,20 +172,28 @@ export function CriteriaSuggestions({
         )}
       </div>
 
+      {suggestionsQuery.isPending && <p role="status" className="metadata">Loading suggestions…</p>}
+      {suggestionsQuery.isError && (
+        <div className="grid justify-items-start gap-2">
+          <p role="alert" className="feedback feedback-error">Suggestions could not be loaded.</p>
+          <Button variant="outline" disabled={suggestionsQuery.isFetching} onClick={() => suggestionsQuery.refetch()}>Retry suggestions</Button>
+        </div>
+      )}
+      {unconfigured && <p className="metadata">Configure a language model in <Link href="/settings" className="text-link">AI settings</Link> to generate suggestions.</p>}
       {isDescriptionEmpty && (
-        <p className="text-xs text-[#68746a]">
+        <p className="text-xs text-secondary">
           Add a job description on Overview to get suggestions.
         </p>
       )}
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-[#9e4b3e]">
+        <p role="alert" className="feedback feedback-error">
           {errorMessage}
         </p>
       )}
 
       {copiedMessage && (
-        <p role="status" className="text-xs text-[#245346]">
+        <p role="status" className="text-xs text-primary">
           {copiedMessage}
         </p>
       )}
@@ -181,7 +201,7 @@ export function CriteriaSuggestions({
       {stale && (
         <div
           role="alert"
-          className="rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]"
+          className="feedback feedback-warning"
         >
           {suggestion?.description_revision !== descriptionRevision
             ? 'Job description was modified since these suggestions were generated. Generate new suggestions to use them.'
@@ -190,7 +210,7 @@ export function CriteriaSuggestions({
       )}
 
       {!stale && !isSuggesting && requirementsToReview.length > 0 && (
-        <div className="grid gap-2 rounded-md border border-[#ffeeba] bg-[#fff8e6] p-3 text-xs text-[#785500]">
+        <div className="grid gap-2 rounded-md border border-border bg-warning-soft p-3 text-xs text-warning">
           <p className="font-semibold">Requirements without suggestions ({requirementsToReview.length})</p>
           <ul className="list-disc pl-5">
             {requirementsToReview.map((source) => (
@@ -203,11 +223,11 @@ export function CriteriaSuggestions({
 
       {suggestion && !stale && !isSuggesting && !errorMessage && !disabled &&
         proposals.length === 0 && requirementsToReview.length === 0 && (
-          <p className="text-xs text-[#68746a]">Use Add a criterion to enter a requirement manually.</p>
+          <p className="text-xs text-secondary">Use Add a criterion to enter a requirement manually.</p>
       )}
 
       {proposals.length > 0 && (
-        <div className="grid gap-3 border-t border-[#e9ede5] pt-3">
+        <div className="grid gap-3 border-t border-border pt-3">
           <div className="flex items-center justify-between">
             <h3 className="font-semibold">Suggestions</h3>
           </div>
@@ -216,10 +236,10 @@ export function CriteriaSuggestions({
             {proposals.map((proposal, idx) => (
               <li
                 key={proposal.id ?? idx}
-                className="grid gap-2 rounded-md border border-[#e9ede5] bg-[#f9faf8] p-3 text-xs"
+                className="grid gap-2 rounded-md border border-border bg-background p-3 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-start gap-2 font-semibold text-[#2d3a30] text-sm">
+                  <label className="flex items-start gap-2 font-semibold text-foreground text-sm">
                     <input className="mt-1" type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
                       const id = proposal.id;
                       if (id) setSelected((previous) => event.target.checked ? [...previous, id] : previous.filter((value) => value !== id));
@@ -227,10 +247,10 @@ export function CriteriaSuggestions({
                     {proposal.name}
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-medium text-[#245346]">
+                    <span className="rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-primary">
                       {proposal.evaluation_strategy.replaceAll('_', ' ')}
                     </span>
-                    <span className="text-[11px] text-[#435245]">
+                    <span className="text-xs text-secondary">
                       {proposal.priority === 'optional' ? 'Optional (nice to have)' :
                         proposal.priority === 'mandatory' ? 'Required' :
                         proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
@@ -253,20 +273,20 @@ export function CriteriaSuggestions({
                 </div>
 
                 {proposal.source?.excerpt && (
-                  <div className="rounded bg-white p-2 border border-[#dce2d9] text-[11px] text-[#435245]">
+                  <div className="rounded bg-surface p-2 border border-border text-xs text-secondary">
                     <span className="italic">&ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;</span>
                   </div>
                 )}
 
                 {proposal.clarifications && proposal.clarifications.length > 0 && (
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-semibold text-[#8a6100]">
+                    <span className="text-xs font-semibold text-warning">
                       Clarification flags:
                     </span>
                     {proposal.clarifications.map((flag, fi) => (
                       <span
                         key={fi}
-                        className="rounded bg-[#fff3cd] border border-[#ffeeba] px-1.5 py-0.5 text-[10px] font-medium text-[#856404]"
+                        className="rounded bg-warning-soft border border-border px-1.5 py-0.5 text-xs font-medium text-warning"
                       >
                         {flag}
                       </span>

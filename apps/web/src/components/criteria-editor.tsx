@@ -42,7 +42,7 @@ export const DURATION_STRATEGIES: Strategy[] = [
 
 export const SKILL_STRATEGIES: Strategy[] = ['skill_presence', 'skill_context', 'skill_specific_experience'];
 
-export const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+export const inputClass = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-border';
 
 export type EditorConfig = {
   skill: string;
@@ -360,7 +360,8 @@ export function CriteriaEditor({
   const invalidYears = rows.some(
     (row) => DURATION_STRATEGIES.includes(row.strategy) && row.config.years !== '' && monthsFromYears(row.config.years) === null,
   );
-  const weightsValid = activeTotal === 100 && rows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
+  const integerWeights = rows.every((row) => Number.isInteger(row.weight));
+  const weightsValid = integerWeights && activeTotal === 100 && rows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
 
   const update = (index: number, patch: Partial<Row>) => {
     setRows((current) => current.map((row, position) => (position === index ? { ...row, ...patch } : row)));
@@ -376,6 +377,10 @@ export function CriteriaEditor({
   const submit = async (approving = false) => {
     setLocalError(null);
     if (invalidYears || staleCopy) return;
+    if (!integerWeights) {
+      setLocalError('Enter whole numbers for criterion weights.');
+      return;
+    }
     if ((approving || rows.length > 0) && activeTotal !== 100) {
       setLocalError('Required and preferred weights must total exactly 100.');
       return;
@@ -423,15 +428,16 @@ export function CriteriaEditor({
   };
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="connection-label">
+        <span className="metadata tabular-nums">
           Active weight total <strong>{activeTotal} / 100</strong>
         </span>
         <Button type="button" variant="outline" disabled={disabled || saving} onClick={() => setRows((current) => [...current, newRow()])}>
           Add a criterion
         </Button>
       </div>
+      {rows.length === 0 && <p className="text-secondary">Add a criterion and assign weights before activating the draft.</p>}
       {rows.map((row, index) => (
         <CriteriaRow
           key={row.id}
@@ -447,7 +453,7 @@ export function CriteriaEditor({
       ))}
       {staleCopy && (
         <div className="grid justify-items-start gap-2">
-          <p role="alert" className="text-sm text-[#9e4b3e]">
+          <p role="alert" className="feedback feedback-error">
             The description changed after you copied suggestions.
           </p>
           <Button type="button" variant="outline" onClick={() => {
@@ -458,9 +464,9 @@ export function CriteriaEditor({
         </div>
       )}
       {(localError || error) && (
-        <p role="alert" className="text-sm text-[#9e4b3e]">{localError ?? error}</p>
+        <p role="alert" className="feedback feedback-error">{localError ?? error}</p>
       )}
-      <div className="flex flex-wrap gap-3">
+      <div className="action-row">
         <Button type="button" variant="outline" disabled={disabled || saving || invalidYears || staleCopy} onClick={() => void submit()}>
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
@@ -475,7 +481,7 @@ export function CriteriaEditor({
         )}
       </div>
       {rows.length > 0 && !weightsValid && (
-        <p className="text-sm text-[#68746a]">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
+        <p className="text-sm text-secondary">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
       )}
     </div>
   );
