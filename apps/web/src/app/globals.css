@@ -202,3 +202,19 @@ textarea.field { padding-block: 8px; }
   transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size)));
 }
 .cv-pdf-text .markedContent { display: contents; }
+
+@media (max-width: 767px) {
+  .vacancy-list, .vacancy-list tbody { display: block; }
+  .vacancy-list thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .vacancy-list tbody tr { display: grid; height: auto; border-bottom: 1px solid var(--divider); padding: 4px 12px 8px; }
+  .vacancy-list tbody tr:last-child { border-bottom: 0; }
+  .vacancy-list td { display: block; padding: 2px 0; border: 0; }
+  .workspace-table .cell-label { display: inline; margin-right: 4px; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
+}

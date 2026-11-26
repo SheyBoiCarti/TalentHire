@@ -69,7 +69,7 @@ test.describe('local release boundary and manual recruiting', () => {
 
     // 3. Load dashboard cleanly with zero page errors
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Your local hiring workspace' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
     await expect(page.getByText('Database connected')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Check connection' })).toBeVisible();
     expect(pageErrors).toEqual([]);
