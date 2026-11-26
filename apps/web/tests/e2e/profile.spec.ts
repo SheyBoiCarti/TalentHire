@@ -58,10 +58,12 @@ test.describe('profile review and approval flow', () => {
     await page.getByRole('button', { name: 'View all applicants' }).click();
     await page.getByText('Applicant actions', { exact: true }).click();
     await page.getByRole('link', { name: 'Candidate profile' }).click();
-    await expect(page.getByText('CANDIDATE PROFILE')).toBeVisible();
+    const review = page.getByRole('region', { name: 'Profile review', exact: true });
+    await expect(review).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Back to vacancy' })).toBeVisible();
 
     await expect(page.getByRole('link', { name: 'alice_resume.pdf' })).toBeVisible();
-    await page.getByText('Profile review and history', { exact: true }).click();
+    await expect(review).toBeVisible();
 
     // 6. Verify draft profile, status badge, and source evidence excerpt
     const statusBadge = page.getByTestId('profile-status-badge');
@@ -72,6 +74,7 @@ test.describe('profile review and approval flow', () => {
 
     // 7. Submit a draft correction with required reason
     await page.locator('#display-name-input').fill('Alice Verified Engineer');
+    await expect(page.getByTestId('approve-profile-button')).toBeDisabled();
     await page
       .locator('#correction-reason')
       .fill('Verified SQL skill against primary CV source excerpt.');
@@ -80,6 +83,7 @@ test.describe('profile review and approval flow', () => {
     // 8. Verify corrected draft is created (ordinal 2)
     await expect(page.getByText('Corrected draft profile created.')).toBeVisible();
     await expect(statusBadge).toContainText('Draft v2');
+    await expect(review.getByRole('region', { name: 'Version history' })).toContainText('Verified SQL skill against primary CV source excerpt.');
 
     // 9. Approve the profile
     await page.getByTestId('approve-profile-button').click();
@@ -89,10 +93,12 @@ test.describe('profile review and approval flow', () => {
 
     // 10. Verify state persists across page reload
     await page.reload();
-    await page.getByText('Profile review and history', { exact: true }).click();
+    await expect(review).toBeVisible();
     await expect(statusBadge).toContainText('Approved · Immutable');
     await expect(page.getByTestId('candidate-display-name')).toHaveText('Alice Verified Engineer');
     // Ensure approve button is gone on approved profile
     await expect(page.getByTestId('approve-profile-button')).toHaveCount(0);
+    await page.setViewportSize({ width: 320, height: 780 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 });

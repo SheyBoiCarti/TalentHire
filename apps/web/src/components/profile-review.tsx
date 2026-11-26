@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
@@ -70,7 +71,7 @@ export function ProfileReview({
 
   const handleCorrect = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!profile) return;
+    if (!profile || isCorrecting || isApproving) return;
 
     const trimmedReason = reason.trim();
     if (!trimmedReason || trimmedReason.length > 2000) {
@@ -130,7 +131,7 @@ export function ProfileReview({
   };
 
   const handleApprove = async () => {
-    if (!profile || hasUnsavedChanges) return;
+    if (!profile || hasUnsavedChanges || isCorrecting || isApproving) return;
 
     setIsApproving(true);
     setErrorMessage(null);
@@ -175,74 +176,53 @@ export function ProfileReview({
   const hasUnsavedName = displayName.trim() !== (profile?.pending_display_name ?? candidate.display_name);
   const hasUnsavedChanges = hasUnsavedConfirmations || hasUnsavedName;
 
+  const previousApprovedId = profile?.base_approved_profile_id ??
+    (candidate.approved_profile_version_id !== profile?.id ? candidate.approved_profile_version_id : null);
+  const previousApproved = useQuery({
+    queryKey: ['profile', previousApprovedId],
+    queryFn: () => request<ProfileRead>(`/profiles/${previousApprovedId}`),
+    enabled: Boolean(previousApprovedId),
+  });
+
   return (
-    <div className="grid gap-6" aria-label="Profile Review">
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
-      </div>
-
-      {/* Candidate & Profile Status Header */}
-      <section className="rounded-lg border border-[#dce2d9] bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-[#1f2922]" data-testid="candidate-display-name">
-                {candidate.display_name}
-              </h2>
-              {profile?.pending_display_name && profile.pending_display_name !== candidate.display_name && (
-                <span className="text-xs text-[#6e7f71]">
-                  (Pending approval name: {profile.pending_display_name})
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-[#6e7f71]">
-              Candidate Revision {candidate.revision} · Status: {candidate.status}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {profile ? (
-              <span
-                data-testid="profile-status-badge"
-                className={`rounded px-3 py-1 text-xs font-semibold ${
-                  isApproved
-                    ? 'bg-[#e8f3ec] text-[#245346]'
-                    : 'bg-[#fdf4ee] text-[#b35a38]'
-                }`}
-              >
-                {isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}
-              </span>
-            ) : (
-              <span className="text-xs text-[#6e7f71]">No profile available</span>
-            )}
-
-            {!isApproved && profile && (
-              <Button
-                type="button"
-                onClick={handleApprove}
-                disabled={isApproving || isCorrecting || hasUnsavedChanges}
-                data-testid="approve-profile-button"
-                aria-label="Approve profile"
-              >
-                {isApproving ? 'Approving…' : 'Approve profile'}
-              </Button>
-            )}
-          </div>
+    <div className="grid gap-4">
+      <div aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
+      <section className="border-b border-border pb-3">
+        <div className="action-row">
+          {profile ? (
+            <span data-testid="profile-status-badge" className={`badge ${isApproved ? 'bg-success-soft text-success' : 'bg-selected text-primary'}`}>
+              {isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}
+            </span>
+          ) : <p className="text-secondary">No profile available.</p>}
+          {!isApproved && profile && (
+            <Button
+              type="button"
+              onClick={handleApprove}
+              disabled={isApproving || isCorrecting || hasUnsavedChanges}
+              data-testid="approve-profile-button"
+              aria-label="Approve profile"
+            >
+              {isApproving ? 'Approving…' : 'Approve profile'}
+            </Button>
+          )}
         </div>
+        {profile?.pending_display_name && profile.pending_display_name !== candidate.display_name && (
+          <p className="metadata mt-2">Pending approval name · {profile.pending_display_name}</p>
+        )}
 
         {!isApproved && hasUnsavedChanges && (
-          <p role="status" className="mt-3 text-xs text-[#6e7f71]">
+          <p role="status" className="metadata mt-3">
             Save your profile changes as a draft before approving.
           </p>
         )}
 
         {staleConflict && (
-          <div role="alert" className="mt-4 rounded border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]">
+          <div role="alert" className="feedback feedback-error mt-3">
             This draft profile changed elsewhere.
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="ml-2 font-semibold underline hover:text-[#783226]"
+              className="ml-2 font-semibold underline hover:text-danger"
             >
               Reload latest
             </button>
@@ -250,30 +230,29 @@ export function ProfileReview({
         )}
 
         {errorMessage && !staleConflict && (
-          <p role="alert" className="mt-3 text-xs text-[#9e4b3e]">
+          <p role="alert" className="feedback feedback-error mt-3">
             {errorMessage}
           </p>
         )}
 
         {statusMessage && (
-          <p role="status" className="mt-3 text-xs text-[#245346]">
+          <p role="status" className="feedback feedback-success mt-3">
             {statusMessage}
           </p>
         )}
       </section>
 
-      {/* Extracted Attributes by Kind */}
       {profile && (
-        <section className="grid gap-5">
-          <h3 className="text-base font-semibold text-[#1f2922]">Profile Attributes & Citations</h3>
+        <section className="grid gap-3">
+          <h3>Extracted CV facts</h3>
 
           {KINDS.map((kind) => {
             const kindAttrs = attributesState.filter((a) => a.kind === kind);
             if (kindAttrs.length === 0) return null;
 
             return (
-              <div key={kind} className="rounded-lg border border-[#e9ede5] bg-white p-4">
-                <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#6e7f71]">
+              <div key={kind} className="border-t border-border pt-2">
+                <h4 className="mb-2 capitalize">
                   {kind} ({kindAttrs.length})
                 </h4>
 
@@ -288,36 +267,30 @@ export function ProfileReview({
                     return (
                       <div
                         key={attr.id}
-                        className="rounded border border-[#edf1ec] bg-[#fcfdfc] p-3 text-xs"
+                        className="rounded bg-background p-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#2d3a30]">{factsText}</span>
+                          <span className="font-semibold text-foreground">{factsText}</span>
 
-                          <div className="flex items-center gap-2">
-                            {/* Scoreable Badge */}
+                          <div className="action-row">
                             <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-medium ${
+                              className={`badge ${
                                 attr.scoreable
-                                  ? 'bg-[#e8f3ec] text-[#245346]'
-                                  : 'bg-[#fdf4ee] text-[#9e4b3e]'
+                                  ? 'bg-success-soft text-primary'
+                                  : 'bg-danger-soft text-danger'
                               }`}
                             >
                               {attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
                             </span>
 
-                            {/* Confirmed Toggle / Badge */}
-                            <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#435245]">
+                            <label className="flex cursor-pointer items-center gap-2 metadata max-md:min-h-11">
                               <input
                                 type="checkbox"
-                                aria-label={
-                                  attr.kind === 'skill' && (attr.facts?.name === 'SQL' || String(attr.facts?.name).includes('SQL'))
-                                    ? 'Confirm SQL claim'
-                                    : `Confirm ${String(attr.facts?.name ?? attr.kind)} claim`
-                                }
+                                aria-label={`Confirm ${String(attr.facts?.name ?? factsText)} claim`}
                                 checked={Boolean(attr.confirmed)}
                                 disabled={isCorrecting || isApproving}
                                 onChange={() => toggleAttributeConfirmed(attr.id)}
-                                className="rounded border-[#dce2d9]"
+                                className="rounded border-border"
                               />
                               Confirmed
                             </label>
@@ -325,12 +298,12 @@ export function ProfileReview({
                         </div>
 
                         {/* Facts details */}
-                        <div className="mt-1 text-[11px] text-[#6e7f71]">
+                        <div className="metadata mt-1">
                           {Object.entries(attr.facts)
                             .filter(([k]) => k !== 'name' && k !== 'title' && k !== 'institution')
                             .map(([k, v]) => (
                               <span key={k} className="mr-3">
-                                <span className="font-medium text-[#435245]">{k}:</span>{' '}
+                                <span className="font-medium text-secondary">{k}:</span>{' '}
                                 {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                               </span>
                             ))}
@@ -338,20 +311,20 @@ export function ProfileReview({
 
                         {/* Source Evidence Citations (Rendered as text nodes, never innerHTML) */}
                         {attr.evidence && attr.evidence.length > 0 && (
-                          <div className="mt-2 border-t border-[#edf1ec] pt-2">
-                            <span className="text-[10px] font-medium text-[#6e7f71]">
-                              Source Evidence:
+                          <div className="mt-2 border-t border-border pt-2">
+                            <span className="text-xs font-medium text-secondary">
+                              Original CV excerpts
                             </span>
                             <ul className="mt-1 grid gap-1">
                               {attr.evidence.map((span, idx) => (
                                 <li
                                   key={idx}
-                                  className="rounded bg-[#f4f7f4] px-2 py-1 font-mono text-[11px] text-[#2d3a30]"
+                                  className="border-l-2 border-control px-2 py-1"
                                 >
-                                  <span className="font-semibold text-[#245346]">
+                                  <span className="metadata font-mono">
                                     [{span.block_id} {span.start}:{span.end}]
                                   </span>{' '}
-                                  <span className="font-sans italic text-[#3a493d]">
+                                  <span className="text-foreground">
                                     &ldquo;{span.excerpt}&rdquo;
                                   </span>
                                 </li>
@@ -370,15 +343,13 @@ export function ProfileReview({
       )}
 
       {profile && (
-        <section className="rounded-lg border border-[#dce2d9] bg-white p-5">
-          <h3 className="mb-2 text-sm font-semibold text-[#1f2922]">Save profile review</h3>
-          <p className="mb-4 text-xs text-[#6e7f71]">
-            Confirm claims you can verify against the CV, then save them to a new draft. Approve that draft before running the evaluation again.
-          </p>
+        <section className="grid gap-2 border-t border-border pt-3">
+          <h3>Save profile review</h3>
+          <p className="metadata">Confirm facts you can verify against the original CV and save your changes as a draft.</p>
 
-          <form onSubmit={handleCorrect} className="grid gap-3">
+          <form aria-label="Save profile review" onSubmit={handleCorrect} className="grid gap-3">
             <div className="grid gap-1">
-              <label htmlFor="display-name-input" className="text-xs font-semibold text-[#6e7f71]">
+              <label htmlFor="display-name-input" className="field-label">
                 Candidate display name
               </label>
               <input
@@ -388,14 +359,14 @@ export function ProfileReview({
                 value={displayName}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#53816e]"
+                className="w-full rounded-md border border-border bg-surface px-3 py-1.5 text-xs outline-none focus:border-border"
                 placeholder="Candidate display name"
               />
             </div>
 
             <div className="grid gap-1">
-              <label htmlFor="correction-reason" className="text-xs font-semibold text-[#6e7f71]">
-                Reason for correction <span className="text-[#9e4b3e]">*</span>
+              <label htmlFor="correction-reason" className="field-label">
+                Reason for correction <span className="text-danger">*</span>
               </label>
               <textarea
                 id="correction-reason"
@@ -406,8 +377,7 @@ export function ProfileReview({
                 value={reason}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Verified candidate's primary skill and updated title."
-                className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-xs outline-none focus:border-[#53816e]"
+                className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs outline-none focus:border-border"
               />
             </div>
 
@@ -421,6 +391,26 @@ export function ProfileReview({
               </Button>
             </div>
           </form>
+        </section>
+      )}
+      {profile && (
+        <section className="grid gap-2 border-t border-border pt-3" aria-label="Version history">
+          <h3>Version history</h3>
+          <ul className="grid gap-2">
+            {[profile, previousApproved.data].flatMap((version) => version ? [version] : []).map((version) => (
+              <li className="border-b border-border pb-2 last:border-b-0" key={version.id}>
+                <p><strong>Version {version.ordinal}</strong> · {version.status === 'approved' ? 'Approved' : 'Draft'}</p>
+                <time className="metadata" dateTime={version.created_at}>{new Date(version.created_at).toLocaleString()}</time>
+                {typeof version.provenance.correction_reason === 'string' && (
+                  <p className="text-secondary">Correction reason · {version.provenance.correction_reason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {previousApproved.isError && <div className="action-row">
+            <p role="alert" className="feedback feedback-error">Previous approved version could not be loaded.</p>
+            <Button variant="outline" disabled={previousApproved.isFetching} onClick={() => previousApproved.refetch()}>Retry version</Button>
+          </div>}
         </section>
       )}
     </div>

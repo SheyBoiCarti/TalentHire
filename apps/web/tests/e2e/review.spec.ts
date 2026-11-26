@@ -36,5 +36,16 @@ test('manual review and vacancy removal preserve the candidate profile', async (
 
   await page.goto(profile!);
   await expect(page.getByRole('heading', { name })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Permanently delete candidate' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Profile review' })).toContainText('No profile available.');
+  await expect(page.getByRole('region', { name: 'Original CVs' })).toContainText('No CV uploaded.');
+  await expect(page.getByRole('region', { name: 'Vacancies', exact: true })).toContainText('No linked vacancies.');
+
+  // Permanent deletion is a separate operation and removes the preserved profile.
+  const deletion = page.getByRole('region', { name: 'Candidate removal' });
+  const candidatePath = new URL(page.url()).pathname;
+  page.once('dialog', (dialog) => dialog.accept());
+  await deletion.getByRole('button', { name: 'Permanently delete candidate' }).click();
+  await expect(page).toHaveURL(/\/vacancies\//, { timeout: 20_000 });
+  const missing = await page.request.get(`/api/v1${candidatePath}`);
+  expect(missing.status()).toBe(404);
 });
