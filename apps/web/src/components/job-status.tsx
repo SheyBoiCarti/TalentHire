@@ -2,10 +2,20 @@
 
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@api-types';
+import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
+import { badgeTokens } from '@/lib/colors';
 import { jobRefetchInterval } from '@/lib/polling';
 
 type JobRead = components['schemas']['JobRead'];
+
+const statuses = {
+  queued: { label: 'Queued', style: badgeTokens.neutral },
+  running: { label: 'Running…', style: badgeTokens.info },
+  succeeded: { label: 'Completed', style: badgeTokens.success },
+  failed: { label: 'Failed', style: badgeTokens.error },
+  cancelled: { label: 'Cancelled', style: badgeTokens.muted },
+};
 
 export function JobStatus({
   jobId,
@@ -23,42 +33,21 @@ export function JobStatus({
   });
 
   const job = query.data ?? initialJob;
-  if (!job) {
-    return <span className="text-xs text-[#8c988e]">—</span>;
-  }
-
-  let label = '';
-  let badgeClass = 'text-xs px-2 py-0.5 rounded font-medium ';
-
-  switch (job.status) {
-    case 'queued':
-      label = 'Queued';
-      badgeClass += 'bg-[#f4f7f2] text-[#4f6b5c] border border-[#dce5d9]';
-      break;
-    case 'running':
-      label = 'Running…';
-      badgeClass += 'bg-[#eef4f0] text-[#2c5e43] border border-[#bcdbc7]';
-      break;
-    case 'succeeded':
-      label = 'Completed';
-      badgeClass += 'bg-[#e9f5ed] text-[#245346] border border-[#b2d9be]';
-      break;
-    case 'failed':
-      label = job.safe_error ? `Failed: ${job.safe_error}` : 'Failed';
-      badgeClass += 'bg-[#fdf4ee] text-[#9e4b3e] border border-[#e5c9b8]';
-      break;
-    case 'cancelled':
-      label = 'Cancelled';
-      badgeClass += 'bg-[#f7f7f7] text-[#737373] border border-[#e5e5e5]';
-      break;
-    default:
-      label = job.status;
-      badgeClass += 'bg-[#f4f7f2] text-[#4f6b5c]';
-  }
-
+  const status = job && statuses[job.status];
   return (
-    <div aria-live="polite" className="inline-flex items-center gap-1.5">
-      <span className={badgeClass}>{label}</span>
+    <div className="action-row">
+      {status && (
+        <span role="status" className={`badge border ${status.style}`}>
+          {status.label}{job.status === 'failed' && job.safe_error && ` · ${job.safe_error}`}
+        </span>
+      )}
+      {!job && jobId && query.isPending && <span role="status" className="metadata">Loading job…</span>}
+      {query.isError && (
+        <>
+          <p role="alert" className="feedback feedback-error">Job status could not be loaded.</p>
+          <Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}>Retry job status</Button>
+        </>
+      )}
     </div>
   );
 }
