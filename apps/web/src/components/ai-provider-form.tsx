@@ -20,7 +20,7 @@ const PRESET_DESTINATIONS: Record<string, string> = {
   ollama: 'http://localhost:11434',
 };
 
-const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+const inputClass = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-border';
 
 function providerDestination(provider: string, baseUrl: string): string {
   return (baseUrl.trim() || PRESET_DESTINATIONS[provider] || '').replace(/\/+$/, '');
@@ -69,6 +69,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ...body(confirmReindex), expected_revision: state.revision }),
       }),
+    onMutate: () => setMessages(null),
     onSuccess: () => {
       setApiKey('');
       setConfirmModalCount(null);
@@ -98,6 +99,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body()),
       }),
+    onMutate: () => setMessages(null),
     onSuccess: (result) =>
       setMessages(
         result.ok
@@ -119,6 +121,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ expected_revision: state.revision }),
       }),
+    onMutate: () => setMessages(null),
     onSuccess: (updated) => {
       const configured = updated[capability].config;
       setProvider(configured?.provider ?? 'openai');
@@ -146,7 +149,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
 
   return (
     <form
-      className="grid gap-4"
+      className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy) save.mutate(false);
@@ -154,7 +157,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       aria-label={`${label} settings`}
     >
       <div className="grid gap-2">
-        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-provider`}>Provider</label>
+        <label className="field-label" htmlFor={`${capability}-provider`}>Provider</label>
         <select id={`${capability}-provider`} className={inputClass} value={provider} disabled={busy} onChange={(e) => {
           const next = e.target.value;
           resetDestination();
@@ -166,11 +169,11 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         }}>
           {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock' : name}</option>)}
         </select>
-        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-model`}>Model</label>
-        <input id={`${capability}-model`} className={inputClass} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
+        <label className="field-label" htmlFor={`${capability}-model`}>Model</label>
+        <input id={`${capability}-model`} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
         {['custom', 'ollama'].includes(provider) && (
           <>
-            <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-base-url`}>Base URL</label>
+            <label className="field-label" htmlFor={`${capability}-base-url`}>Base URL</label>
             <input id={`${capability}-base-url`} className={inputClass} value={baseUrl} maxLength={2048} disabled={busy} onChange={(e) => {
               if (providerDestination(provider, e.target.value) !== destination) resetDestination();
               setBaseUrl(e.target.value);
@@ -179,39 +182,48 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         )}
       </div>
       <div className="grid gap-2 text-sm">
-        <label className="flex items-center gap-2" htmlFor={`${capability}-hosted`}>
+        <label className="check-label" htmlFor={`${capability}-hosted`}>
           <input id={`${capability}-hosted`} type="checkbox" checked={hosted} disabled={busy || provider === 'mock'} onChange={(e) => { setHosted(e.target.checked); resetDestination(); }} /> Hosted provider (data leaves this machine)
         </label>
         {hosted && (
-          <div className="grid gap-2 rounded-md border border-[#e4e9df] bg-[#fbfbf8] p-3">
-            <p className="text-xs leading-5 text-[#68746a]">
+          <div className="grid gap-2 rounded bg-background p-3">
+            <p className="metadata">
               {destination === ''
                 ? 'Choose a base URL for this hosted provider.'
                 : `Requests for this capability go to ${destination}. Confirm below to allow it.`}
             </p>
-            <label className="flex items-center gap-2" htmlFor={`${capability}-consent`}>
-              <input id={`${capability}-consent`} type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I consent to sending this capability&apos;s prompts to that destination
+            <label className="check-label" htmlFor={`${capability}-consent`}>
+              <input id={`${capability}-consent`} type="checkbox" disabled={busy} checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I consent to sending this capability&apos;s prompts to that destination
             </label>
           </div>
         )}
-        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor={`${capability}-api-key`}>API key</label>
+        <label className="field-label" htmlFor={`${capability}-api-key`}>API key</label>
         <input id={`${capability}-api-key`} type="password" className={inputClass} value={apiKey} autoComplete="off" disabled={busy || provider === 'mock'} onChange={(e) => setApiKey(e.target.value)} placeholder={canReuseKey ? 'Stored for this destination' : 'Enter a key if required'} />
-        <p className="text-xs text-[#68746a]">Keys are stored on this machine only and are never shown again.</p>
+        <p className="metadata">Keys are stored on this machine only.</p>
       </div>
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>Test connection</Button>
-        <Button type="submit" disabled={busy}>Save and activate</Button>
-        {(state.ready || state.has_key) && (
-          <Button type="button" variant="outline" disabled={busy} onClick={() => {
+      <div className="action-row">
+        <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>
+          {test.isPending ? 'Testing…' : 'Test connection'}
+        </Button>
+        <Button type="submit" disabled={busy}>{save.isPending ? 'Saving…' : 'Save and activate'}</Button>
+      </div>
+      {busy && <p role="status" className="metadata">
+        {test.isPending ? 'Testing connection…' : save.isPending ? 'Saving configuration…' : 'Clearing configuration…'}
+      </p>}
+      {messages && (
+        <div className="action-row">
+          <p role={messages.kind === 'ok' ? 'status' : 'alert'} className={`feedback ${messages.kind === 'ok' ? 'feedback-success' : 'feedback-error'}`}>
+            {messages.text}
+          </p>
+          {messages.kind === 'conflict' && <Button type="button" variant="outline" onClick={() => location.reload()}>Reload</Button>}
+        </div>
+      )}
+      {(state.ready || state.has_key) && (
+        <div className="border-t border-border pt-3">
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => {
             if (window.confirm(`Clear the ${label.toLowerCase()} configuration and its stored key?`)) clearConfiguration.mutate();
           }}>Clear configuration</Button>
-        )}
-      </div>
-      {messages && (
-        <p role={messages.kind === 'ok' ? 'status' : 'alert'} className={messages.kind === 'ok' ? 'text-sm text-[#345b43]' : 'text-sm text-[#9e4b3e]'}>
-          {messages.text}
-          {messages.kind === 'conflict' && <button type="button" className="ml-2 underline" onClick={() => location.reload()}>Reload</button>}
-        </p>
+        </div>
       )}
       {confirmModalCount !== null && (
         <ReindexConfirmationModal

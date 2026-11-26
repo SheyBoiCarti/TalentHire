@@ -21,7 +21,10 @@ test.describe('settings', () => {
 
   test('opens unconfigured and activates the synthetic demo providers', async ({ page }) => {
     await page.goto('/settings');
-    await expect(page.getByRole('heading', { name: 'Language and embedding models' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'AI settings', exact: true })).toBeVisible();
+    const language = page.getByRole('region', { name: 'Language model', exact: true });
+    const indexing = page.getByRole('region', { name: 'Embedding model', exact: true });
+    await expect(language.getByRole('button', { name: 'Test connection' })).toBeVisible();
     await expect(page.getByText('Not configured')).toHaveCount(2);
 
     // The synthetic demo profile is configured explicitly per capability.
@@ -29,6 +32,9 @@ test.describe('settings', () => {
     await llm.locator('#llm-provider').selectOption('mock');
     await llm.locator('#llm-model').fill('synthetic-v1');
     await llm.locator('#llm-hosted').uncheck();
+    await llm.getByRole('button', { name: 'Test connection' }).click();
+    await expect(llm.getByText('Connection check passed.')).toBeVisible();
+    await expect(language.getByText('Not configured')).toBeVisible();
     await llm.getByRole('button', { name: 'Save and activate' }).click();
     await expect(llm.getByText('Settings saved and active.')).toBeVisible();
 
@@ -45,6 +51,13 @@ test.describe('settings', () => {
     await expect(page.getByText(/no key stored/i)).toHaveCount(2);
     // No account features exist anywhere in the local application.
     await expect(page.getByText(/sign in|log in|register/i)).toHaveCount(0);
+    await expect(indexing.getByRole('region', { name: 'Indexing status' })).toBeVisible();
+
+    page.once('dialog', (dialog) => dialog.accept());
+    await llm.getByRole('button', { name: 'Clear configuration' }).click();
+    await expect(llm.getByText('Configuration cleared.')).toBeVisible();
+    await expect(language.getByText('Not configured')).toBeVisible();
+    await expect(indexing.getByText(/Active · revision/)).toBeVisible();
   });
 
   test('a failed connection check never activates configuration', async ({ page }) => {
