@@ -1,5 +1,4 @@
 'use client';
-import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { AiProviderForm } from '@/components/ai-provider-form';
@@ -15,15 +14,11 @@ export default function SettingsPage() {
     queryFn: () => request<SettingsRead>('/settings'),
   });
   return (
-    <main>
-      <header className="masthead">
-        <Link href="/" aria-label="TalentVector home" className="wordmark"><span className="brand-mark" aria-hidden="true">tv</span>TalentVector</Link>
-        <span className="local-label"><span /> Local workspace</span>
-      </header>
-      <section className="intro">
-        <p className="eyebrow">INDEPENDENT AI SETTINGS</p>
+    <div>
+
+      <section className="page-header">
         <h1>Language and embedding models</h1>
-        <p className="lede">Configure each capability separately. Every hosted request destination needs its own explicit consent, and nothing is required for manual vacancy work.</p>
+        <p className="text-secondary">Configure each capability separately. Every hosted request destination needs its own explicit consent, and nothing is required for manual vacancy work.</p>
       </section>
       {settings.isError && (
         <section className="workspace-card" aria-labelledby="settings-error">
@@ -67,7 +62,6 @@ export default function SettingsPage() {
           ))}
         </section>
       )}
-      <footer><span>Built around evidence. Guided by people.</span><span>TalentVector / Local-first</span></footer>
-    </main>
+    </div>
   );
 }

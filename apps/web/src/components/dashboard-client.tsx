@@ -35,30 +35,11 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
   });
 
   return (
-    <main>
-      <header className="masthead">
-        <Link href="/" aria-label="TalentVector home" className="wordmark">
-          <span className="brand-mark" aria-hidden="true">tv</span>
-          TalentVector
-        </Link>
-        <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
-          <Link href="/vacancies">Vacancies</Link>
-          <Link href="/settings">AI settings</Link>
-          <span className="local-label"><span /> Local workspace</span>
-          {showDemo && (
-            <span
-              data-testid="demo-mode-badge"
-              className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]"
-            >
-              Synthetic demo
-            </span>
-          )}
-        </nav>
-      </header>
-      <section className="intro">
-        <p className="eyebrow">A FOUNDATION FOR BETTER DECISIONS</p>
+    <div>
+
+      <section className="page-header">
         <h1>Your local hiring workspace</h1>
-        <p className="lede">
+        <p className="text-secondary">
           A clearer view of candidate evidence.
           <br />
           A considered decision, always yours.
@@ -89,6 +70,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
               >
                 AI settings
               </Link>
+              {showDemo && <span data-testid="demo-mode-badge" className="badge bg-success-soft text-success">Synthetic demo</span>}
               {showDemo && (
                 <Button type="button" variant="outline" disabled={demo.isPending} onClick={() => demo.mutate()}>
                   {demo.isPending ? 'Opening demo…' : 'Open Software Engineer demo'}
@@ -124,10 +106,6 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
           </div>
         </div>
       </section>
-      <footer>
-        <span>Built around evidence. Guided by people.</span>
-        <span>TalentVector / Local-first</span>
-      </footer>
-    </main>
+    </div>
   );
 }
