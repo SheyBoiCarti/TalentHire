@@ -11,7 +11,7 @@ type Profile = components['schemas']['ProfileRead'];
 type Attribute = components['schemas']['ReviewedAttributeInput'];
 type Kind = Attribute['kind'];
 
-const fieldStyle = 'w-full min-w-0 rounded-md border border-[#c5d2c8] px-3 py-2 text-sm';
+const fieldStyle = 'field';
 const fields: Record<Kind, string[]> = {
   skill: ['name'],
   employment: ['title', 'employer', 'description', 'skills', 'industry', 'role_labels', 'work_type', 'start_date', 'end_date'],
@@ -87,6 +87,7 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
 
   function save(event: React.FormEvent) {
     event.preventDefault();
+    if (!reason.trim() || mutation.isPending) return;
     const attributes = [...originals];
     if (removed && original) {
       attributes.splice(index, 1);
@@ -116,8 +117,8 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
   }
 
   return (
-    <form className="grid gap-3 rounded-lg border border-[#dce3d9] bg-white p-3 text-sm" onSubmit={save}>
-      <p className="font-semibold">Correct extracted detail</p>
+    <form aria-label="Correct extracted CV facts" className="grid gap-3 rounded border border-border bg-surface p-3" onSubmit={save}>
+      <h3>Extracted CV facts</h3>
       <label className="grid gap-1">CV detail
         <select className={fieldStyle} value={index} onChange={(event) => selectAttribute(Number(event.target.value))}>
           {originals.map((attribute, index) => <option key={index} value={index}>{attributeLabel(attribute)}</option>)}
@@ -186,10 +187,10 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
       <label className="grid gap-1">Reason for correction
         <textarea className={fieldStyle} maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} required rows={2} />
       </label>
-      {(formError || mutation.isError) && <p role="alert" className="text-[#9e4b3e]">{formError ?? mutation.error?.message}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={mutation.isPending || !reason.trim()}>Save correction</Button>
-        <Button type="button" variant="outline" onClick={onCancel}>Cancel</Button>
+      {(formError || mutation.isError) && <p role="alert" className="feedback feedback-error">{formError ?? mutation.error?.message}</p>}
+      <div className="action-row">
+        <Button type="submit" disabled={mutation.isPending || !reason.trim()}>{mutation.isPending ? 'Saving…' : 'Save correction'}</Button>
+        <Button type="button" variant="outline" disabled={mutation.isPending} onClick={onCancel}>Cancel</Button>
       </div>
     </form>
   );
@@ -204,7 +205,13 @@ export function CVCorrection({ profileId, document, onSaved, onCancel }: {
   const profile = useQuery({
     queryKey: ['profile', profileId], queryFn: () => request<Profile>(`/profiles/${profileId}`),
   });
-  if (profile.isError) return <p role="alert">Extracted details could not be loaded.</p>;
-  if (!profile.data) return <p role="status">Loading extracted details…</p>;
+  if (profile.isError && !profile.data) return (
+    <div className="action-row">
+      <p role="alert" className="feedback feedback-error">Extracted CV facts could not be loaded.</p>
+      <Button variant="outline" disabled={profile.isFetching} onClick={() => profile.refetch()}>Retry facts</Button>
+      <Button variant="outline" onClick={onCancel}>Cancel</Button>
+    </div>
+  );
+  if (!profile.data) return <p role="status">Loading extracted CV facts…</p>;
   return <CorrectionForm profile={profile.data} document={document} onSaved={onSaved} onCancel={onCancel} />;
 }

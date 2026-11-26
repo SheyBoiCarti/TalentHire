@@ -48,7 +48,7 @@ test('handles CVs before active criteria, mixed uploads, replacement, and full-p
   await page.getByText('Upload receipts', { exact: true }).click();
   await expect(page.getByText(/1 accepted · 1 need a readable file/)).toBeVisible();
   await page.getByText('Upload receipts', { exact: true }).click();
-  const counts = page.getByLabel('CV processing counts');
+  const counts = page.getByRole('status', { name: 'CV processing counts' });
   await expect(counts).toContainText('1 awaiting criteria', { timeout: 20_000 });
   await expect(counts).toContainText('1 need a readable file');
 

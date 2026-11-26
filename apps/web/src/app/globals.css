@@ -269,3 +269,23 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent);
   .applicant-score { grid-row: 3; }
   .applicant-gaps { grid-row: 4; }
 }
+
+.cv-pdf-highlight { scroll-margin-block: 32px; }
+.comparison-table tbody th { font-weight: 600; }
+.comparison-table th:first-child { width: 22%; }
+@media (max-width: 767px) {
+  .comparison-table, .comparison-table tbody { display: block; }
+  .comparison-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .comparison-table tbody tr { display: grid; height: auto; padding: 12px; border-bottom: 1px solid var(--divider); }
+  .comparison-table tbody tr:last-child { border-bottom: 0; }
+  .comparison-table tbody th { display: block; width: auto; padding: 0 0 4px; border: 0; }
+  .comparison-table tbody td { display: block; padding: 8px 0; border: 0; }
+  .comparison-table .cell-label { display: block; margin-bottom: 4px; }
+}

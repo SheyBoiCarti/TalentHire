@@ -54,7 +54,7 @@ test.describe('profile review and approval flow', () => {
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
 
     // Wait for extraction, then open the separate candidate profile.
-    await expect(page.getByLabel('CV processing counts')).toContainText('1 awaiting criteria', { timeout: 20_000 });
+    await expect(page.getByRole('status', { name: 'CV processing counts' })).toContainText('1 awaiting criteria', { timeout: 20_000 });
     await page.getByRole('button', { name: 'View all applicants' }).click();
     await page.getByText('Applicant actions', { exact: true }).click();
     await page.getByRole('link', { name: 'Candidate profile' }).click();

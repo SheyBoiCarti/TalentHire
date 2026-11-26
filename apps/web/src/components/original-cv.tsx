@@ -62,6 +62,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
+  const highlighted = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = panel.current;
@@ -135,6 +136,10 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
     };
   }, [pdf, page, width, excerpt, onUnavailable]);
 
+  useEffect(() => {
+    if (excerpt) highlighted.current?.scrollIntoView({ block: 'nearest' });
+  }, [excerpt, page, rects]);
+
   return (
     <div ref={panel} className="grid min-w-0 gap-3">
       {pdf ? (
@@ -147,7 +152,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
       <div ref={stage} className="cv-pdf-page relative mx-auto max-w-full overflow-hidden rounded-sm" aria-label={`Original PDF page ${page}`}>
         <canvas ref={canvas} aria-hidden="true" className="block h-full w-full" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          {rects.map((rect, index) => <div className="cv-pdf-highlight absolute" data-cited="true" key={index} style={rect} />)}
+          {rects.map((rect, index) => <div ref={index === 0 ? highlighted : undefined} className="cv-pdf-highlight absolute" data-cited="true" key={index} style={rect} />)}
         </div>
         <div ref={textLayer} className="cv-pdf-text" />
       </div>
@@ -161,7 +166,7 @@ function SourceText({ blocks, citation }: { blocks: Document['blocks']; citation
     passage.current?.scrollIntoView({ block: 'nearest' });
   }, [citation]);
   return (
-    <div className="grid gap-3 rounded-lg border border-[#dce3d9] bg-white p-3 text-sm">
+    <div className="grid gap-3 rounded border border-border bg-surface p-3" aria-label="Extracted source passages">
       {blocks.map((block) => {
         if (block.anchor !== citation?.block_id) return <p key={block.anchor} className="whitespace-pre-wrap">{block.text}</p>;
         // Evidence offsets count Unicode code points, while JavaScript strings count UTF-16 code units.
@@ -192,7 +197,7 @@ export function OriginalCV({ document, page, citation, onPage }: {
     <div className="grid gap-3 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-sm">
         <span className="min-w-0 font-medium">{document.filename}</span>
-        <a className="font-medium text-[#245346] underline underline-offset-2" href={url} download>Download CV</a>
+        <a className="row-action text-link font-medium" href={url} download>Download CV</a>
       </div>
       {pdf && !unavailable ? (
         <PdfPreview
@@ -201,7 +206,10 @@ export function OriginalCV({ document, page, citation, onPage }: {
         />
       ) : (
         <>
-          <p className="text-sm text-[#4c6256]">Download the original to view its layout.</p>
+          {unavailable ? (
+            <p role="status" className="feedback feedback-warning">PDF preview is unavailable. Download the CV to view the original.</p>
+          ) : <p className="text-secondary">Download the original to view its layout.</p>}
+          {document.blocks.length === 0 && <p className="metadata">No extracted source passages are available.</p>}
           {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
         </>
       )}
