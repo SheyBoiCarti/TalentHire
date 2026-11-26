@@ -5,18 +5,49 @@ test('handles CVs before active criteria, mixed uploads, replacement, and full-p
   await clearSettings(page);
   await createVacancy(page, 'Workspace batch recovery', 'Looking for SQL skills.');
   const vacancy = new URL(page.url()).pathname;
-  await expect(page.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'CV upload' }).getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
 
   await activateLanguageModel(page);
   await page.goto(vacancy);
-  const file = page.getByLabel('CV files');
+  await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  const upload = page.getByRole('region', { name: 'CV upload' });
+  const file = upload.getByLabel('CV files');
   await expect(file).toBeEnabled();
   const { readFileSync } = await import('node:fs');
   await file.setInputFiles([
     { name: 'Readable.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/synthetic-sql.pdf') },
     { name: 'Broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('invalid PDF') },
   ]);
+  await expect(upload.getByRole('list', { name: 'Selected CV files' })).toContainText('Broken.pdf');
+  await page.getByRole('button', { name: 'Close upload picker' }).click();
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByRole('tab', { name: 'Applicants' }).click();
   await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload.getByRole('list', { name: 'Selected CV files' })).toContainText('Readable.pdf');
+  const batchIds: Array<string | null> = [];
+  await page.route('**/api/v1/vacancies/*/uploads?batch_id=*', async (route) => {
+    batchIds.push(new URL(route.request().url()).searchParams.get('batch_id'));
+    if (batchIds.length === 1) {
+      const completed = await route.fetch();
+      expect(completed.ok()).toBeTruthy();
+      await route.abort();
+    } else {
+      await route.continue();
+    }
+  });
+  const submit = upload.getByRole('button', { name: 'Upload CVs', exact: true });
+  await submit.click();
+  await expect(page.getByText(/upload response was lost/)).toBeVisible();
+  await submit.click();
+  await expect(page.getByText('1 uploaded · 1 need a readable file', { exact: true })).toBeVisible();
+  expect(batchIds).toHaveLength(2);
+  expect(batchIds[0]).toBeTruthy();
+  expect(batchIds[0]).toBe(batchIds[1]);
+  await page.getByRole('button', { name: 'Close upload picker' }).click();
+  await page.getByText('Upload receipts', { exact: true }).click();
+  await expect(page.getByText(/1 accepted · 1 need a readable file/)).toBeVisible();
+  await page.getByText('Upload receipts', { exact: true }).click();
   const counts = page.getByLabel('CV processing counts');
   await expect(counts).toContainText('1 awaiting criteria', { timeout: 20_000 });
   await expect(counts).toContainText('1 need a readable file');
@@ -37,9 +68,8 @@ test('handles CVs before active criteria, mixed uploads, replacement, and full-p
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await expect(counts).toContainText('2 ranked', { timeout: 20_000 });
-  await page.getByRole('button', { name: 'View all applicants' }).click();
   await page.getByRole('searchbox', { name: 'Search applicants' }).fill('Readable.pdf');
-  const rows = page.getByRole('list', { name: 'Applicant matches' }).locator(':scope > li');
+  const rows = page.getByRole('table', { name: 'Applicant matches' }).locator('tbody').getByRole('row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('100 out of 100');
 });

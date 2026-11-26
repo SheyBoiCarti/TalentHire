@@ -8,7 +8,7 @@ test('manual review and vacancy removal preserve the candidate profile', async (
   await createVacancy(page, `Review workspace ${stamp}`);
   await addManualApplicant(page, name);
   await page.getByRole('button', { name: 'View all applicants' }).click();
-  const open = page.getByRole('button', { name: `View match for ${name}` });
+  const open = page.getByRole('button', { name, exact: true });
   await open.focus();
   await page.keyboard.press('Enter');
   const match = page.getByRole('dialog', { name });
@@ -23,7 +23,7 @@ test('manual review and vacancy removal preserve the candidate profile', async (
   await match.getByRole('button', { name: 'Close' }).click();
 
   await page.getByRole('tab', { name: 'Shortlist' }).click();
-  const shortlist = page.getByRole('list', { name: 'Shortlisted applicants' });
+  const shortlist = page.getByRole('table', { name: 'Shortlisted applicants' });
   await expect(shortlist.getByText(name)).toBeVisible();
   await shortlist.getByText('Applicant actions', { exact: true }).click();
   const profile = await shortlist.getByRole('link', { name: 'Candidate profile' }).getAttribute('href');
@@ -31,7 +31,7 @@ test('manual review and vacancy removal preserve the candidate profile', async (
   await page.getByRole('dialog', { name: `Remove ${name} from this vacancy?` }).getByRole('button', { name: 'Remove from this vacancy' }).click();
   await expect(page.getByText('No shortlisted candidates yet.')).toBeVisible();
   await page.getByRole('tab', { name: 'Applicants' }).click();
-  await expect(page.getByRole('list', { name: 'Applicant matches' }).getByText(name)).toHaveCount(0);
+  await expect(page.getByRole('table', { name: 'Applicant matches' }).getByText(name)).toHaveCount(0);
   await expect(page.getByRole('option', { name, exact: true })).toHaveCount(1);
 
   await page.goto(profile!);

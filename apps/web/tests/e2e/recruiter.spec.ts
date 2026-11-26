@@ -16,6 +16,8 @@ test.describe('automatic recruiter ranking', () => {
     await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
 
     await page.getByRole('tab', { name: 'Applicants' }).click();
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    const upload = page.getByRole('region', { name: 'CV upload' });
     await page.getByText('Synthetic demo CVs', { exact: true }).click();
     const profiles = ['Mira Chen', 'Noah Patel', 'Elena Ruiz'];
     const files = await Promise.all(profiles.map(async (name) => {
@@ -26,14 +28,15 @@ test.describe('automatic recruiter ranking', () => {
       return { name: filename, mimeType: 'application/pdf', buffer: await response.body() };
     }));
     await page.getByLabel('CV files').setInputFiles(files);
-    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    const ranking = page.getByRole('list', { name: 'Applicant matches' });
-    await expect(ranking.locator(':scope > li')).toHaveCount(3, { timeout: 30_000 });
-    await expect(ranking.locator(':scope > li').first()).toContainText('Mira Chen');
-    await expect(ranking.locator(':scope > li').first()).toContainText('100 out of 100');
+    await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    const ranking = page.getByRole('table', { name: 'Applicant matches' });
+    await expect(ranking.getByRole('columnheader', { name: 'Match score' })).toBeVisible();
+    await expect(ranking.locator('tbody').getByRole('row')).toHaveCount(3, { timeout: 30_000 });
+    await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('Mira Chen');
+    await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('100 out of 100');
     await expect(page.getByRole('button', { name: /approve profile|evaluate selected/i })).toHaveCount(0);
 
-    const launch = ranking.getByRole('button', { name: 'View match for Mira Chen' });
+    const launch = ranking.getByRole('button', { name: 'Mira Chen', exact: true });
     await launch.focus();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Mira Chen' });
@@ -49,12 +52,12 @@ test.describe('automatic recruiter ranking', () => {
 
     await ranking.getByRole('checkbox', { name: 'Compare Mira Chen' }).check();
     await ranking.getByRole('checkbox', { name: 'Compare Noah Patel' }).check();
-    await page.getByRole('button', { name: 'Compare (2)' }).click();
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
     await expect(page.getByRole('dialog', { name: 'Compare applicants' }).getByText('Noah Patel')).toBeVisible();
     await page.keyboard.press('Escape');
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('button', { name: 'View match for Mira Chen' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await launch.click();
     await source.click();
@@ -77,9 +80,11 @@ test.describe('automatic recruiter ranking', () => {
     await addSkillCriterion(page, 'SQL');
     await page.getByRole('button', { name: 'Use these criteria' }).click();
     await page.getByRole('tab', { name: 'Applicants' }).click();
-    await page.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql-two-pages.pdf');
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    await page.getByRole('button', { name: /View match for Synthetic Candidate/ }).click({ timeout: 20_000 });
+    const upload = page.getByRole('region', { name: 'CV upload' });
+    await upload.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql-two-pages.pdf');
+    await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
     const match = page.getByRole('dialog', { name: 'Synthetic Candidate' });
     await expect(match.getByText('100 out of 100', { exact: true })).toBeVisible();
     await expect(match.getByText('Page 1 of 2')).toBeVisible({ timeout: 15_000 });
@@ -104,6 +109,6 @@ test.describe('automatic recruiter ranking', () => {
     await expect(match.getByText('Ask about reporting scope')).toBeVisible();
     await match.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('tab', { name: 'Shortlist' }).click();
-    await expect(page.getByRole('list', { name: 'Shortlisted applicants' }).getByText('Synthetic Candidate')).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Shortlisted applicants' }).getByText('Synthetic Candidate')).toBeVisible();
   });
 });

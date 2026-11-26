@@ -41,7 +41,7 @@ export async function addSkillCriterion(page: Page, name: string, skill = name) 
 }
 
 export async function addManualApplicant(page: Page, name: string) {
-  const add = page.getByText('Add a candidate manually', { exact: true });
+  const add = page.getByRole('button', { name: 'Add a candidate manually', exact: true });
   if (!(await page.getByLabel('New candidate name').isVisible())) await add.click();
   await page.getByLabel('New candidate name').fill(name);
   await page.getByRole('button', { name: 'Create and attach' }).click();
