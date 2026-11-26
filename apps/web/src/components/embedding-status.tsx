@@ -1,29 +1,28 @@
 'use client';
 
+import { useCallback, useState } from 'react';
+import type { components } from '@api-types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 import { reindexRefetchInterval } from '@/lib/polling';
 import { Dialog } from '@base-ui/react/dialog';
+import { JobStatus } from '@/components/job-status';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
 
-export interface ReindexStatusRead {
-  pending: number;
-  running: number;
-  ready: number;
-  failed: number;
-  total: number;
-  generation_id: string | null;
-}
-
-interface JobRead {
-  id: string;
-  kind: string;
-  status: string;
-}
+export type ReindexStatusRead = components['schemas']['ReindexStatusRead'];
+type JobRead = components['schemas']['JobRead'];
 
 export function EmbeddingStatus() {
   const queryClient = useQueryClient();
+  const [reconciling, setReconciling] = useState(false);
+  const refreshIndex = useCallback(() => {
+    void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
+  }, [queryClient]);
+  const finishRetry = useCallback(() => {
+    setReconciling(false);
+    refreshIndex();
+  }, [refreshIndex]);
 
   const query = useQuery<ReindexStatusRead>({
     queryKey: ['reindex-status'],
@@ -38,7 +37,8 @@ export function EmbeddingStatus() {
         method: 'POST',
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
+      setReconciling(true);
+      refreshIndex();
     },
   });
 
@@ -63,12 +63,17 @@ export function EmbeddingStatus() {
           {data.failed > 0 && (
             <div className="grid justify-items-start gap-2">
               <p className="feedback feedback-warning">Some profiles failed to index.</p>
-              <Button variant="outline" onClick={() => retryMutation.mutate()} disabled={retryMutation.isPending}>
-                {retryMutation.isPending ? 'Retrying…' : 'Retry failed profiles'}
+              <Button variant="outline" onClick={() => retryMutation.mutate()} disabled={retryMutation.isPending || reconciling}>
+                {retryMutation.isPending || reconciling ? 'Retrying…' : 'Retry failed profiles'}
               </Button>
             </div>
           )}
-          {retryMutation.isSuccess && <p role="status" className="metadata">Indexing retry queued.</p>}
+          {retryMutation.data && (
+            <div className="action-row">
+              <p className="metadata">Indexing retry</p>
+              <JobStatus jobId={retryMutation.data.id} initialJob={retryMutation.data} onTerminal={finishRetry} />
+            </div>
+          )}
           {retryMutation.isError && <p role="alert" className="feedback feedback-error">{retryMutation.error.message}</p>}
         </>
       )}

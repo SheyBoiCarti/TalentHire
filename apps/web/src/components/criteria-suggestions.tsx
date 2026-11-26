@@ -239,8 +239,8 @@ export function CriteriaSuggestions({
                 className="grid gap-2 rounded-md border border-border bg-background p-3 text-xs"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-start gap-2 font-semibold text-foreground text-sm">
-                    <input className="mt-1" type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
+                  <label className="check-label font-semibold text-foreground">
+                    <input type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
                       const id = proposal.id;
                       if (id) setSelected((previous) => event.target.checked ? [...previous, id] : previous.filter((value) => value !== id));
                     }} />

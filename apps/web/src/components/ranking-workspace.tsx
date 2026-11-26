@@ -149,7 +149,7 @@ function CompareDialog({ vacancyId, applicants, onClose }: {
             Ranking results changed while loading this comparison. Close and reopen to compare the current results.
           </p>
         ) : (
-          <table role="table" aria-label="Criterion comparison" className="workspace-table comparison-table">
+          <table role="table" aria-label="Criterion comparison" className="workspace-table stacked-table comparison-table">
             <thead role="rowgroup">
               <tr role="row">
                 <th role="columnheader" scope="col">Criterion</th>
@@ -308,7 +308,7 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
         )}
       </div>
       {!!result?.applicants.length && (
-        <table aria-label={shortlist ? 'Shortlisted applicants' : 'Applicant matches'} role="table" className="workspace-table applicant-table">
+        <table aria-label={shortlist ? 'Shortlisted applicants' : 'Applicant matches'} role="table" className="workspace-table stacked-table applicant-table">
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col"><span className="sr-only">Select for comparison</span></th>

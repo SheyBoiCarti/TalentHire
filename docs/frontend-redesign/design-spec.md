@@ -1,4 +1,5 @@
 # TalentHire Frontend Redesign Design Specification
+
 ### Product direction
 
 TalentHire is a local recruitment workspace for recruiters and hiring managers. The dashboard should take them to an open vacancy. The vacancy should take them to its applicants, criteria, or next action. Reviewing an applicant should make it easy to trace a match score to the applicable criteria and inspect the original CV passage.
@@ -122,4 +123,3 @@ Use the candidate name as H1 and show the existing vacancy-aware return link. Ma
 **AI settings `/settings`**
 
 Use **AI settings** as H1. Stack **Language model** and **Embedding model** as divided sections. Start each with its active status and configured provider/model summary. At ≥1024px place the form in a column up to 560px and the capability status or indexing details beside it. Below 1024px place those details in the same flow. Keep the current inputs and their ordering. Place the hosted destination and explicit consent next to the hosted control. Keep **Test connection** secondary, **Save and activate** primary, and existing confirmed clear separate. Show unconfigured, testing, test success/failure, save pending/outcome, cleared, revision conflict, and reindex states. A probe never activates a configuration. Provider changes preserve existing consent reset and secret behavior.
-

@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { activateLanguageModel, clearSettings, createVacancy } from './ranking-helpers';
+import { activateLanguageModel, addManualApplicant, captureWorkspace, clearSettings, createVacancy } from './ranking-helpers';
 
 test('handles CVs before active criteria, mixed uploads, replacement, and full-pool search', async ({ page }) => {
+  test.setTimeout(90_000);
   await clearSettings(page);
   await createVacancy(page, 'Workspace batch recovery', 'Looking for SQL skills.');
   const vacancy = new URL(page.url()).pathname;
@@ -55,6 +56,12 @@ test('handles CVs before active criteria, mixed uploads, replacement, and full-p
   await page.getByRole('button', { name: 'Needs a readable file', exact: true }).click();
   const broken = page.getByRole('article').filter({ hasText: 'Broken.pdf' });
   await broken.getByText('Replace CV', { exact: true }).click();
+  if (process.env.TALENTHIRE_SCREENSHOTS) {
+    for (const width of [1440, 1024, 768, 390, 320]) {
+      await page.setViewportSize({ width, height: 980 });
+      await captureWorkspace(page, 'file-recovery', width);
+    }
+  }
   await broken.getByLabel('Replacement CV').setInputFiles('tests/fixtures/synthetic-sql.pdf');
   await broken.getByRole('button', { name: 'Upload replacement' }).click();
   await expect(counts).toContainText('2 awaiting criteria', { timeout: 20_000 });
@@ -68,8 +75,15 @@ test('handles CVs before active criteria, mixed uploads, replacement, and full-p
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await expect(counts).toContainText('2 ranked', { timeout: 20_000 });
+  await page.getByRole('button', { name: 'Top matches', exact: true }).click();
   await page.getByRole('searchbox', { name: 'Search applicants' }).fill('Readable.pdf');
   const rows = page.getByRole('table', { name: 'Applicant matches' }).locator('tbody').getByRole('row');
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText('100 out of 100');
+
+  await addManualApplicant(page, 'Unranked search candidate');
+  await page.getByRole('searchbox', { name: 'Search applicants' }).fill('Unranked search candidate');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('Unranked search candidate');
+  await expect(rows.first()).toContainText('No CV uploaded');
 });
