@@ -24,11 +24,11 @@ export async function activateLanguageModel(page: Page) {
 
 export async function createVacancy(page: Page, title: string, description = '') {
   await page.goto('/vacancies');
+  await page.getByRole('button', { name: 'New vacancy', exact: true }).click();
   await page.getByLabel('Vacancy title').fill(title);
   await page.getByLabel('Description (optional)').fill(description);
   await page.getByRole('button', { name: 'Create vacancy' }).click();
-  await page.getByRole('list', { name: 'Vacancy list' }).getByRole('listitem').filter({ hasText: title })
-    .getByRole('link', { name: 'Open workspace' }).click();
+  await page.getByRole('table', { name: 'Vacancy list' }).getByRole('link', { name: title, exact: true }).click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Applicants' })).toHaveAttribute('aria-selected', 'true');
 }

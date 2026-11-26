@@ -35,10 +35,11 @@ test.describe('profile review and approval flow', () => {
 
     // 2. Create a vacancy
     await page.goto('/vacancies');
+    await page.getByRole('button', { name: 'New vacancy', exact: true }).click();
     await page.getByLabel('Vacancy title').fill('Staff Data Engineer');
     await page.getByLabel('Description (optional)').fill('Role for testing CV ingestion and review.');
     await page.getByRole('button', { name: 'Create vacancy' }).click();
-    await page.getByRole('listitem').filter({ hasText: 'Staff Data Engineer' }).getByRole('link', { name: 'Open workspace' }).click();
+    await page.getByRole('table', { name: 'Vacancy list' }).getByRole('link', { name: 'Staff Data Engineer', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Staff Data Engineer' })).toBeVisible();
 
     // 3. Upload synthetic PDF CV

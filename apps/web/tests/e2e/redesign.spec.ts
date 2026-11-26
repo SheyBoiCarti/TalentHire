@@ -14,3 +14,35 @@ for (const path of ['/', '/vacancies', '/settings']) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test('vacancy creation opens on demand and restores focus to the new row', async ({ page }) => {
+  await page.goto('/vacancies');
+  await expect(page.getByLabel('Vacancy title')).toBeHidden();
+  await page.getByRole('button', { name: 'New vacancy', exact: true }).click();
+  await expect(page.getByLabel('Vacancy title')).toBeFocused();
+  await page.getByLabel('Vacancy title').fill('Unsaved vacancy');
+  await page.getByRole('button', { name: 'Close new vacancy form' }).click();
+  await page.getByRole('button', { name: 'New vacancy', exact: true }).click();
+  await expect(page.getByLabel('Vacancy title')).toHaveValue('Unsaved vacancy');
+
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click();
+  await page.getByRole('link', { name: 'New vacancy', exact: true }).click();
+  await expect(page.getByLabel('Vacancy title')).toBeFocused();
+  const table = page.getByRole('table', { name: 'Vacancy list' });
+  await expect(table).toBeVisible();
+  const form = page.getByRole('form', { name: 'New vacancy' });
+  const title = `Redesign vacancy ${Date.now()}`;
+  await form.getByLabel('Vacancy title').fill(title);
+  await page.route('**/api/v1/vacancies', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    await route.fulfill({ status: 503 });
+  });
+  await form.getByRole('button', { name: 'Create vacancy' }).click();
+  await expect(form.getByRole('alert')).toBeVisible();
+  await expect(form.getByLabel('Vacancy title')).toHaveValue(title);
+  await page.unroute('**/api/v1/vacancies');
+  await form.getByRole('button', { name: 'Create vacancy' }).click();
+  const link = table.getByRole('link', { name: title, exact: true });
+  await expect(link).toBeFocused();
+  await expect(form).toBeHidden();
+});
