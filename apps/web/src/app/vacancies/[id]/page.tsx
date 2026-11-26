@@ -272,17 +272,11 @@ export default function VacancyWorkspacePage() {
   const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
 
   return (
-    <main className="vacancy-workspace">
-      <header className="masthead">
-        <Link href="/" aria-label="TalentVector home" className="wordmark"><span className="brand-mark" aria-hidden="true">tv</span>TalentVector</Link>
-        <nav className="flex flex-wrap items-center gap-5 text-sm text-[#4c6256]" aria-label="Workspace">
-          <Link href="/vacancies">Vacancies</Link>
-          <Link href="/settings">AI settings</Link>
-        </nav>
-      </header>
-      <section className="intro">
+    <div className="vacancy-workspace">
+      <div className="breadcrumbs"><Link href="/vacancies">Vacancies</Link></div>
+      <section className="page-header">
         <h1>{data?.title ?? 'Vacancy'}</h1>
-        {data && <p className="lede">{data.status === 'open' ? 'Open vacancy' : 'Closed vacancy'}</p>}
+        {data && <p className="text-secondary">{data.status === 'open' ? 'Open vacancy' : 'Closed vacancy'}</p>}
         {vacancy.isPending && <p role="status">Loading vacancy…</p>}
         {vacancy.isError && <p role="alert">This vacancy is unavailable.</p>}
       </section>
@@ -420,6 +414,6 @@ export default function VacancyWorkspacePage() {
           </Tabs.Panel>
         </Tabs.Root>
       )}
-    </main>
+    </div>
   );
 }

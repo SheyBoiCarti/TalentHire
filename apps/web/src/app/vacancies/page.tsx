@@ -39,18 +39,11 @@ export default function VacanciesPage() {
   });
 
   return (
-    <main>
-      <header className="masthead">
-        <Link href="/" aria-label="TalentVector home" className="wordmark"><span className="brand-mark" aria-hidden="true">tv</span>TalentVector</Link>
-        <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
-          <Link href="/settings">AI settings</Link>
-          <span className="local-label"><span /> Local workspace</span>
-        </nav>
-      </header>
-      <section className="intro">
-        <p className="eyebrow">VACANCIES</p>
+    <div>
+
+      <section className="page-header">
         <h1>Requirements you can inspect</h1>
-        <p className="lede">Create a vacancy and set the weighted requirements for its applicant ranking.</p>
+        <p className="text-secondary">Create a vacancy and set the weighted requirements for its applicant ranking.</p>
       </section>
       <section className="workspace-card mb-8" aria-labelledby="create-vacancy">
         <div className="card-heading"><span className="section-index">01 / NEW VACANCY</span><span className="phase-label">Manual</span></div>
@@ -104,7 +97,6 @@ export default function VacanciesPage() {
           )}
         </div>
       </section>
-      <footer><span>Built around evidence. Guided by people.</span><span>TalentVector / Local-first</span></footer>
-    </main>
+    </div>
   );
 }

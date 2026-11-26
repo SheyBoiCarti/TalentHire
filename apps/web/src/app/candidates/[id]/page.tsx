@@ -86,32 +86,12 @@ export default function CandidateDetailPage() {
   }
 
   return (
-    <main>
-      <header className="masthead">
-        <Link href="/" aria-label="TalentVector home" className="wordmark">
-          <span className="brand-mark" aria-hidden="true">
-            tv
-          </span>
-          TalentVector
-        </Link>
-        <nav className="flex items-center gap-5 text-xs text-[#667267]" aria-label="Workspace">
-          {vacancyId ? (
-            <Link href={`/vacancies/${vacancyId}`} className="font-semibold text-[#245346]">Back to vacancy</Link>
-          ) : (
-            <Link href="/vacancies" className="font-semibold text-[#245346]">Back to vacancies</Link>
-          )}
-          <Link href="/vacancies">Vacancies</Link>
-          <Link href="/settings">AI settings</Link>
-          <span className="local-label">
-            <span /> Local workspace
-          </span>
-        </nav>
-      </header>
+    <div>
+      <div className="breadcrumbs">{vacancyId ? <Link href={`/vacancies/${vacancyId}`}>Back to vacancy</Link> : <Link href="/vacancies">Back to vacancies</Link>}</div>
 
-      <section className="intro">
-        <p className="eyebrow">CANDIDATE PROFILE</p>
+      <section className="page-header">
         <h1>{candidate?.display_name ?? 'Candidate'}</h1>
-        <p className="lede">
+        <p className="text-secondary">
           {candidate
             ? `Candidate revision ${candidate.revision} · Status: ${candidate.status}`
             : candidateQuery.isPending ? 'Loading candidate record…' : null}
@@ -197,10 +177,6 @@ export default function CandidateDetailPage() {
         </div>
       )}
 
-      <footer>
-        <span>Built around evidence. Guided by people.</span>
-        <span>TalentVector / Local-first</span>
-      </footer>
-    </main>
+    </div>
   );
 }

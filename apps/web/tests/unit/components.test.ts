@@ -4,12 +4,12 @@ import { badgeTokens, getBadgeClass } from '../../src/lib/colors';
 
 describe('colors design tokens (ISSUE-043)', () => {
   it('defines semantic badge tokens for success, info, warning, error, and neutral', () => {
-    expect(badgeTokens.success).toBe('bg-[#e9f5ed] text-[#245346] border-[#b2d9be]');
-    expect(badgeTokens.info).toBe('bg-[#eef4f0] text-[#2c5e43] border-[#bcdbc7]');
-    expect(badgeTokens.warning).toBe('bg-[#fff9e6] text-[#8a6d3b] border-[#e0cf87]');
-    expect(badgeTokens.warningSubtle).toBe('bg-[#fff2e8] text-[#a05e2d] border-[#e0b087]');
-    expect(badgeTokens.error).toBe('bg-[#fdf4ee] text-[#9e4b3e] border-[#e5c9b8]');
-    expect(badgeTokens.neutral).toBe('bg-[#f4f6f3] text-[#6e7f71] border-[#dce2d9]');
+    expect(badgeTokens.success).toBe('bg-success-soft text-success border-border');
+    expect(badgeTokens.info).toBe('bg-selected text-primary border-border');
+    expect(badgeTokens.warning).toBe('bg-warning-soft text-warning border-border');
+    expect(badgeTokens.warningSubtle).toBe('bg-warning-soft text-warning border-border');
+    expect(badgeTokens.error).toBe('bg-danger-soft text-danger border-border');
+    expect(badgeTokens.neutral).toBe('bg-muted text-secondary border-border');
   });
 
   it('getBadgeClass returns correct token or falls back to neutral', () => {
