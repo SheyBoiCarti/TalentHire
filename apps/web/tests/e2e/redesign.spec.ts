@@ -50,6 +50,10 @@ test('vacancy creation opens on demand and restores focus to the new row', async
 
 test('vacancy editing keeps overview and criteria in their own regions', async ({ page }) => {
   await createVacancy(page, `Vacancy setup ${Date.now()}`, 'Original description');
+  await expect(page.getByRole('button', { name: 'Upload CVs', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a candidate manually', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'CV upload' })).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Manual candidate intake' })).toBeHidden();
   await page.getByRole('tab', { name: 'Overview' }).click();
   const form = page.getByRole('form', { name: 'Vacancy description' });
   await expect(form).toBeVisible();

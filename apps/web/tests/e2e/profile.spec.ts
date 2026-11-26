@@ -44,12 +44,14 @@ test.describe('profile review and approval flow', () => {
 
     // 3. Upload synthetic PDF CV
     const pdfBuffer = Buffer.from(SYNTHETIC_PDF_B64, 'base64');
-    await page.locator('#cv-upload-input').setInputFiles({
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    const upload = page.getByRole('region', { name: 'CV upload' });
+    await upload.getByLabel('CV files').setInputFiles({
       name: 'alice_resume.pdf',
       mimeType: 'application/pdf',
       buffer: pdfBuffer,
     });
-    await page.getByRole('button', { name: 'Upload CVs' }).click();
+    await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
 
     // Wait for extraction, then open the separate candidate profile.
     await expect(page.getByLabel('CV processing counts')).toContainText('1 awaiting criteria', { timeout: 20_000 });

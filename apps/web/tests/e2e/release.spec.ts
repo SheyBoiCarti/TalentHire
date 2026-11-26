@@ -85,7 +85,8 @@ test.describe('local release boundary and manual recruiting', () => {
   test('pure manual recruiting operates end-to-end without any AI configuration', async ({ page }) => {
     const title = `Manual Release Role ${Date.now()}`;
     await createVacancy(page, title, 'Manual review role with no AI.');
-    await expect(page.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
+    await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await expect(page.getByRole('region', { name: 'CV upload' }).getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
     await addSkillCriterion(page, 'Systems Architecture', 'Distributed Systems');
     await page.getByRole('button', { name: 'Save criteria draft' }).click();
     await expect(page.getByText('Criteria draft saved.')).toBeVisible();
@@ -94,7 +95,7 @@ test.describe('local release boundary and manual recruiting', () => {
     await page.getByRole('tab', { name: 'Applicants' }).click();
     await addManualApplicant(page, 'Manual Candidate Alpha');
     await page.getByRole('button', { name: 'View all applicants' }).click();
-    const applicants = page.getByRole('list', { name: 'Applicant matches' });
+    const applicants = page.getByRole('table', { name: 'Applicant matches' });
     await expect(applicants.getByText('Manual Candidate Alpha')).toBeVisible();
     await expect(applicants.getByText('No CV uploaded', { exact: true })).toBeVisible();
     await page.reload();

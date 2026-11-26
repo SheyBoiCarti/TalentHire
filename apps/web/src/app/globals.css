@@ -218,3 +218,54 @@ textarea.field { padding-block: 8px; }
   .vacancy-list td { display: block; padding: 2px 0; border: 0; }
   .workspace-table .cell-label { display: inline; margin-right: 4px; font-size: 12px; font-weight: 600; color: var(--ink-secondary); }
 }
+
+.cv-file-input { min-height: 32px; }
+.cv-file-input::file-selector-button {
+  cursor: pointer;
+  min-height: 32px;
+  margin-right: 8px;
+  padding: 4px 8px;
+  border: 1px solid var(--control);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.row-check, .row-action { display: inline-flex; align-items: center; min-height: 24px; }
+.row-check { min-width: 24px; justify-content: center; cursor: pointer; }
+input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--accent); }
+.applicant-table th:first-child { width: 44px; }
+.applicant-table th:nth-child(2) { width: 60px; }
+.applicant-table th:nth-child(4) { width: 24%; }
+.applicant-table th:nth-child(5) { width: 20%; }
+.applicant-table th:last-child { width: 148px; }
+.applicant-table tbody td:first-child { padding-inline: 8px; }
+.applicant-table summary { min-height: 24px; }
+@media (max-width: 767px) {
+  .cv-file-input, .cv-file-input::file-selector-button, .row-action, .row-check, .applicant-table summary { min-height: 44px; }
+  .row-check { min-width: 44px; }
+  .applicant-table, .applicant-table tbody { display: block; }
+  .applicant-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .applicant-table tbody tr {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) minmax(76px, max-content);
+    height: auto;
+    padding: 4px 12px 12px;
+    border-top: 1px solid var(--divider);
+  }
+  .applicant-table tbody td { display: block; padding: 0; border: 0; min-width: 0; }
+  .applicant-table tbody td:first-child { padding: 0; }
+  .applicant-select { grid-area: 1 / 1; }
+  .applicant-name { grid-area: 1 / 2; padding-right: 8px !important; }
+  .applicant-actions { grid-area: 1 / 3; max-width: 104px; }
+  .applicant-rank, .applicant-score, .applicant-gaps { grid-column: 2 / -1; }
+  .applicant-rank { grid-row: 2; }
+  .applicant-score { grid-row: 3; }
+  .applicant-gaps { grid-row: 4; }
+}

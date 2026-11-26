@@ -23,7 +23,7 @@ test('keeps active criteria and manual applicants when the last draft criterion 
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await addManualApplicant(page, 'Synthetic One');
   await page.getByRole('button', { name: 'View all applicants' }).click();
-  await expect(page.getByRole('list', { name: 'Applicant matches' }).getByText('Synthetic One')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Applicant matches' }).getByText('Synthetic One')).toBeVisible();
   await page.reload();
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(active).toBeVisible();

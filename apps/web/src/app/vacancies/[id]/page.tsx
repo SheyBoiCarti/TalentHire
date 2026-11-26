@@ -163,6 +163,7 @@ export default function VacancyWorkspacePage() {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState('applicants');
   const [manual, setManual] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [descriptionMessage, setDescriptionMessage] = useState<string | null>(null);
   const [criteriaMessage, setCriteriaMessage] = useState<string | null>(null);
@@ -389,68 +390,89 @@ export default function VacancyWorkspacePage() {
           </Tabs.Panel>
 
           <Tabs.Panel value="applicants" keepMounted>
-            <div className="grid gap-5">
-              <section className="workspace-card grid gap-4 p-6" aria-labelledby="upload-title">
-                <h2 id="upload-title">Upload CVs</h2>
+            <div className="grid gap-3">
+              <div className="section-header mb-0">
+                <h2>Applicants</h2>
+                <div className="action-row">
+                  <Button type="button" variant="outline" aria-expanded={manual} aria-controls="manual-candidate" onClick={() => setManual(!manual)}>
+                    {manual ? 'Close manual intake' : 'Add a candidate manually'}
+                  </Button>
+                  <Button type="button" variant={pickerOpen ? 'outline' : 'default'} aria-expanded={pickerOpen} aria-controls="cv-upload-panel" onClick={() => setPickerOpen(!pickerOpen)}>
+                    {pickerOpen ? 'Close upload picker' : 'Upload CVs'}
+                  </Button>
+                </div>
+              </div>
+              <section id="manual-candidate" hidden={!manual} className="workspace-card workspace-section grid gap-3" aria-label="Manual candidate intake">
+                <h3>Add a candidate manually</h3>
+                {data.status === 'closed' && <p className="metadata">Reopen the vacancy to add candidates.</p>}
+                <div className="grid gap-4 md:grid-cols-2">
+                  <div className="grid content-start justify-items-start gap-2">
+                    <label className="field-label" htmlFor="attach-candidate">Candidate</label>
+                    <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0 || data.status !== 'open'}>
+                      {candidateList.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
+                    </select>
+                    {candidates.isPending && <p role="status">Loading candidates…</p>}
+                    {candidates.isError && (
+                      <div className="action-row">
+                        <p role="alert" className="feedback feedback-error">Candidate selection is unavailable.</p>
+                        <Button variant="outline" disabled={candidates.isFetching} onClick={() => candidates.refetch()}>Retry candidates</Button>
+                      </div>
+                    )}
+                    <Button type="button" variant="outline" disabled={attach.isPending || createAndAttach.isPending || activeCandidate === '' || data.status !== 'open'} onClick={() => attach.mutate(activeCandidate)}>
+                      {attach.isPending ? 'Attaching…' : 'Attach candidate'}
+                    </Button>
+                    {attach.isError && <p role="alert" className="feedback feedback-error">{attach.error.message}</p>}
+                  </div>
+                  <form
+                    className="grid content-start justify-items-start gap-2"
+                    aria-label="Create candidate"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (data.status === 'open' && newCandidate.trim() && !createAndAttach.isPending && !attach.isPending) createAndAttach.mutate();
+                    }}
+                  >
+                    <label className="field-label" htmlFor="new-candidate-name">New candidate name</label>
+                    <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} onChange={(event) => setNewCandidate(event.target.value)} disabled={data.status !== 'open'} />
+                    <Button type="submit" disabled={createAndAttach.isPending || attach.isPending || !newCandidate.trim() || data.status !== 'open'}>
+                      {createAndAttach.isPending ? 'Creating…' : 'Create and attach'}
+                    </Button>
+                    {createAndAttach.isError && <p role="alert" className="feedback feedback-error">{createAndAttach.error.message}</p>}
+                  </form>
+                </div>
+                {manualMessage && <p role="status" className="feedback feedback-success">{manualMessage}</p>}
+              </section>
+
+              <UploadPanel
+                vacancyId={vacancyId} disabled={data.status !== 'open'} llmReady={settings.data?.llm.ready === true}
+                pickerOpen={pickerOpen}
+                onUploadSuccess={() => {
+                  void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
+                  void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+                }}
+              >
                 {demo.data?.vacancy_id === vacancyId && (
-                  <details className="text-sm">
-                    <summary className="cursor-pointer font-medium">Synthetic demo CVs</summary>
+                  <details>
+                    <summary className="min-h-8 font-medium">Synthetic demo CVs</summary>
                     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                       {demo.data.cv_filenames.map((filename) => (
                         <li key={filename}>
-                          <a className="text-primary underline" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>{filename}</a>
+                          <a className="text-link inline-flex items-center max-md:min-h-11" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>{filename}</a>
                         </li>
                       ))}
                     </ul>
                   </details>
                 )}
-                <UploadPanel
-                  vacancyId={vacancyId} disabled={data.status !== 'open'} llmReady={settings.data?.llm.ready === true}
-                  onUploadSuccess={() => {
-                    void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
-                    void queryClient.invalidateQueries({ queryKey: ['candidates'] });
-                  }}
-                />
-              </section>
+              </UploadPanel>
+
               <RankingWorkspace
                 vacancyId={vacancyId} closed={data.status === 'closed'} enabled={tab === 'applicants'}
                 onSetCriteria={() => setTab('criteria')}
               />
-              <details className="workspace-card p-6" onToggle={(event) => setManual(event.currentTarget.open)}>
-                <summary className="cursor-pointer font-medium">Add a candidate manually</summary>
-              <div className="mt-4 grid gap-4 md:grid-cols-2">
-                <div className="grid gap-1">
-                  <label className="field-label" htmlFor="attach-candidate">Candidate</label>
-                  <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0}>
-                    {candidateList.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
-                  </select>
-                  {candidates.isPending && <p role="status">Loading candidates…</p>}
-                  {candidates.isError && <p role="alert">Candidate selection is unavailable.</p>}
-                  <Button type="button" variant="outline" disabled={attach.isPending || activeCandidate === '' || data.status !== 'open'} onClick={() => attach.mutate(activeCandidate)}>Attach candidate</Button>
-                </div>
-                <form
-                  className="grid gap-1"
-                  aria-label="Create candidate"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (data.status === 'open' && newCandidate.trim() !== '' && !createAndAttach.isPending) createAndAttach.mutate();
-                  }}
-                >
-                  <label className="field-label" htmlFor="new-candidate-name">New candidate name</label>
-                  <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} onChange={(event) => setNewCandidate(event.target.value)} />
-                  <Button type="submit" disabled={createAndAttach.isPending || newCandidate.trim() === '' || data.status !== 'open'}>Create and attach</Button>
-                </form>
-              </div>
-
-                {manualMessage && <p role="status" className="feedback feedback-success mt-3">{manualMessage}</p>}
-                {attach.isError && <p role="alert" className="feedback feedback-error mt-3">{attach.error.message}</p>}
-                {createAndAttach.isError && <p role="alert" className="feedback feedback-error mt-3">{createAndAttach.error.message}</p>}
-              </details>
             </div>
           </Tabs.Panel>
 
           <Tabs.Panel value="shortlist">
-            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist />
+            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist onOpenApplicants={() => setTab('applicants')} />
           </Tabs.Panel>
         </Tabs.Root>
       )}
