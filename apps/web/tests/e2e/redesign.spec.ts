@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { createVacancy } from './ranking-helpers';
 
 for (const path of ['/', '/vacancies', '/settings']) {
   test(`workspace landmarks and keyboard entry on ${path}`, async ({ page }) => {
@@ -45,4 +46,25 @@ test('vacancy creation opens on demand and restores focus to the new row', async
   const link = table.getByRole('link', { name: title, exact: true });
   await expect(link).toBeFocused();
   await expect(form).toBeHidden();
+});
+
+test('vacancy editing keeps overview and criteria in their own regions', async ({ page }) => {
+  await createVacancy(page, `Vacancy setup ${Date.now()}`, 'Original description');
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  const form = page.getByRole('form', { name: 'Vacancy description' });
+  await expect(form).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Applicant progress' })).toBeVisible();
+  await form.getByLabel('Description', { exact: true }).fill('Revised description');
+  await page.getByRole('tab', { name: 'Criteria' }).click();
+  await expect(page.getByRole('region', { name: 'Suggestions from job description' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Active criteria' })).toContainText('No active criteria');
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await expect(form.getByLabel('Description', { exact: true })).toHaveValue('Revised description');
+  await form.getByRole('button', { name: 'Save description' }).click();
+  await expect(form.getByText('Vacancy saved.')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await form.getByRole('button', { name: 'Close vacancy' }).click();
+  await expect(form.getByText('Vacancy closed.')).toBeVisible();
+  await form.getByRole('button', { name: 'Reopen vacancy' }).click();
+  await expect(form.getByText('Vacancy reopened.')).toBeVisible();
 });

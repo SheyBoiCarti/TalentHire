@@ -15,6 +15,7 @@ test('keeps active criteria and manual applicants when the last draft criterion 
   await page.getByRole('button', { name: 'Remove criterion 1' }).click();
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add a criterion' })).toBeVisible();
+  await expect(active).toBeVisible();
   await page.getByRole('button', { name: 'Save criteria draft' }).click();
   await expect(page.getByText('Criteria draft saved.')).toBeVisible();
   await expect(active).toBeVisible();
@@ -85,4 +86,26 @@ test('adds suggestions once, dismisses individual suggestions, and preserves the
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeEnabled();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
+});
+
+test('blocks suggestions copied before a description revision', async ({ page }) => {
+  await activateLanguageModel(page);
+  await createVacancy(page, `Revised suggested role ${Date.now()}`, 'SQL development experience required.');
+  await page.getByRole('tab', { name: 'Criteria' }).click();
+  await page.getByRole('button', { name: 'Suggest criteria' }).click();
+  const add = page.getByRole('button', { name: 'Add SQL', exact: true });
+  await expect(add).toBeVisible({ timeout: 20_000 });
+  await add.click();
+  await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
+
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByLabel('Description', { exact: true }).fill('Python development experience required.');
+  await page.getByRole('button', { name: 'Save description' }).click();
+  await expect(page.getByText('Vacancy saved.')).toBeVisible();
+  await page.getByRole('tab', { name: 'Criteria' }).click();
+  await expect(add).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Save criteria draft' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Remove outdated suggestions' }).click();
+  await expect(page.getByLabel('Criterion 1 name')).toHaveCount(0);
 });

@@ -21,7 +21,7 @@ type SettingsRead = components['schemas']['SettingsRead'];
 type DemoRead = components['schemas']['DemoRead'];
 type Criterion = CriteriaRead['criteria'][number];
 
-const inputClass = 'w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-sm outline-none focus:border-[#53816e]';
+const inputClass = 'w-full rounded-md border border-border bg-surface px-3 py-2 text-sm outline-none focus:border-border';
 
 function isConflict(failure: unknown): boolean {
   return failure instanceof ApiError && failure.code === 'stale_revision';
@@ -31,15 +31,16 @@ function VacancyDescriptionForm({
   vacancy,
   onConflict,
   onSaved,
+  savedMessage,
 }: {
   vacancy: VacancyRead;
   onConflict: () => void;
-  onSaved?: (msg: string) => void;
+  onSaved: (msg: string | null) => void;
+  savedMessage: string | null;
 }) {
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(vacancy.title);
   const [description, setDescription] = useState(vacancy.description);
-  const [message, setMessage] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () =>
       request<VacancyRead>(`/vacancies/${vacancy.id}`, {
@@ -47,19 +48,15 @@ function VacancyDescriptionForm({
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ title, description, expected_revision: vacancy.revision }),
       }),
+    onMutate: () => onSaved(null),
     onSuccess: (updated) => {
       queryClient.setQueryData(['vacancy', vacancy.id], updated);
-      if (onSaved) {
-        onSaved('Vacancy saved.');
-      } else {
-        setMessage('Vacancy saved.');
-      }
+      onSaved('Vacancy saved.');
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       void queryClient.invalidateQueries({ queryKey: ['vacancy-suggestions', vacancy.id] });
     },
     onError: (failure) => {
       if (isConflict(failure)) onConflict();
-      setMessage(failure instanceof ApiError ? failure.message : 'Saving the vacancy failed.');
     },
   });
   const changeStatus = useMutation({
@@ -75,17 +72,15 @@ function VacancyDescriptionForm({
     onSuccess: (updated) => {
       queryClient.setQueryData(['vacancy', vacancy.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
-      setMessage(updated.status === 'open' ? 'Vacancy reopened.' : 'Vacancy closed.');
     },
     onError: (failure) => {
       if (isConflict(failure)) onConflict();
-      setMessage(failure instanceof ApiError ? failure.message : 'Changing vacancy status failed.');
     },
   });
   const busy = save.isPending || changeStatus.isPending;
   return (
     <form
-      className="grid gap-4 p-6"
+      className="grid gap-3"
       aria-label="Vacancy description"
       onSubmit={(event) => {
         event.preventDefault();
@@ -93,16 +88,23 @@ function VacancyDescriptionForm({
       }}
     >
       <div className="grid gap-1">
-        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-title">Vacancy title</label>
+        <label className="field-label" htmlFor="detail-title">Vacancy title</label>
         <input id="detail-title" className={inputClass} value={title} maxLength={200} disabled={busy} onChange={(event) => setTitle(event.target.value)} required />
       </div>
       <div className="grid gap-1">
-        <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="detail-description">Description</label>
+        <label className="field-label" htmlFor="detail-description">Description</label>
         <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
-        <p className="text-xs text-[#68746a]">Apply any changes to ranking requirements on the Criteria tab.</p>
+        <p className="text-xs text-secondary">Apply any changes to ranking requirements on the Criteria tab.</p>
       </div>
-      {message && <p role="status" className="text-sm text-[#345b43]">{message}</p>}
-      <div className="flex flex-wrap gap-3">
+      {savedMessage && <p role="status" className="feedback feedback-success">{savedMessage}</p>}
+      {save.isError && <p role="alert" className="feedback feedback-error">{save.error.message}</p>}
+      {changeStatus.isSuccess && (
+        <p role="status" className="feedback feedback-success">
+          {changeStatus.data.status === 'open' ? 'Vacancy reopened.' : 'Vacancy closed.'}
+        </p>
+      )}
+      {changeStatus.isError && <p role="alert" className="feedback feedback-error">{changeStatus.error.message}</p>}
+      <div className="action-row">
         <Button
           type="submit"
           aria-label="Save description"
@@ -120,7 +122,7 @@ function VacancyDescriptionForm({
             }
           }}
         >
-          {vacancy.status === 'open' ? 'Close vacancy' : 'Reopen vacancy'}
+          {changeStatus.isPending ? 'Updating status…' : vacancy.status === 'open' ? 'Close vacancy' : 'Reopen vacancy'}
         </Button>
       </div>
     </form>
@@ -162,7 +164,9 @@ export default function VacancyWorkspacePage() {
   const [tab, setTab] = useState('applicants');
   const [manual, setManual] = useState(false);
   const [conflict, setConflict] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
+  const [descriptionMessage, setDescriptionMessage] = useState<string | null>(null);
+  const [criteriaMessage, setCriteriaMessage] = useState<string | null>(null);
+  const [manualMessage, setManualMessage] = useState<string | null>(null);
   const [selectedCandidate, setSelectedCandidate] = useState('');
   const [newCandidate, setNewCandidate] = useState('');
   const [populatedProposals, setPopulatedProposals] = useState<ProposedCriterion[] | null>(null);
@@ -195,16 +199,16 @@ export default function VacancyWorkspacePage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ criteria, expected_revision: expectedRevision }),
       }),
+    onMutate: () => setCriteriaMessage(null),
     onSuccess: async () => {
       setConflict(false);
       setPopulatedProposals(null);
-      setMessage('Criteria draft saved.');
+      setCriteriaMessage('Criteria draft saved.');
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
-      setMessage(failure instanceof ApiError ? failure.message : 'Saving the criteria draft failed.');
     },
   });
 
@@ -215,17 +219,17 @@ export default function VacancyWorkspacePage() {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ criteria, expected_revision: expectedRevision }),
       }),
+    onMutate: () => setCriteriaMessage(null),
     onSuccess: async () => {
       setConflict(false);
       setPopulatedProposals(null);
-      setMessage('Criteria are active. Ranking updates automatically.');
+      setCriteriaMessage('Criteria are active. Ranking updates automatically.');
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
-      setMessage(failure instanceof ApiError ? failure.message : 'Applying the criteria failed.');
     },
   });
 
@@ -237,12 +241,11 @@ export default function VacancyWorkspacePage() {
         body: JSON.stringify({ candidate_id: candidateId }),
       }),
     onSuccess: () => {
-      setMessage('Candidate attached to this vacancy.');
+      setManualMessage('Candidate attached to this vacancy.');
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
     },
-    onError: (failure) =>
-      setMessage(failure instanceof ApiError ? failure.message : 'Attaching the candidate failed.'),
+    onMutate: () => setManualMessage(null),
   });
 
   const createAndAttach = useMutation({
@@ -255,12 +258,11 @@ export default function VacancyWorkspacePage() {
     onSuccess: (application) => {
       setNewCandidate('');
       setSelectedCandidate(application.candidate_id);
-      setMessage('Candidate created and attached to this vacancy.');
+      setManualMessage('Candidate created and attached to this vacancy.');
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
     },
-    onError: (failure) =>
-      setMessage(failure instanceof ApiError ? failure.message : 'Creating and attaching the candidate failed.'),
+    onMutate: () => setManualMessage(null),
   });
 
   const data = vacancy.data;
@@ -274,54 +276,81 @@ export default function VacancyWorkspacePage() {
   return (
     <div className="vacancy-workspace">
       <div className="breadcrumbs"><Link href="/vacancies">Vacancies</Link></div>
-      <section className="page-header">
+      <header className="page-header">
         <h1>{data?.title ?? 'Vacancy'}</h1>
-        {data && <p className="text-secondary">{data.status === 'open' ? 'Open vacancy' : 'Closed vacancy'}</p>}
-        {vacancy.isPending && <p role="status">Loading vacancy…</p>}
-        {vacancy.isError && <p role="alert">This vacancy is unavailable.</p>}
-      </section>
-      {conflict && (
-        <p role="alert" className="mb-4 rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-4 text-sm text-[#9e4b3e]">
-          This vacancy changed. Reload the latest version before saving.
-          <button type="button" className="ml-2 underline" onClick={() => location.reload()}>Reload</button>
-        </p>
+        {data && (
+          <span className={`badge ${data.status === 'open' ? 'bg-success-soft text-success' : 'bg-muted text-secondary'}`}>
+            {data.status === 'open' ? 'Open' : 'Closed'}
+          </span>
+        )}
+      </header>
+      {!data && vacancy.isPending && <p role="status" className="feedback">Loading vacancy…</p>}
+      {vacancy.isError && (
+        <div className="action-row mb-4">
+          {vacancy.error instanceof ApiError && vacancy.error.status === 404 ? (
+            <>
+              <p role="alert" className="feedback feedback-error">This vacancy is unavailable.</p>
+              <Link href="/vacancies" className="text-link">Return to vacancies</Link>
+            </>
+          ) : (
+            <>
+              <p role="alert" className="feedback feedback-error">The vacancy could not be loaded.</p>
+              <Button variant="outline" disabled={vacancy.isFetching} onClick={() => vacancy.refetch()}>Retry vacancy</Button>
+            </>
+          )}
+        </div>
       )}
-      {message && <p role="status" className="mb-4 text-sm text-[#345b43]">{message}</p>}
+      {conflict && (
+        <div className="action-row mb-4">
+          <p role="alert" className="feedback feedback-error">This vacancy changed. Reload the latest version before saving.</p>
+          <Button variant="outline" onClick={() => location.reload()}>Reload</Button>
+        </div>
+      )}
       {data && (
         <Tabs.Root value={tab} onValueChange={(value) => { if (typeof value === 'string') setTab(value); }}>
-          <Tabs.List aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-[#dce3d9]">
+          <Tabs.List aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-border">
             {['Overview', 'Criteria', 'Applicants', 'Shortlist'].map((name) => (
               <Tabs.Tab className="vacancy-tab" key={name} value={name.toLowerCase()}>{name}</Tabs.Tab>
             ))}
           </Tabs.List>
 
-          <Tabs.Panel value="overview" className="grid gap-5">
-            <section className="workspace-card grid gap-3 p-6" aria-labelledby="overview-progress">
-              <h2 id="overview-progress">Applicant progress</h2>
-              {overview.data && <RankingProgress ranking={overview.data} />}
-              {overview.isPending && <p role="status">Loading progress…</p>}
-              {overview.isError && <p role="alert">Applicant progress could not be loaded.</p>}
-              <div className="flex flex-wrap gap-2">
-                {data.status === 'open' && !data.active_criteria && <Button onClick={() => setTab('criteria')}>Set criteria to start ranking</Button>}
-                <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => setTab('applicants')}>
-                  {data.active_criteria ? 'View applicants' : 'Open applicants'}
-                </Button>
-              </div>
-            </section>
-            <section className="workspace-card" aria-labelledby="description-title">
-              <h2 id="description-title" className="px-6 pt-6">Job description</h2>
-              <VacancyDescriptionForm key={JSON.stringify([data.id, data.title, data.description_revision])} vacancy={data} onConflict={() => setConflict(true)} />
-            </section>
+          <Tabs.Panel value="overview" keepMounted>
+            <div className="workspace-split">
+              <section className="workspace-card workspace-section grid gap-3" aria-labelledby="description-title">
+                <h2 id="description-title">Job description</h2>
+                <VacancyDescriptionForm
+                  key={JSON.stringify([data.id, data.title, data.description_revision])}
+                  vacancy={data}
+                  onConflict={() => setConflict(true)}
+                  onSaved={setDescriptionMessage}
+                  savedMessage={descriptionMessage}
+                />
+              </section>
+              <section className="workspace-card workspace-section grid gap-3" aria-labelledby="overview-progress">
+                <h2 id="overview-progress">Applicant progress</h2>
+                {overview.data && <RankingProgress ranking={overview.data} />}
+                {overview.isPending && <p role="status">Loading progress…</p>}
+                {overview.isError && (
+                  <div className="grid justify-items-start gap-2">
+                    <p role="alert" className="feedback feedback-error">Applicant progress could not be loaded.</p>
+                    <Button variant="outline" disabled={overview.isFetching} onClick={() => overview.refetch()}>Retry progress</Button>
+                  </div>
+                )}
+                <div className="action-row">
+                  {data.status === 'open' && !data.active_criteria && <Button onClick={() => setTab('criteria')}>Set criteria to start ranking</Button>}
+                  <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => setTab('applicants')}>
+                    {data.active_criteria ? 'View applicants' : 'Open applicants'}
+                  </Button>
+                </div>
+              </section>
+            </div>
           </Tabs.Panel>
 
           <Tabs.Panel value="criteria" keepMounted>
-            <div className="grid gap-5">
-              <section className="workspace-card grid gap-5 p-6" aria-labelledby="criteria-draft-title">
+            <div className="workspace-split criteria-split">
+              <section className="workspace-card workspace-section grid gap-3" aria-labelledby="criteria-draft-title">
                 <h2 id="criteria-draft-title">Criteria draft</h2>
-                <CriteriaSuggestions
-                  vacancyId={vacancyId} description={data.description} descriptionRevision={data.description_revision}
-                  disabled={data.status !== 'open'} unconfigured={!settings.data?.llm.ready} onCopyToEditor={setPopulatedProposals}
-                />
+                {data.status === 'closed' && <p className="metadata">Reopen the vacancy to edit or activate criteria.</p>}
                 <CriteriaEditor
                   key={editorKey} initial={draftCriteria} expectedRevision={data.revision}
                   disabled={data.status !== 'open'} saving={saveDraft.isPending || approve.isPending} error={null}
@@ -330,24 +359,32 @@ export default function VacancyWorkspacePage() {
                   descriptionRevision={data.description_revision} populatedProposals={populatedProposals}
                   onPopulatedProposalsConsumed={() => setPopulatedProposals(null)}
                 />
+                {criteriaMessage && <p role="status" className="feedback feedback-success">{criteriaMessage}</p>}
               </section>
 
-              <section className="workspace-card grid gap-3 p-6" aria-labelledby="active-criteria">
-                <h2 id="active-criteria">Active criteria{data.active_criteria ? ` · Version ${data.active_criteria.ordinal}` : ''}</h2>
-                {data.active_criteria ? (
-                  <ul className="grid gap-2">
-                    {data.active_criteria.criteria.map((criterion) => (
-                      <li key={criterion.id} className="flex flex-wrap items-start justify-between gap-x-5 gap-y-1 border-t border-[#e9ede5] py-3 text-sm">
-                        <div className="min-w-0">
+              <div className="grid gap-4">
+                <section className="workspace-card workspace-section grid gap-3" aria-labelledby="active-criteria">
+                  <h2 id="active-criteria">Active criteria{data.active_criteria ? ` · Version ${data.active_criteria.ordinal}` : ''}</h2>
+                  {data.active_criteria ? (
+                    <ul className="divide-y divide-border border-t border-border">
+                      {data.active_criteria.criteria.map((criterion) => (
+                        <li key={criterion.id} className="grid gap-1 py-2">
                           <strong>{criterion.name}</strong>
-                          <p className="text-[#4c6256]">{criterionSummary(criterion)}</p>
-                        </div>
-                        <span>{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {criterion.weight} points</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p>Apply a draft to start ranking CVs.</p>}
-              </section>
+                          <p className="text-secondary">{criterionSummary(criterion)}</p>
+                          <p className="metadata">{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {criterion.weight} points</p>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="text-secondary">No active criteria. Apply a draft to start ranking CVs.</p>}
+                </section>
+                <section className="workspace-card workspace-section grid gap-3" aria-labelledby="suggestions-title">
+                  <h2 id="suggestions-title">Suggestions from job description</h2>
+                  <CriteriaSuggestions
+                    vacancyId={vacancyId} description={data.description} descriptionRevision={data.description_revision}
+                    disabled={data.status !== 'open'} unconfigured={!settings.data?.llm.ready} onCopyToEditor={setPopulatedProposals}
+                  />
+                </section>
+              </div>
             </div>
           </Tabs.Panel>
 
@@ -361,7 +398,7 @@ export default function VacancyWorkspacePage() {
                     <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
                       {demo.data.cv_filenames.map((filename) => (
                         <li key={filename}>
-                          <a className="text-[#245346] underline" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>{filename}</a>
+                          <a className="text-primary underline" href={`/api/v1/demo/software-engineer/cvs/${encodeURIComponent(filename)}`} download>{filename}</a>
                         </li>
                       ))}
                     </ul>
@@ -383,7 +420,7 @@ export default function VacancyWorkspacePage() {
                 <summary className="cursor-pointer font-medium">Add a candidate manually</summary>
               <div className="mt-4 grid gap-4 md:grid-cols-2">
                 <div className="grid gap-1">
-                  <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="attach-candidate">Candidate</label>
+                  <label className="field-label" htmlFor="attach-candidate">Candidate</label>
                   <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0}>
                     {candidateList.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
                   </select>
@@ -399,12 +436,15 @@ export default function VacancyWorkspacePage() {
                     if (data.status === 'open' && newCandidate.trim() !== '' && !createAndAttach.isPending) createAndAttach.mutate();
                   }}
                 >
-                  <label className="text-xs font-semibold text-[#6e7f71]" htmlFor="new-candidate-name">New candidate name</label>
+                  <label className="field-label" htmlFor="new-candidate-name">New candidate name</label>
                   <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} onChange={(event) => setNewCandidate(event.target.value)} />
                   <Button type="submit" disabled={createAndAttach.isPending || newCandidate.trim() === '' || data.status !== 'open'}>Create and attach</Button>
                 </form>
               </div>
 
+                {manualMessage && <p role="status" className="feedback feedback-success mt-3">{manualMessage}</p>}
+                {attach.isError && <p role="alert" className="feedback feedback-error mt-3">{attach.error.message}</p>}
+                {createAndAttach.isError && <p role="alert" className="feedback feedback-error mt-3">{createAndAttach.error.message}</p>}
               </details>
             </div>
           </Tabs.Panel>
