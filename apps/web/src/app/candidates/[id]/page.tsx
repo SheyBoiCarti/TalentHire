@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
+import { Button } from '@/components/ui/button';
 import { ProfileReview } from '@/components/profile-review';
 import { ApiError, request } from '@/lib/api';
 
@@ -85,98 +86,112 @@ export default function CandidateDetailPage() {
     }
   }
 
+  const missing = candidateQuery.error instanceof ApiError && candidateQuery.error.status === 404;
+  const canReview = candidate?.status === 'active' && !deleting && !deletionFailed && deletionStatus !== 'succeeded';
+
   return (
-    <div>
-      <div className="breadcrumbs">{vacancyId ? <Link href={`/vacancies/${vacancyId}`}>Back to vacancy</Link> : <Link href="/vacancies">Back to vacancies</Link>}</div>
-
-      <section className="page-header">
-        <h1>{candidate?.display_name ?? 'Candidate'}</h1>
-        <p className="text-secondary">
-          {candidate
-            ? `Candidate revision ${candidate.revision} · Status: ${candidate.status}`
-            : candidateQuery.isPending ? 'Loading candidate record…' : null}
-        </p>
-      </section>
-
-      {candidateQuery.isError && (
-        <section className="workspace-card mb-6">
-          <p role="alert" className="p-6 text-sm text-[#9e4b3e]">
-            Candidate not found or unavailable.
+    <>
+      <div className="breadcrumbs">
+        {vacancyId ? <Link href={`/vacancies/${vacancyId}`}>Back to vacancy</Link> : <Link href="/vacancies">Back to vacancies</Link>}
+      </div>
+      <header className="page-header">
+        <h1 data-testid="candidate-display-name">{candidate?.display_name ?? 'Candidate'}</h1>
+      </header>
+      {!candidate && candidateQuery.isPending && <p role="status" className="feedback">Loading candidate record…</p>}
+      {candidateQuery.isError && deletionStatus !== 'succeeded' && (
+        <div className="action-row mb-4">
+          <p role="alert" className="feedback feedback-error">
+            {missing ? 'This candidate is unavailable.' : 'The candidate could not be loaded.'}
           </p>
-        </section>
+          {!missing && <Button variant="outline" disabled={candidateQuery.isFetching} onClick={() => candidateQuery.refetch()}>Retry candidate</Button>}
+        </div>
+      )}
+
+      {candidate && canReview && (
+        <div className="workspace-split">
+          <section className="workspace-card workspace-section grid gap-3" aria-labelledby="profile-review-title">
+            <h2 id="profile-review-title">Profile review</h2>
+            {profileQuery.isError && (
+              <div className="action-row">
+                <p role="alert" className="feedback feedback-error">Could not load the candidate profile.</p>
+                <Button variant="outline" disabled={profileQuery.isFetching} onClick={() => profileQuery.refetch()}>Retry loading profile</Button>
+              </div>
+            )}
+            {profileQuery.isPending && <p role="status">Loading profile…</p>}
+            {profileQuery.data !== undefined && (
+              <ProfileReview
+                candidate={candidate}
+                initialProfile={profile}
+                onProfileUpdated={(updated) => {
+                  queryClient.setQueryData(['profile', candidateId], updated);
+                  void queryClient.invalidateQueries({ queryKey: ['candidate', candidateId] });
+                }}
+              />
+            )}
+          </section>
+
+          <div className="grid gap-4">
+            {links.isError && (
+              <div className="action-row">
+                <p role="alert" className="feedback feedback-error">CVs and vacancy links could not be loaded.</p>
+                <Button variant="outline" disabled={links.isFetching} onClick={() => links.refetch()}>Retry links</Button>
+              </div>
+            )}
+            {links.isPending && <p role="status" className="feedback">Loading original CVs and vacancies…</p>}
+            <section className="workspace-card workspace-section grid gap-2" aria-labelledby="original-cvs-title">
+              <h2 id="original-cvs-title">Original CVs</h2>
+              {links.data?.documents.length === 0 && <p className="text-secondary">No CV uploaded.</p>}
+              {!!links.data?.documents.length && (
+                <ul className="divide-y divide-border">
+                  {links.data.documents.map((document) => (
+                    <li key={document.id} className="py-1">
+                      <a className="row-action text-link" href={`/api/v1/documents/${document.id}/content`} download>{document.filename}</a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="workspace-card workspace-section grid gap-2" aria-labelledby="candidate-vacancies-title">
+              <h2 id="candidate-vacancies-title">Vacancies</h2>
+              {links.data?.vacancies.length === 0 && <p className="text-secondary">No linked vacancies.</p>}
+              {!!links.data?.vacancies.length && (
+                <ul className="divide-y divide-border">
+                  {links.data.vacancies.map((vacancy) => (
+                    <li key={vacancy.id} className="py-1">
+                      <Link className="row-action text-link" href={`/vacancies/${vacancy.id}`}>{vacancy.title}</Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        </div>
       )}
 
       {candidate && deletionStatus !== 'succeeded' && (
-        <section id="candidate-removal" className="workspace-card mb-6 p-6" aria-label="Candidate removal">
-          <button
-            type="button"
-            className="rounded border border-[#9e4b3e] px-3 py-2 text-sm font-semibold text-[#9e4b3e] disabled:opacity-60"
-            disabled={deleting}
-            onClick={removeCandidate}
-          >
+        <section className="workspace-card workspace-section mt-4 grid justify-items-start gap-2" aria-labelledby="candidate-removal-title">
+          <h2 id="candidate-removal-title">Candidate removal</h2>
+          <Button type="button" variant="destructive" disabled={deleting} onClick={removeCandidate}>
             {deleting ? 'Removing candidate…' : deletionFailed || candidate.status === 'deleting'
               ? 'Resume candidate removal'
               : 'Permanently delete candidate'}
-          </button>
-          {deleting && <p role="status" className="mt-3 text-sm">Candidate removal is in progress.</p>}
+          </Button>
+          {deleting && <p role="status" className="metadata">Candidate removal is in progress.</p>}
           {(deletion.error || deletionFailed) && (
-            <p role="alert" className="mt-3 text-sm text-[#9e4b3e]">
+            <p role="alert" className="feedback feedback-error">
               {deletion.error instanceof ApiError
                 ? deletion.error.message
                 : `Candidate removal could not finish${deletionJob.data?.safe_error ? ` (${deletionJob.data.safe_error})` : ''}.`}
             </p>
           )}
+          {deletionJob.isError && (
+            <div className="action-row">
+              <p role="alert" className="feedback feedback-error">Candidate removal status could not be loaded.</p>
+              <Button variant="outline" disabled={deletionJob.isFetching} onClick={() => deletionJob.refetch()}>Retry status</Button>
+            </div>
+          )}
         </section>
       )}
-
-      {candidate && !deleting && !deletionFailed && candidate.status !== 'deleting' && deletionStatus !== 'succeeded' && (
-        <div className="mb-20 grid gap-5">
-          {links.isError && <p role="alert">CVs and vacancy links could not be loaded.</p>}
-          {links.data && (links.data.documents.length > 0 || links.data.vacancies.length > 0) && (
-            <section className="workspace-card grid gap-3 p-6" aria-label="Candidate CVs and vacancies">
-              {links.data.documents.length > 0 && <div>
-                <h2>Original CVs</h2>
-                <ul className="grid gap-1 text-sm">
-                  {links.data.documents.map((document) => <li key={document.id}>
-                    <a className="text-[#245346] underline" href={`/api/v1/documents/${document.id}/content`} download>{document.filename}</a>
-                  </li>)}
-                </ul>
-              </div>}
-              {links.data.vacancies.length > 0 && <div>
-                <h2>Vacancies</h2>
-                <ul className="grid gap-1 text-sm">
-                  {links.data.vacancies.map((vacancy) => <li key={vacancy.id}>
-                    <Link className="text-[#245346] underline" href={`/vacancies/${vacancy.id}`}>{vacancy.title}</Link>
-                  </li>)}
-                </ul>
-              </div>}
-            </section>
-          )}
-          <details className="workspace-card p-6">
-            <summary className="mb-4 cursor-pointer font-medium">Profile review and history</summary>
-          {profileQuery.isError ? (
-            <section className="workspace-card grid justify-items-start gap-2 p-6">
-              <p role="alert">Could not load the candidate profile.</p>
-              <button type="button" className="underline" disabled={profileQuery.isFetching} onClick={() => void profileQuery.refetch()}>
-                Retry loading profile
-              </button>
-            </section>
-          ) : profileQuery.isPending ? (
-            <p role="status">Loading profile…</p>
-          ) : (
-            <ProfileReview
-              candidate={candidate}
-              initialProfile={profile}
-              onProfileUpdated={(updated) => {
-                queryClient.setQueryData(['profile', candidateId], updated);
-                void queryClient.invalidateQueries({ queryKey: ['candidate', candidateId] });
-              }}
-            />
-          )}
-          </details>
-        </div>
-      )}
-
-    </div>
+    </>
   );
 }
