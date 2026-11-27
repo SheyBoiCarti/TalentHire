@@ -1,16 +1,19 @@
 'use client';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useRef, useState } from 'react';
 import { Tabs } from '@base-ui/react/tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
-import { Button } from '@/components/ui/button';
+import { Plus, Upload } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { WorkspacePage } from '@/components/workspace-page';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { UploadPanel } from '@/components/upload-panel';
 import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
+import { readVacancyLocation, vacancyHref, type VacancyTab } from '@/lib/vacancy-location';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type CriteriaRead = components['schemas']['CriteriaRead'];
@@ -157,15 +160,29 @@ function skillSummary(config: { skill: string; alternative_skills?: string[] }):
   return [config.skill, ...(config.alternative_skills ?? [])].join(' or ');
 }
 
-export default function VacancyWorkspacePage() {
+function VacancyWorkspaceContent() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const searchParams = useSearchParams();
   const vacancyId = params.id;
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState('applicants');
+
+  const vacancyLocation = readVacancyLocation(searchParams);
+  const tab = vacancyLocation.tab;
+
   const tabList = useRef<HTMLDivElement>(null);
-  function openTab(next: 'applicants' | 'criteria') {
-    setTab(next);
-    tabList.current?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
+  const applicantsHeadingRef = useRef<HTMLHeadingElement>(null);
+  const uploadButtonRef = useRef<HTMLButtonElement>(null);
+
+  function setTab(next: VacancyTab) {
+    router.replace(vacancyHref(vacancyId, { tab: next }), { scroll: false });
+  }
+
+  function openTab(next: VacancyTab) {
+    router.replace(vacancyHref(vacancyId, { tab: next }), { scroll: false });
+    requestAnimationFrame(() => {
+      tabList.current?.querySelector<HTMLButtonElement>(`[data-tab="${next}"]`)?.focus();
+    });
   }
   const [manual, setManual] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -280,23 +297,23 @@ export default function VacancyWorkspacePage() {
   const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
 
   return (
-    <div className="vacancy-workspace">
-      <div className="breadcrumbs"><Link href="/vacancies">Vacancies</Link></div>
-      <header className="page-header">
-        <h1>{data?.title ?? 'Vacancy'}</h1>
-        {data && (
-          <span className={`badge ${data.status === 'open' ? 'bg-success-soft text-success' : 'bg-muted text-secondary'}`}>
-            {data.status === 'open' ? 'Open' : 'Closed'}
-          </span>
-        )}
-      </header>
+    <WorkspacePage breadcrumbs={[{ label: 'Vacancies', href: '/vacancies' }, { label: data?.title ?? 'Vacancy' }]}>
+      <div className="vacancy-workspace">
+        <header className="page-header">
+          <h1 className="min-w-0 [overflow-wrap:anywhere]">{data?.title ?? 'Vacancy'}</h1>
+          {data && (
+            <span className={`text-xs ${data.status === 'open' ? 'font-medium text-foreground' : 'text-secondary'}`}>
+              {data.status === 'open' ? 'Open' : 'Closed'}
+            </span>
+          )}
+        </header>
       {!data && vacancy.isPending && <p role="status" className="feedback">Loading vacancy…</p>}
       {vacancy.isError && (
         <div className="action-row mb-4">
           {vacancy.error instanceof ApiError && vacancy.error.status === 404 ? (
             <>
               <p role="alert" className="feedback feedback-error">This vacancy is unavailable.</p>
-              <Link href="/vacancies" className="text-link">Return to vacancies</Link>
+              <Link href="/vacancies" className="text-link inline-flex items-center max-md:min-h-11">Return to vacancies</Link>
             </>
           ) : (
             <>
@@ -309,11 +326,11 @@ export default function VacancyWorkspacePage() {
       {conflict && (
         <div className="action-row mb-4">
           <p role="alert" className="feedback feedback-error">This vacancy changed. Reload the latest version before saving.</p>
-          <Button variant="outline" onClick={() => location.reload()}>Reload</Button>
+          <Button variant="outline" onClick={() => window.location.reload()}>Reload</Button>
         </div>
       )}
       {data && (
-        <Tabs.Root value={tab} onValueChange={(value) => { if (typeof value === 'string') setTab(value); }}>
+        <Tabs.Root value={tab} onValueChange={(value) => { if (typeof value === 'string') setTab(value as VacancyTab); }}>
           <Tabs.List ref={tabList} aria-label="Vacancy workspace" className="mb-5 flex flex-wrap gap-1 border-b border-border">
             {['Overview', 'Criteria', 'Applicants', 'Shortlist'].map((name) => (
               <Tabs.Tab className="vacancy-tab" data-tab={name.toLowerCase()} key={name} value={name.toLowerCase()}>{name}</Tabs.Tab>
@@ -332,23 +349,55 @@ export default function VacancyWorkspacePage() {
                   savedMessage={descriptionMessage}
                 />
               </section>
-              <section className="workspace-card workspace-section grid gap-3" aria-labelledby="overview-progress">
-                <h2 id="overview-progress">Applicant progress</h2>
-                {overview.data && <RankingProgress ranking={overview.data} />}
-                {overview.isPending && <p role="status">Loading progress…</p>}
-                {overview.isError && (
-                  <div className="grid justify-items-start gap-2">
-                    <p role="alert" className="feedback feedback-error">Applicant progress could not be loaded.</p>
-                    <Button variant="outline" disabled={overview.isFetching} onClick={() => overview.refetch()}>Retry progress</Button>
+              <div className="grid gap-4">
+                <section className="workspace-card workspace-section grid gap-3" aria-labelledby="overview-progress">
+                  <h2 id="overview-progress">Applicant progress</h2>
+                  {overview.data && <RankingProgress ranking={overview.data} />}
+                  {overview.isPending && <p role="status">Loading progress…</p>}
+                  {overview.isError && (
+                    <div className="grid justify-items-start gap-2">
+                      <p role="alert" className="feedback feedback-error">Applicant progress could not be loaded.</p>
+                      <Button variant="outline" disabled={overview.isFetching} onClick={() => overview.refetch()}>Retry progress</Button>
+                    </div>
+                  )}
+                  <div className="action-row">
+                    <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => openTab('applicants')}>
+                      View applicants
+                    </Button>
+                    {overview.data && overview.data.counts.needs_file > 0 && (
+                      <Link
+                        href={vacancyHref(vacancyId, { tab: 'applicants', filter: 'needs_file' })}
+                        className={buttonVariants({ variant: 'outline' })}
+                      >
+                        Review uploads
+                      </Link>
+                    )}
                   </div>
-                )}
-                <div className="action-row">
-                  {data.status === 'open' && !data.active_criteria && <Button onClick={() => openTab('criteria')}>Set criteria to start ranking</Button>}
-                  <Button variant={data.active_criteria ? 'default' : 'outline'} onClick={() => openTab('applicants')}>
-                    {data.active_criteria ? 'View applicants' : 'Open applicants'}
-                  </Button>
-                </div>
-              </section>
+                </section>
+                <section className="workspace-card workspace-section grid gap-3" aria-labelledby="overview-evaluation">
+                  <h2 id="overview-evaluation">Evaluation setup</h2>
+                  <div className="grid gap-1 text-[13px]">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-secondary">Active criteria</span>
+                      <span className="font-medium text-foreground">
+                        {data.active_criteria ? `Version ${data.active_criteria.ordinal}` : 'Not configured'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-secondary">Requirements</span>
+                      <span className="font-medium tabular-nums text-foreground">
+                        {data.active_criteria?.criteria.length ?? 0}
+                      </span>
+                    </div>
+                    {data.latest_draft && <p className="metadata mt-1">Unpublished draft pending activation.</p>}
+                  </div>
+                  <div className="action-row">
+                    <Button variant={data.status === 'open' && !data.active_criteria ? 'default' : 'outline'} onClick={() => openTab('criteria')}>
+                      Manage criteria
+                    </Button>
+                  </div>
+                </section>
+              </div>
             </div>
           </Tabs.Panel>
 
@@ -395,15 +444,22 @@ export default function VacancyWorkspacePage() {
           </Tabs.Panel>
 
           <Tabs.Panel value="applicants" keepMounted>
-            <div className="grid gap-3">
+            <div className="grid gap-4">
               <div className="section-header mb-0">
-                <h2>Applicants</h2>
+                <h2 ref={applicantsHeadingRef} tabIndex={-1}>Applicants</h2>
                 <div className="action-row">
                   <Button type="button" variant="outline" aria-expanded={manual} aria-controls="manual-candidate" onClick={() => setManual(!manual)}>
+                    <Plus className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                     {manual ? 'Close manual intake' : 'Add a candidate manually'}
                   </Button>
-                  <Button type="button" variant={pickerOpen ? 'outline' : 'default'} aria-expanded={pickerOpen} aria-controls="cv-upload-panel" onClick={() => setPickerOpen(!pickerOpen)}>
-                    {pickerOpen ? 'Close upload picker' : 'Upload CVs'}
+                  <Button
+                    ref={uploadButtonRef}
+                    type="button"
+                    aria-expanded={pickerOpen}
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    <Upload className="size-4" strokeWidth={1.65} aria-hidden="true" />
+                    Upload CVs
                   </Button>
                 </div>
               </div>
@@ -447,9 +503,35 @@ export default function VacancyWorkspacePage() {
                 {manualMessage && <p role="status" className="feedback feedback-success">{manualMessage}</p>}
               </section>
 
+              <RankingWorkspace
+                vacancyId={vacancyId}
+                closed={data.status === 'closed'}
+                enabled={tab === 'applicants'}
+                initialFilter={vacancyLocation.filter}
+                onClearFilter={() => {
+                  router.replace(
+                    vacancyHref(vacancyId, { tab: 'applicants', applicationId: vacancyLocation.applicationId }),
+                    { scroll: false },
+                  );
+                }}
+                directApplicationId={vacancyLocation.applicationId}
+                onCloseDirectApplication={() => {
+                  router.replace(
+                    vacancyHref(vacancyId, { tab: 'applicants', filter: vacancyLocation.filter }),
+                    { scroll: false },
+                  );
+                }}
+                applicantsHeadingRef={applicantsHeadingRef}
+                onSetCriteria={() => openTab('criteria')}
+              />
+
               <UploadPanel
-                vacancyId={vacancyId} disabled={data.status !== 'open'} llmReady={settings.data?.llm.ready === true}
+                vacancyId={vacancyId}
+                disabled={data.status !== 'open'}
+                llmReady={settings.data?.llm.ready === true}
                 pickerOpen={pickerOpen}
+                onClosePicker={() => setPickerOpen(false)}
+                returnFocusRef={uploadButtonRef}
                 onUploadSuccess={() => {
                   void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
                   void queryClient.invalidateQueries({ queryKey: ['candidates'] });
@@ -468,19 +550,35 @@ export default function VacancyWorkspacePage() {
                   </details>
                 )}
               </UploadPanel>
-
-              <RankingWorkspace
-                vacancyId={vacancyId} closed={data.status === 'closed'} enabled={tab === 'applicants'}
-                onSetCriteria={() => openTab('criteria')}
-              />
             </div>
           </Tabs.Panel>
 
-          <Tabs.Panel value="shortlist">
-            <RankingWorkspace vacancyId={vacancyId} closed={data.status === 'closed'} shortlist onOpenApplicants={() => openTab('applicants')} />
+          <Tabs.Panel value="shortlist" keepMounted>
+            <RankingWorkspace
+              vacancyId={vacancyId}
+              closed={data.status === 'closed'}
+              enabled={tab === 'shortlist'}
+              shortlist
+              onOpenApplicants={() => openTab('applicants')}
+            />
           </Tabs.Panel>
         </Tabs.Root>
       )}
-    </div>
+      </div>
+    </WorkspacePage>
+  );
+}
+
+export default function VacancyWorkspacePage() {
+  return (
+    <Suspense
+      fallback={
+        <WorkspacePage breadcrumbs={[{ label: 'Vacancies', href: '/vacancies' }, { label: 'Vacancy' }]}>
+          <p role="status" className="feedback">Loading vacancy…</p>
+        </WorkspacePage>
+      }
+    >
+      <VacancyWorkspaceContent />
+    </Suspense>
   );
 }

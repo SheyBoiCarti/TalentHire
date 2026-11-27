@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useDeferredValue, useState } from 'react';
+import { useDeferredValue, useRef, useState, type RefObject } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
@@ -145,9 +145,19 @@ function CompareDialog({ vacancyId, applicants, onClose }: {
           </div>
         ))}
         {versions.size > 1 ? (
-          <p className="feedback feedback-warning m-4" role="status">
-            Ranking results changed while loading this comparison. Close and reopen to compare the current results.
-          </p>
+          <div className="m-4 flex flex-wrap items-center gap-3">
+            <p className="feedback feedback-warning" role="status">
+              Ranking results changed while loading this comparison. Refresh to compare the current results.
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={matches.some((m) => m.isFetching)}
+              onClick={() => matches.forEach((m) => void m.refetch())}
+            >
+              Refresh comparison
+            </Button>
+          </div>
         ) : (
           <table role="table" aria-label="Criterion comparison" className="workspace-table stacked-table comparison-table">
             <thead role="rowgroup">
@@ -194,27 +204,59 @@ function CompareDialog({ vacancyId, applicants, onClose }: {
   );
 }
 
-export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist = false, onSetCriteria, onOpenApplicants }: {
+export function RankingWorkspace({
+  vacancyId,
+  closed,
+  enabled = true,
+  shortlist = false,
+  initialFilter,
+  onClearFilter,
+  directApplicationId,
+  onCloseDirectApplication,
+  applicantsHeadingRef,
+  onSetCriteria,
+  onOpenApplicants,
+}: {
   vacancyId: string;
   closed: boolean;
   enabled?: boolean;
   shortlist?: boolean;
+  initialFilter?: 'needs_file';
+  onClearFilter?: () => void;
+  directApplicationId?: string;
+  onCloseDirectApplication?: () => void;
+  applicantsHeadingRef?: RefObject<HTMLHeadingElement | null>;
   onSetCriteria?: () => void;
   onOpenApplicants?: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>(shortlist ? 'shortlist' : 'top');
+  const [mode, setMode] = useState<Mode>(shortlist ? 'shortlist' : initialFilter === 'needs_file' ? 'needs_file' : 'top');
   const [search, setSearch] = useState('');
   const querySearch = useDeferredValue(search.trim());
   const [offset, setOffset] = useState(0);
+  const [prevInitialFilter, setPrevInitialFilter] = useState(initialFilter);
+  if (!shortlist && initialFilter !== prevInitialFilter) {
+    setPrevInitialFilter(initialFilter);
+    if (initialFilter === 'needs_file') {
+      setMode('needs_file');
+      setOffset(0);
+      setSearch('');
+    } else if (mode === 'needs_file') {
+      setMode('top');
+      setOffset(0);
+      setSearch('');
+    }
+  }
   const [selected, setSelected] = useState<CompareApplicant[]>([]);
   const [comparing, setComparing] = useState(false);
   const [openMatch, setOpenMatch] = useState<string>();
   const [removing, setRemoving] = useState<Applicant>();
   const [removed, setRemoved] = useState<Applicant>();
+  const tableRef = useRef<HTMLTableElement>(null);
   const queryClient = useQueryClient();
   const effectiveMode = mode === 'top' && querySearch ? 'all' : mode;
   const query = useRanking(vacancyId, effectiveMode, querySearch, offset, enabled);
   const result = query.data;
+  const activeMatchId = openMatch ?? (!shortlist ? directApplicationId : undefined);
   const applicantCount = result
     ? result.counts.ranked + result.counts.insufficient + result.counts.processing + result.counts.needs_file + result.counts.awaiting_criteria + result.counts.no_cv
     : 0;
@@ -239,6 +281,9 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
     setOffset(0);
     setSearch('');
     setMode(next);
+    if (next !== 'needs_file') {
+      onClearFilter?.();
+    }
   }
 
   return (
@@ -308,7 +353,7 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
         )}
       </div>
       {!!result?.applicants.length && (
-        <table aria-label={shortlist ? 'Shortlisted applicants' : 'Applicant matches'} role="table" className="workspace-table stacked-table applicant-table">
+        <table ref={tableRef} aria-label={shortlist ? 'Shortlisted applicants' : 'Applicant matches'} role="table" className="workspace-table stacked-table applicant-table">
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col"><span className="sr-only">Select for comparison</span></th>
@@ -336,26 +381,31 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
                     {applicant.rank !== null ? `#${applicant.rank}` : '—'}
                   </td>
                   <td role="cell" className="applicant-name">
-                    <button type="button" className="row-action text-link text-left font-semibold" onClick={() => setOpenMatch(applicant.application_id)}>
+                    <button type="button" data-application-id={applicant.application_id} className="row-action text-link text-left font-semibold" onClick={() => setOpenMatch(applicant.application_id)}>
                       {applicant.name}
                     </button>
-                    {!shortlist && applicant.shortlisted && <p className="metadata text-success">Shortlisted</p>}
+                    {!shortlist && applicant.shortlisted && <p className="metadata font-medium text-foreground">Shortlisted</p>}
                     {shortlist && applicant.latest_note && <p className="metadata whitespace-pre-wrap">{applicant.latest_note}</p>}
                   </td>
                   <td role="cell" className="applicant-score">
                     <span className="cell-label" aria-hidden="true">Match score</span>
                     {applicant.score !== null ? (
-                      <button type="button" className="row-action text-link text-left font-semibold tabular-nums"
-                        aria-label={`${scoreText(applicant.score)} · Match score for ${applicant.name}`} onClick={() => setOpenMatch(applicant.application_id)}>
-                        {scoreText(applicant.score)}
-                      </button>
+                      <div className="grid gap-1">
+                        <button type="button" className="row-action text-link text-left font-semibold tabular-nums"
+                          aria-label={`${scoreText(applicant.score)} · Match score for ${applicant.name}`} onClick={() => setOpenMatch(applicant.application_id)}>
+                          {scoreText(applicant.score)}
+                        </button>
+                        <div className="progress-track max-w-[72px]" aria-hidden="true">
+                          <div className="progress-fill" style={{ width: `${Math.min(100, Math.max(0, applicant.score))}%` }} />
+                        </div>
+                      </div>
                     ) : <span aria-label="No score">—</span>}
                     {applicant.state !== 'ranked' && <p className="metadata">{statusLabels[applicant.state]}</p>}
                     {applicant.state === 'needs_file' && <p className="metadata">{cvError(applicant.error)}</p>}
                   </td>
                   <td role="cell" className="applicant-gaps">
                     <span className="cell-label" aria-hidden="true">Required gaps</span>
-                    {applicant.required_gaps.length ? <span className="text-warning">{applicant.required_gaps.join(', ')}</span> : '—'}
+                    {applicant.required_gaps.length ? <span className="font-medium text-foreground">{applicant.required_gaps.join(', ')}</span> : '—'}
                   </td>
                   <td role="cell" className="applicant-actions">
                     <details className="text-secondary">
@@ -389,7 +439,7 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
               <li key={`${file.batch_id}:${file.ordinal}`}>
                 <article className="grid gap-2 py-2">
                   <h4>{file.filename}</h4>
-                  <p className="text-warning">{cvError(file.error)}</p>
+                  <p className="text-sm font-medium text-danger">{cvError(file.error)}</p>
                   {!closed && <FileRecovery replacement={`/vacancies/${vacancyId}/uploads/${file.batch_id}/${file.ordinal}/replacement`} onChanged={invalidate} />}
                 </article>
               </li>
@@ -407,7 +457,27 @@ export function RankingWorkspace({ vacancyId, closed, enabled = true, shortlist 
       {result && effectiveMode === 'top' && result.total_matching > 0 && (
         <p className="workspace-section metadata border-t border-border">Showing the top {Math.min(PAGE_SIZE, result.total_matching)} of {result.total_matching} ranked applicants.</p>
       )}
-      {openMatch && <MatchDialog key={openMatch} vacancyId={vacancyId} applicationId={openMatch} onClose={() => setOpenMatch(undefined)} />}
+      {activeMatchId && (
+        <MatchDialog
+          key={activeMatchId}
+          vacancyId={vacancyId}
+          applicationId={activeMatchId}
+          onClose={() => {
+            if (openMatch) {
+              setOpenMatch(undefined);
+              return;
+            }
+            if (directApplicationId) {
+              const targetId = directApplicationId;
+              onCloseDirectApplication?.();
+              requestAnimationFrame(() => {
+                const rowButton = tableRef.current?.querySelector<HTMLElement>(`[data-application-id="${targetId}"]`);
+                (rowButton ?? applicantsHeadingRef?.current)?.focus();
+              });
+            }
+          }}
+        />
+      )}
       {comparing && <CompareDialog vacancyId={vacancyId} applicants={selected} onClose={() => setComparing(false)} />}
       {removing && (
         <WorkspaceDialog label="Remove from this vacancy" onClose={() => setRemoving(undefined)} dismissible={!remove.isPending} size="max-w-md">

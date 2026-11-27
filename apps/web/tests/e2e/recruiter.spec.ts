@@ -17,18 +17,19 @@ test.describe('automatic recruiter ranking', () => {
 
     await page.getByRole('tab', { name: 'Applicants' }).click();
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    const upload = page.getByRole('region', { name: 'CV upload' });
-    await page.getByText('Synthetic demo CVs', { exact: true }).click();
+    const upload = page.getByRole('dialog', { name: 'Upload CVs' });
+    await upload.getByText('Synthetic demo CVs', { exact: true }).click();
     const profiles = ['Mira Chen', 'Noah Patel', 'Elena Ruiz'];
     const files = await Promise.all(profiles.map(async (name) => {
       const filename = `${name}.pdf`;
-      const link = await page.getByRole('link', { name: filename }).getAttribute('href');
+      const link = await upload.getByRole('link', { name: filename }).getAttribute('href');
       const response = await page.request.get(link!);
       expect(response.ok()).toBeTruthy();
       return { name: filename, mimeType: 'application/pdf', buffer: await response.body() };
     }));
-    await page.getByLabel('CV files').setInputFiles(files);
+    await upload.getByLabel('CV files').setInputFiles(files);
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await expect(upload).toHaveCount(0);
     const ranking = page.getByRole('table', { name: 'Applicant matches' });
     await expect(ranking.locator('tbody').getByRole('row')).toHaveCount(3, { timeout: 30_000 });
     await expect(ranking.getByRole('columnheader', { name: 'Match score' })).toBeVisible();
@@ -90,6 +91,11 @@ test.describe('automatic recruiter ranking', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
+    const miraRow = ranking.locator('tbody').getByRole('row').filter({ hasText: 'Mira Chen' });
+    await miraRow.getByText('Applicant actions', { exact: true }).click();
+    const profileLinkBox = await miraRow.getByRole('link', { name: 'Candidate profile' }).boundingBox();
+    expect(profileLinkBox?.width ?? 0).toBeGreaterThan(104);
+    await miraRow.getByText('Applicant actions', { exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await launch.click();
     await source.click();
@@ -115,10 +121,11 @@ test.describe('automatic recruiter ranking', () => {
     await page.getByRole('button', { name: 'Use these criteria' }).click();
     await page.getByRole('tab', { name: 'Applicants' }).click();
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    const upload = page.getByRole('region', { name: 'CV upload' });
+    const upload = page.getByRole('dialog', { name: 'Upload CVs' });
     const docx = process.env.TALENTHIRE_TEST_DOCX === '1';
     await upload.getByLabel('CV files').setInputFiles(`tests/fixtures/synthetic-sql.${docx ? 'docx' : 'pdf'}`);
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await expect(upload).toHaveCount(0);
 
     const matchPath = '**/api/v1/vacancies/*/applications/*/match';
     const historyPath = '**/api/v1/applications/*/reviews';
@@ -141,11 +148,47 @@ test.describe('automatic recruiter ranking', () => {
       await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
     }
     const download = dialog.getByRole('link', { name: 'Download CV' });
-    const response = await page.request.get((await download.getAttribute('href'))!);
+    const downloadHref = (await download.getAttribute('href'))!;
+    const response = await page.request.get(downloadHref);
     expect(response.ok()).toBeTruthy();
     expect(response.headers()['content-type']).toContain(docx
       ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
       : 'application/pdf');
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    if (!docx) {
+      // Failed PDF preview still keeps Download CV usable
+      await page.route('**/api/v1/documents/*/content', (route) => route.fulfill({ status: 500 }));
+      await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click();
+      await expect(dialog.getByText('PDF preview is unavailable. Download the CV to view the original.')).toBeVisible({ timeout: 15_000 });
+      await expect(dialog.getByRole('link', { name: 'Download CV' })).toHaveAttribute('href', downloadHref);
+      await page.unroute('**/api/v1/documents/*/content');
+      await dialog.getByRole('button', { name: 'Close' }).click();
+
+      // DOCX source-text fallback and <mark> citation highlight
+      await page.route('**/api/v1/vacancies/*/applications/*/match', async (route) => {
+        const res = await route.fetch();
+        const data = await res.json();
+        data.document = {
+          id: data.document.id,
+          filename: 'synthetic-sql.docx',
+          media_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          blocks: [{ anchor: 'docx:p2', text: 'Built SQL reports.' }],
+        };
+        data.criteria[0].citations = [{
+          block_id: 'docx:p2',
+          start: 0,
+          end: 18,
+          excerpt: 'Built SQL reports.',
+        }];
+        await route.fulfill({ response: res, json: data });
+      });
+      await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click();
+      await dialog.getByRole('button', { name: /Open CV passage.*Built SQL reports/ }).click();
+      await expect(dialog.locator('mark')).toContainText('Built SQL reports.');
+      await expect(dialog.getByRole('link', { name: 'Download CV' })).toHaveAttribute('href', downloadHref);
+      await page.unroute('**/api/v1/vacancies/*/applications/*/match');
+    }
   });
 
   test('automatically refreshes a corrected fact and keeps the recruiter’s review', async ({ page }) => {
@@ -156,9 +199,10 @@ test.describe('automatic recruiter ranking', () => {
     await page.getByRole('button', { name: 'Use these criteria' }).click();
     await page.getByRole('tab', { name: 'Applicants' }).click();
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    const upload = page.getByRole('region', { name: 'CV upload' });
+    const upload = page.getByRole('dialog', { name: 'Upload CVs' });
     await upload.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql-two-pages.pdf');
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await expect(upload).toHaveCount(0);
     await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
     const match = page.getByRole('dialog', { name: 'Synthetic Candidate' });
     await expect(match.getByText('100 out of 100', { exact: true })).toBeVisible();

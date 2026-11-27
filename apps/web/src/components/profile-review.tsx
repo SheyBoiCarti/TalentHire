@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
@@ -112,18 +113,17 @@ export function ProfileReview({
       setProfile(updated);
       setAttributesState(updated.attributes ?? []);
       setReason('');
+      setAnnouncement('');
       setStatusMessage('Corrected draft profile created.');
-      setAnnouncement('Correction saved successfully. New draft created.');
       onProfileUpdated?.(updated);
     } catch (err: unknown) {
+      setAnnouncement('');
       if (err instanceof ApiError && (err.code === 'stale_revision' || err.status === 409)) {
         setStaleConflict(true);
         setErrorMessage('This draft profile changed elsewhere. Reload to view the latest revision.');
-        setAnnouncement('Stale revision conflict. Please reload the draft.');
       } else {
         const msg = err instanceof ApiError ? err.message : 'Failed to correct draft profile.';
         setErrorMessage(msg);
-        setAnnouncement(`Error: ${msg}`);
       }
     } finally {
       setIsCorrecting(false);
@@ -150,18 +150,17 @@ export function ProfileReview({
 
       setProfile(approved);
       setAttributesState(approved.attributes ?? []);
+      setAnnouncement('');
       setStatusMessage('Profile approved and made immutable.');
-      setAnnouncement('Profile successfully approved and made immutable.');
       onProfileUpdated?.(approved);
     } catch (err: unknown) {
+      setAnnouncement('');
       if (err instanceof ApiError && (err.code === 'stale_revision' || err.status === 409)) {
         setStaleConflict(true);
         setErrorMessage('Profile revision changed. Reload to see the latest draft before approving.');
-        setAnnouncement('Stale revision conflict on approval.');
       } else {
         const msg = err instanceof ApiError ? err.message : 'Failed to approve profile.';
         setErrorMessage(msg);
-        setAnnouncement(`Error: ${msg}`);
       }
     } finally {
       setIsApproving(false);
@@ -190,8 +189,11 @@ export function ProfileReview({
       <section className="border-b border-border pb-3">
         <div className="action-row">
           {profile ? (
-            <span data-testid="profile-status-badge" className={`badge ${isApproved ? 'bg-success-soft text-success' : 'bg-selected text-primary'}`}>
-              {isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}
+            <span data-testid="profile-status-badge" className={`inline-flex items-center gap-1.5 text-xs ${isApproved ? 'font-semibold text-foreground' : 'font-medium text-secondary'}`}>
+              {isApproved ? (
+                <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              ) : null}
+              <span>{isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}</span>
             </span>
           ) : <p className="text-secondary">No profile available.</p>}
           {!isApproved && profile && (
@@ -222,7 +224,7 @@ export function ProfileReview({
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="ml-2 font-semibold underline hover:text-danger"
+              className="ml-2 inline-flex items-center font-semibold underline hover:text-danger max-md:min-h-11"
             >
               Reload latest
             </button>
@@ -256,7 +258,7 @@ export function ProfileReview({
                   {kind} ({kindAttrs.length})
                 </h4>
 
-                <div className="grid gap-3">
+                <div className="divide-y divide-border">
                   {kindAttrs.map((attr) => {
                     const factsText =
                       (attr.facts.name as string | undefined) ||
@@ -267,20 +269,25 @@ export function ProfileReview({
                     return (
                       <div
                         key={attr.id}
-                        className="rounded bg-background p-3"
+                        className="py-3 first:pt-0 last:pb-0"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-foreground">{factsText}</span>
 
                           <div className="action-row">
                             <span
-                              className={`badge ${
+                              className={`inline-flex items-center gap-1.5 text-xs ${
                                 attr.scoreable
-                                  ? 'bg-success-soft text-primary'
-                                  : 'bg-danger-soft text-danger'
+                                  ? 'text-secondary'
+                                  : 'font-medium text-danger'
                               }`}
                             >
-                              {attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
+                              {attr.scoreable ? (
+                                <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                              ) : (
+                                <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.65} aria-hidden="true" />
+                              )}
+                              <span>{attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}</span>
                             </span>
 
                             <label className="flex cursor-pointer items-center gap-2 metadata max-md:min-h-11">
@@ -290,7 +297,6 @@ export function ProfileReview({
                                 checked={Boolean(attr.confirmed)}
                                 disabled={isCorrecting || isApproving}
                                 onChange={() => toggleAttributeConfirmed(attr.id)}
-                                className="rounded border-border"
                               />
                               Confirmed
                             </label>

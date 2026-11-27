@@ -46,13 +46,14 @@ test.describe('profile review and approval flow', () => {
     // 3. Upload synthetic PDF CV
     const pdfBuffer = Buffer.from(SYNTHETIC_PDF_B64, 'base64');
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    const upload = page.getByRole('region', { name: 'CV upload' });
+    const upload = page.getByRole('dialog', { name: 'Upload CVs' });
     await upload.getByLabel('CV files').setInputFiles({
       name: 'alice_resume.pdf',
       mimeType: 'application/pdf',
       buffer: pdfBuffer,
     });
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+    await expect(upload).toHaveCount(0);
 
     // Wait for extraction, then open the separate candidate profile.
     await expect(page.getByRole('status', { name: 'CV processing counts' })).toContainText('1 awaiting criteria', { timeout: 20_000 });
@@ -61,7 +62,9 @@ test.describe('profile review and approval flow', () => {
     await page.getByRole('link', { name: 'Candidate profile' }).click();
     const review = page.getByRole('region', { name: 'Profile review', exact: true });
     await expect(review).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Back to vacancy' })).toBeVisible();
+    const breadcrumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(breadcrumbs.getByRole('link', { name: 'Vacancies', exact: true })).toBeVisible();
+    await expect(breadcrumbs.getByRole('link', { name: 'Staff Data Engineer', exact: true })).toBeVisible();
 
     await expect(page.getByRole('link', { name: 'alice_resume.pdf' })).toBeVisible();
     await expect(review).toBeVisible();

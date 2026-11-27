@@ -1,14 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2, FileText, Upload, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog } from '@/components/workspace-dialog';
 import { ApiError, request } from '@/lib/api';
 
 type UploadBatch = components['schemas']['UploadBatch'];
 type UploadHistory = components['schemas']['UploadHistory'];
+type UploadReceipt = UploadBatch['receipts'][number];
 
 export const cvFileTypes = '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -37,7 +41,7 @@ function makeBatchId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
-function planUpload(files: File[]) {
+export function planUpload(files: File[]) {
   const batches: { id: string; files: File[] }[] = [];
   let size = 0;
   for (const file of files) {
@@ -53,22 +57,52 @@ function planUpload(files: File[]) {
   return { batches, next: 0, accepted: 0, rejected: 0 };
 }
 
-export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmReady, pickerOpen = true, children }: {
+export function UploadPanel({
+  vacancyId,
+  onUploadSuccess,
+  disabled = false,
+  llmReady,
+  pickerOpen = false,
+  onClosePicker,
+  returnFocusRef,
+  children,
+}: {
   vacancyId: string;
   onUploadSuccess?: () => void;
   disabled?: boolean;
   llmReady: boolean;
   pickerOpen?: boolean;
+  onClosePicker?: () => void;
+  returnFocusRef?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [batchReceipts, setBatchReceipts] = useState<{ batchId: string; receipt: UploadReceipt }[]>([]);
+  const [hasCommittedBatches, setHasCommittedBatches] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const plan = useRef<ReturnType<typeof planUpload> | null>(null);
+  const committedReceipts = useRef<{ batchId: string; receipt: UploadReceipt }[]>([]);
+
+  const inputDisabled = uploading || disabled || !llmReady;
+
+  useEffect(() => {
+    if (!pickerOpen) return;
+    const prevent = (event: DragEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('dragover', prevent);
+    window.addEventListener('drop', prevent);
+    return () => {
+      window.removeEventListener('dragover', prevent);
+      window.removeEventListener('drop', prevent);
+    };
+  }, [pickerOpen]);
 
   const history = useQuery({
     queryKey: ['upload-history', vacancyId],
@@ -76,13 +110,41 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmR
     enabled: showHistory,
   });
 
+  function applyFiles(files: File[]) {
+    if (inputDisabled) return;
+    plan.current = planUpload(files);
+    committedReceipts.current = [];
+    setHasCommittedBatches(false);
+    setSelected(files);
+    setAnnouncement('');
+    setError(null);
+    setBatchReceipts([]);
+  }
+
+  function removeFile(index: number) {
+    if (uploading || (plan.current && plan.current.next > 0)) return;
+    const nextFiles = selected.filter((_, idx) => idx !== index);
+    plan.current = nextFiles.length ? planUpload(nextFiles) : null;
+    committedReceipts.current = [];
+    setHasCommittedBatches(false);
+    setSelected(nextFiles);
+    if (!nextFiles.length && fileInput.current) fileInput.current.value = '';
+  }
+
+  function handleDialogClose() {
+    setDragging(false);
+    onClosePicker?.();
+    requestAnimationFrame(() => returnFocusRef?.current?.focus());
+  }
+
   async function upload(event: React.FormEvent) {
     event.preventDefault();
     const current = plan.current;
-    if (!current || !selected.length || uploading || disabled || !llmReady) return;
+    if (!current || !selected.length || inputDisabled) return;
     setUploading(true);
     setError(null);
 
+    const receiptsCollected = [...committedReceipts.current];
     try {
       while (current.next < current.batches.length) {
         const { id, files } = current.batches[current.next];
@@ -93,17 +155,27 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmR
         const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
         current.accepted += accepted;
         current.rejected += batch.receipts.length - accepted;
+        receiptsCollected.push(...batch.receipts.map((receipt) => ({ batchId: id, receipt })));
+        committedReceipts.current = receiptsCollected;
         current.next += 1;
+        setHasCommittedBatches(true);
         onUploadSuccess?.();
       }
       setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file`);
+      setBatchReceipts(receiptsCollected);
       if (fileInput.current) fileInput.current.value = '';
+      committedReceipts.current = [];
+      setHasCommittedBatches(false);
       plan.current = null;
       setSelected([]);
+      if (current.rejected === 0) {
+        handleDialogClose();
+      }
     } catch (failure) {
       const uncertain = !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500;
       setError(uncertain ? 'The upload response was lost. Choose Upload CVs to resume this selection.' : failure.message);
       setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file so far`);
+      if (receiptsCollected.length) setBatchReceipts(receiptsCollected);
     } finally {
       void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
       onUploadSuccess?.();
@@ -113,44 +185,180 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmR
 
   return (
     <div className="grid gap-3">
-      <section id="cv-upload-panel" hidden={!pickerOpen} aria-label="CV upload" className="workspace-card workspace-section grid gap-3">
-        <h3>Choose CV files</h3>
-        {children}
-        {disabled && <p className="metadata">Reopen the vacancy to upload CVs.</p>}
-        {!disabled && !llmReady && (
-          <p className="text-sm text-secondary">
-            Set up a language model in <Link href="/settings" className="text-link">AI settings</Link> to upload CVs.
-          </p>
-        )}
-        <form onSubmit={upload} className="flex min-w-0 flex-wrap items-center gap-3">
-          <label htmlFor="cv-upload-input" className="sr-only">CV files</label>
-          <input
-            id="cv-upload-input" ref={fileInput} type="file" multiple accept={cvFileTypes}
-            disabled={uploading || disabled || !llmReady}
-            onChange={(event) => {
-              const files = Array.from(event.target.files ?? []);
-              plan.current = planUpload(files);
-              setSelected(files);
-              setAnnouncement('');
-              setError(null);
+      {pickerOpen && (
+        <WorkspaceDialog
+          label="Upload CVs"
+          size="max-w-xl"
+          dismissible={!uploading}
+          onClose={handleDialogClose}
+        >
+          <div
+            className="flex min-h-0 flex-1 flex-col"
+            onDragOver={(event) => {
+              event.preventDefault();
             }}
-            className="cv-file-input min-w-0 max-w-full"
-          />
-          <Button type="submit" disabled={uploading || disabled || !llmReady || !selected.length}>Upload CVs</Button>
-        </form>
-        {selected.length > 0 && (
-          <div className="grid gap-1">
-            <p className="metadata">{selected.length} {selected.length === 1 ? 'file' : 'files'} selected</p>
-            <ul aria-label="Selected CV files" className="max-h-32 list-disc overflow-auto pl-5">
-              {selected.map((file, index) => <li key={index}>{file.name}</li>)}
-            </ul>
+            onDrop={(event) => {
+              event.preventDefault();
+            }}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
+              <div className="min-w-0">
+                <Dialog.Title className="text-[18px] leading-6 font-semibold text-foreground">Upload CVs</Dialog.Title>
+                <Dialog.Description className="mt-1 text-xs text-secondary">
+                  Select or drop PDF and DOCX files to create and evaluate applications.
+                </Dialog.Description>
+              </div>
+              <Dialog.Close
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Close upload dialog"
+                    title="Close upload dialog"
+                    disabled={uploading}
+                  />
+                }
+              >
+                <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              </Dialog.Close>
+            </div>
+
+            <form
+              onSubmit={upload}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+              {children}
+
+              {disabled && (
+                <p className="feedback feedback-warning">Reopen the vacancy to upload CVs.</p>
+              )}
+              {!disabled && !llmReady && (
+                <p className="feedback feedback-warning">
+                  Set up a language model in <Link href="/settings" className="text-link">AI settings</Link> to upload CVs.
+                </p>
+              )}
+
+              <div
+                aria-label="CV file dropzone"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  if (!inputDisabled) setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDragging(false);
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setDragging(false);
+                  if (inputDisabled) return;
+                  const dropped = Array.from(event.dataTransfer?.files ?? []);
+                  if (dropped.length) applyFiles(dropped);
+                }}
+                className={`grid justify-items-start gap-2.5 rounded border border-dashed p-4 transition-colors ${
+                  dragging ? 'border-primary bg-selected' : 'border-control bg-muted/50'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                  <Upload className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                  <span>Choose or drag and drop CV files</span>
+                </div>
+                <p className="metadata">
+                  PDF or DOCX · up to 10 MiB per file, 20 PDF pages, batched up to 50 files or 190 MiB.
+                </p>
+                <label htmlFor="cv-upload-input" className="sr-only">CV files</label>
+                <input
+                  id="cv-upload-input"
+                  ref={fileInput}
+                  type="file"
+                  multiple
+                  accept={cvFileTypes}
+                  disabled={inputDisabled}
+                  onChange={(event) => applyFiles(Array.from(event.target.files ?? []))}
+                  className="cv-file-input min-w-0 max-w-full"
+                />
+              </div>
+
+              {selected.length > 0 && (
+                <div className="grid gap-2">
+                  <p className="metadata tabular-nums">
+                    {selected.length} {selected.length === 1 ? 'file' : 'files'} selected
+                  </p>
+                  <ul aria-label="Selected CV files" className="max-h-40 divide-y divide-border overflow-auto border-y border-border">
+                    {selected.map((file, index) => (
+                      <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-2 py-2 text-xs">
+                        <span className="inline-flex min-w-0 items-center gap-2 truncate text-foreground">
+                          <FileText className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                          <span className="truncate">{file.name}</span>
+                        </span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Remove ${file.name}`}
+                          title={`Remove ${file.name}`}
+                          disabled={uploading || hasCommittedBatches}
+                          onClick={() => removeFile(index)}
+                        >
+                          <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {announcement && <p role="status" className="feedback tabular-nums">{announcement}</p>}
+              {error && <p role="alert" className="feedback feedback-error">{error}</p>}
+
+              {batchReceipts.length > 0 && (
+                <div className="grid gap-1.5 border-t border-border pt-3">
+                  <p className="text-xs font-semibold text-foreground">Submitted batch receipts</p>
+                  <ul className="divide-y divide-border text-xs">
+                    {batchReceipts.map(({ batchId, receipt }) => (
+                      <li key={`${batchId}:${receipt.ordinal}`} className="flex items-start justify-between gap-2 py-1.5">
+                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground [overflow-wrap:anywhere]">
+                          {receipt.status === 'accepted' ? (
+                            <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                          ) : (
+                            <AlertTriangle className="size-3.5 shrink-0 text-danger" strokeWidth={1.65} aria-hidden="true" />
+                          )}
+                          <span>{receipt.filename}</span>
+                        </span>
+                        <span className={receipt.status === 'accepted' ? 'text-secondary' : 'font-medium text-danger'}>
+                          {receipt.status === 'accepted' ? 'Accepted' : cvError(receipt.error)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+              <Dialog.Close render={<Button type="button" variant="outline" disabled={uploading} />}>
+                Cancel
+              </Dialog.Close>
+              <Button type="submit" disabled={inputDisabled || !selected.length}>
+                <Upload className="size-4" strokeWidth={1.65} aria-hidden="true" />
+                {uploading ? 'Uploading…' : 'Upload CVs'}
+              </Button>
+            </div>
+          </form>
           </div>
-        )}
-      </section>
-      {announcement && <p role="status" className="feedback tabular-nums">{announcement}</p>}
-      {error && <p role="alert" className="feedback feedback-error">{error}</p>}
-      <details className="workspace-card px-3 text-secondary" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
-        <summary className="min-h-8 font-medium">Upload receipts</summary>
+        </WorkspaceDialog>
+      )}
+
+      {!pickerOpen && announcement && <p role="status" className="feedback tabular-nums">{announcement}</p>}
+      {!pickerOpen && error && <p role="alert" className="feedback feedback-error">{error}</p>}
+
+      <details className="workspace-card px-4 text-secondary" onToggle={(event) => setShowHistory(event.currentTarget.open)}>
+        <summary className="min-h-10 font-medium text-foreground">Upload receipts</summary>
         {showHistory && history.isPending && <p className="pb-3" role="status">Loading upload receipts…</p>}
         {history.isError && (
           <div className="action-row pb-3">
@@ -159,7 +367,7 @@ export function UploadPanel({ vacancyId, onUploadSuccess, disabled = false, llmR
           </div>
         )}
         {history.data?.items.length === 0 && <p className="pb-3">No uploads yet.</p>}
-        {history.data && <ul className="grid gap-2 pb-3">
+        {history.data && <ul className="grid gap-3 pb-3">
           {history.data.items.map((batch) => {
             const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
             return <li key={batch.id}>

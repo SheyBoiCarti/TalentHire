@@ -12,6 +12,7 @@ test('keeps active criteria and manual applicants when the last draft criterion 
   const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
   await expect(active.getByText('SQL', { exact: true }).first()).toBeVisible();
 
+  await page.getByRole('button', { name: 'Edit SQL' }).click();
   await page.getByRole('button', { name: 'Remove criterion 1' }).click();
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Add a criterion' })).toBeVisible();
@@ -42,6 +43,7 @@ test('saves alternative skills on a single criterion', async ({ page }) => {
   await page.reload();
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(active.getByText('React or Angular or Vue.js', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Edit Frontend development' }).click();
   await expect(alternatives).toHaveValue('Angular\nVue.js');
 });
 
@@ -56,6 +58,7 @@ test('activates a demonstrated experience criterion', async ({ page }) => {
 
   await page.reload();
   await page.getByRole('tab', { name: 'Criteria' }).click();
+  await page.getByRole('button', { name: 'Edit Backend API experience' }).click();
   await expect(page.getByLabel('Criterion 1 strategy')).toHaveValue('work_evidence');
   await expect(page.getByLabel('Work to look for')).toHaveValue('Built or maintained backend APIs');
 });

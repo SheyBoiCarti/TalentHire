@@ -67,11 +67,14 @@ test.describe('local release boundary and manual recruiting', () => {
       )
       .toBe('succeeded');
 
-    // 3. Load dashboard cleanly with zero page errors
+    // 3. Load dashboard cleanly and verify System health in Settings with zero page errors
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
-    await expect(page.getByText('Database connected')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Check connection' })).toBeVisible();
+    await page.goto('/settings#system-health');
+    const healthSection = page.getByRole('region', { name: 'System health', exact: true });
+    await expect(healthSection.getByText('Database connected')).toBeVisible();
+    await expect(healthSection.getByRole('button', { name: 'Check connection' })).toBeVisible();
+    await page.goto('/');
     expect(pageErrors).toEqual([]);
 
     // 4. Confirm zero auth cookies or tenant isolation records
@@ -86,7 +89,10 @@ test.describe('local release boundary and manual recruiting', () => {
     const title = `Manual Release Role ${Date.now()}`;
     await createVacancy(page, title, 'Manual review role with no AI.');
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-    await expect(page.getByRole('region', { name: 'CV upload' }).getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
+    const upload = page.getByRole('dialog', { name: 'Upload CVs' });
+    await expect(upload.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(upload).toHaveCount(0);
     await addSkillCriterion(page, 'Systems Architecture', 'Distributed Systems');
     await page.getByRole('button', { name: 'Save criteria draft' }).click();
     await expect(page.getByText('Criteria draft saved.')).toBeVisible();
