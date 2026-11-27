@@ -5,11 +5,12 @@ import { Suspense, useRef, useState } from 'react';
 import { Tabs } from '@base-ui/react/tabs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
-import { Plus, Upload } from 'lucide-react';
+import { Plus, Trash2, Upload } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { WorkspacePage } from '@/components/workspace-page';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
+import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { UploadPanel } from '@/components/upload-panel';
 import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
@@ -186,6 +187,7 @@ function VacancyWorkspaceContent() {
   }
   const [manual, setManual] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [descriptionMessage, setDescriptionMessage] = useState<string | null>(null);
   const [criteriaMessage, setCriteriaMessage] = useState<string | null>(null);
@@ -397,6 +399,16 @@ function VacancyWorkspaceContent() {
                     </Button>
                   </div>
                 </section>
+                <section className="workspace-card workspace-section grid justify-items-start gap-2" aria-labelledby="vacancy-removal-title">
+                  <h2 id="vacancy-removal-title">Vacancy removal</h2>
+                  <p className="text-[13px] text-secondary">
+                    Permanently remove this vacancy and its evaluation records. Candidate profiles and CVs remain available.
+                  </p>
+                  <Button type="button" variant="destructive" onClick={() => setConfirmDelete(true)}>
+                    <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
+                    Delete vacancy
+                  </Button>
+                </section>
               </div>
             </div>
           </Tabs.Panel>
@@ -563,6 +575,16 @@ function VacancyWorkspaceContent() {
             />
           </Tabs.Panel>
         </Tabs.Root>
+      )}
+      {confirmDelete && data && (
+        <DeleteVacancyDialog
+          vacancy={{ id: data.id, title: data.title }}
+          onClose={() => setConfirmDelete(false)}
+          onDeleted={(deleted) => {
+            setConfirmDelete(false);
+            router.replace(`/vacancies?deleted=${encodeURIComponent(deleted.title)}`);
+          }}
+        />
       )}
       </div>
     </WorkspacePage>

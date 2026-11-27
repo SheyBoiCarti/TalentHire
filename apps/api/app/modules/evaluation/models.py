@@ -29,7 +29,7 @@ class Evaluation(Base):
         UUID(as_uuid=True), ForeignKey("profile_versions.id", ondelete="CASCADE"), nullable=False
     )
     criteria_version_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("criteria_versions.id"), nullable=False
+        UUID(as_uuid=True), ForeignKey("criteria_versions.id", ondelete="CASCADE"), nullable=False
     )
     embedding_generation_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("embedding_generations.id"), nullable=False

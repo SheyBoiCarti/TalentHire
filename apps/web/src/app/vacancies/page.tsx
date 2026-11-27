@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog } from '@base-ui/react/dialog';
-import { Briefcase, Info, Plus, Search, X } from 'lucide-react';
+import { Briefcase, Info, Plus, Search, Trash2, X } from 'lucide-react';
 import type { components } from '@api-types';
+import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
 import { WorkspacePage } from '@/components/workspace-page';
@@ -33,6 +34,22 @@ function CreateFromUrl({ onOpen }: { onOpen: () => void }) {
   return null;
 }
 
+function DeletedFromUrl({ onDeleted }: { onDeleted: (title: string) => void }) {
+  const deleted = useSearchParams().get('deleted');
+  const handled = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (deleted && handled.current !== deleted) {
+      handled.current = deleted;
+      onDeleted(deleted);
+    } else if (!deleted) {
+      handled.current = null;
+    }
+  }, [deleted, onDeleted]);
+
+  return null;
+}
+
 export default function VacanciesPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -42,6 +59,8 @@ export default function VacanciesPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [created, setCreated] = useState<VacancyRead | null>(null);
+  const [deletedTitle, setDeletedTitle] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
 
   const titleInput = useRef<HTMLInputElement>(null);
   const newVacancyButton = useRef<HTMLButtonElement>(null);
@@ -92,6 +111,7 @@ export default function VacanciesPage() {
       createdDuringClose.current = true;
       setTitle('');
       setDescription('');
+      setDeletedTitle(null);
       setCreated(vacancy);
       focusedRow.current = null;
       if (search.trim() && !vacancy.title.toLowerCase().includes(search.trim().toLowerCase())) {
@@ -130,6 +150,13 @@ export default function VacanciesPage() {
     <WorkspacePage section="Vacancies">
       <Suspense fallback={null}>
         <CreateFromUrl onOpen={openDrawer} />
+        <DeletedFromUrl
+          onDeleted={(deletedName) => {
+            setCreated(null);
+            setDeletedTitle(deletedName);
+            router.replace('/vacancies');
+          }}
+        />
       </Suspense>
 
       <header className="page-header">
@@ -250,8 +277,8 @@ export default function VacanciesPage() {
         </WorkspaceDialog>
       )}
 
-      <p role="status" className={created ? 'feedback feedback-success mb-4' : 'sr-only'}>
-        {created && `${created.title} created.`}
+      <p role="status" className={created || deletedTitle ? 'feedback feedback-success mb-4' : 'sr-only'}>
+        {created ? `${created.title} created.` : deletedTitle ? `${deletedTitle} deleted.` : ''}
       </p>
 
       <section className="workspace-card">
@@ -320,6 +347,7 @@ export default function VacanciesPage() {
                   <th role="columnheader" scope="col">Vacancy</th>
                   <th role="columnheader" scope="col" className="w-28">Status</th>
                   <th role="columnheader" scope="col" className="w-[34%]">Criteria</th>
+                  <th role="columnheader" scope="col" className="w-28">Actions</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -346,6 +374,18 @@ export default function VacanciesPage() {
                         {vacancy.active_criteria ? `Version ${vacancy.active_criteria.ordinal} active` : 'Criteria needed'}
                       </span>
                       {vacancy.latest_draft && <span className="metadata block">Draft pending</span>}
+                    </td>
+                    <td role="cell">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="xs"
+                        aria-label={`Delete ${vacancy.title}`}
+                        onClick={() => setDeleting({ id: vacancy.id, title: vacancy.title })}
+                      >
+                        <Trash2 className="size-3.5" strokeWidth={1.65} aria-hidden="true" />
+                        Delete
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -389,6 +429,19 @@ export default function VacanciesPage() {
       <p role="status" className="metadata mt-2">
         {vacancies.data && vacancies.isFetching && 'Updating vacancies…'}
       </p>
+
+      {deleting && (
+        <DeleteVacancyDialog
+          vacancy={deleting}
+          onClose={() => setDeleting(null)}
+          onDeleted={(deleted) => {
+            setDeleting(null);
+            if (created?.id === deleted.id) setCreated(null);
+            setDeletedTitle(deleted.title);
+            requestAnimationFrame(() => newVacancyButton.current?.focus());
+          }}
+        />
+      )}
     </WorkspacePage>
   );
 }

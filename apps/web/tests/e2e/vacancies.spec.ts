@@ -112,3 +112,84 @@ test('blocks suggestions copied before a description revision', async ({ page })
   await page.getByRole('button', { name: 'Remove outdated suggestions' }).click();
   await expect(page.getByLabel('Criterion 1 name')).toHaveCount(0);
 });
+
+test('deletes a vacancy from the overview tab while preserving candidate profiles', async ({ page }) => {
+  const stamp = Date.now();
+  const title = `Overview Delete Role ${stamp}`;
+  const candidateName = `Preserved Applicant ${stamp}`;
+  await createVacancy(page, title, 'Role with active criteria and an applicant.');
+  const vacancyPath = new URL(page.url()).pathname;
+
+  await addSkillCriterion(page, 'SQL');
+  await page.getByRole('button', { name: 'Use these criteria' }).click();
+  await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Applicants' }).click();
+  await addManualApplicant(page, candidateName);
+  await page.getByRole('button', { name: 'View all applicants' }).click();
+  const row = page.getByRole('table', { name: 'Applicant matches' }).locator('tbody tr').filter({ hasText: candidateName });
+  await row.getByText('Applicant actions', { exact: true }).click();
+  const candidateHref = (await row.getByRole('link', { name: 'Candidate profile' }).getAttribute('href'))!.split('?')[0];
+
+  await page.getByRole('tab', { name: 'Overview' }).click();
+  const removal = page.getByRole('region', { name: 'Vacancy removal' });
+  await expect(removal).toBeVisible();
+  await removal.getByRole('button', { name: 'Delete vacancy' }).click();
+
+  const dialog = page.getByRole('dialog', { name: `Delete ${title}?` });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`${vacancyPath}\\?tab=overview$`));
+
+  await removal.getByRole('button', { name: 'Delete vacancy' }).click();
+  await dialog.getByRole('button', { name: 'Delete vacancy' }).click();
+
+  await expect(page).toHaveURL(/\/vacancies$/);
+  await expect(page.getByRole('status').filter({ hasText: `${title} deleted.` })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Vacancy list' }).getByRole('link', { name: title, exact: true })).toHaveCount(0);
+
+  const missing = await page.request.get(`/api/v1${vacancyPath}`);
+  expect(missing.status()).toBe(404);
+
+  // Candidate profile remains intact without the deleted vacancy link.
+  await page.goto(candidateHref);
+  await expect(page.getByRole('heading', { name: candidateName })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Vacancies', exact: true })).toContainText('No linked vacancies.');
+});
+
+test('deletes a vacancy from the vacancy list, handles errors, and stays responsive on mobile', async ({ page }) => {
+  const stamp = Date.now();
+  const title = `List Delete Role ${stamp}`;
+  await createVacancy(page, title, 'Role deleted from the list.');
+  await page.goto('/vacancies');
+
+  const table = page.getByRole('table', { name: 'Vacancy list' });
+  const deleteButton = table.getByRole('button', { name: `Delete ${title}`, exact: true });
+  await expect(deleteButton).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await deleteButton.boundingBox();
+  expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+  await deleteButton.click();
+  const dialog = page.getByRole('dialog', { name: `Delete ${title}?` });
+  await expect(dialog).toBeVisible();
+
+  await page.route('**/api/v1/vacancies/*', (route) => {
+    if (route.request().method() !== 'DELETE') return route.fallback();
+    return route.fulfill({ status: 500 });
+  });
+  await dialog.getByRole('button', { name: 'Delete vacancy' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  await page.unroute('**/api/v1/vacancies/*');
+
+  await dialog.getByRole('button', { name: 'Delete vacancy' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: `${title} deleted.` })).toBeVisible();
+  await expect(table.getByRole('link', { name: title, exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(table.getByRole('link', { name: title, exact: true })).toHaveCount(0);
+});
