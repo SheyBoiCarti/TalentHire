@@ -3,6 +3,7 @@
 import { useCallback, useState } from 'react';
 import type { components } from '@api-types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 import { reindexRefetchInterval } from '@/lib/polling';
@@ -16,6 +17,7 @@ type JobRead = components['schemas']['JobRead'];
 export function EmbeddingStatus() {
   const queryClient = useQueryClient();
   const [reconciling, setReconciling] = useState(false);
+  const [retryGenerationId, setRetryGenerationId] = useState<string | null>(null);
   const refreshIndex = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: ['reindex-status'] });
   }, [queryClient]);
@@ -37,13 +39,16 @@ export function EmbeddingStatus() {
         method: 'POST',
       }),
     onSuccess: () => {
+      setRetryGenerationId(data?.generation_id ?? null);
       setReconciling(true);
       refreshIndex();
     },
   });
+  const sameGeneration = Boolean(data?.generation_id && retryGenerationId === data.generation_id);
+  const activeReconciling = reconciling && sameGeneration;
 
   return (
-    <section className="grid gap-3 rounded border border-border bg-background p-3" aria-labelledby="index-status" data-testid="embedding-status">
+    <section className="grid gap-3 border-t border-border pt-3" aria-labelledby="index-status" data-testid="embedding-status">
       <h3 id="index-status">Indexing status</h3>
       {query.isPending && <p role="status" className="metadata">Loading indexing status…</p>}
       {query.isError && (
@@ -55,20 +60,31 @@ export function EmbeddingStatus() {
       {data && !data.generation_id && <p className="text-secondary">No active indexing run.</p>}
       {data?.generation_id && (
         <>
-          <div role="status" className="grid gap-1 tabular-nums">
-            <p><strong>{data.ready} of {data.total}</strong> indexed</p>
+          <div role="status" className="grid gap-1.5 tabular-nums">
+            <div className="flex items-center justify-between gap-2">
+              <p><strong>{data.ready} of {data.total}</strong> indexed</p>
+            </div>
+            <div className="progress-track" aria-hidden="true">
+              <div
+                className="progress-fill"
+                style={{ width: `${data.total > 0 ? Math.min(100, Math.round((data.ready / data.total) * 100)) : 0}%` }}
+              />
+            </div>
             <p className="metadata">{data.pending} pending · {data.running} running · {data.failed} failed</p>
             {(data.pending > 0 || data.running > 0) && <p className="metadata">Indexing in progress.</p>}
           </div>
           {data.failed > 0 && (
             <div className="grid justify-items-start gap-2">
-              <p className="feedback feedback-warning">Some profiles failed to index.</p>
-              <Button variant="outline" onClick={() => retryMutation.mutate()} disabled={retryMutation.isPending || reconciling}>
-                {retryMutation.isPending || reconciling ? 'Retrying…' : 'Retry failed profiles'}
+              <p role="status" className="feedback feedback-warning inline-flex items-center gap-2">
+                <AlertTriangle className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                <span>Some profiles failed to index.</span>
+              </p>
+              <Button variant="outline" onClick={() => retryMutation.mutate()} disabled={retryMutation.isPending || activeReconciling}>
+                {retryMutation.isPending || activeReconciling ? 'Retrying…' : 'Retry failed profiles'}
               </Button>
             </div>
           )}
-          {retryMutation.data && (
+          {retryMutation.data && sameGeneration && (
             <div className="action-row">
               <p className="metadata">Indexing retry</p>
               <JobStatus jobId={retryMutation.data.id} initialJob={retryMutation.data} onTerminal={finishRetry} />

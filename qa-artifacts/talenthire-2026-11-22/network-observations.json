@@ -1,0 +1,2212 @@
+{
+  "summary": {
+    "completed_charters": [
+      "closed-and-orphan",
+      "criteria-race",
+      "description-and-validation",
+      "failed-index-route",
+      "keyboard-and-read-recovery",
+      "mobile-and-recovery",
+      "profile-read-and-revision",
+      "review-and-delete",
+      "selection-cap",
+      "settings-recovery",
+      "suggestions",
+      "typed-criteria",
+      "upload-and-profile",
+      "upload-response-lost"
+    ],
+    "event_counts": {
+      "api": 73,
+      "console-error": 23,
+      "requestfailed": 18,
+      "backend-response-captured-by-route": 1
+    },
+    "http_errors": {
+      "POST 409": 2,
+      "PATCH 409": 1,
+      "GET 404": 10
+    }
+  },
+  "events": [
+    {
+      "caseId": "criteria-race",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "589f135b-ad42-412d-b8ab-122bf507f125",
+        "title": "QA concurrent criteria",
+        "description": "A role with independent reviews.",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:45:40.255687Z"
+      }
+    },
+    {
+      "caseId": "criteria-race",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/589f135b-ad42-412d-b8ab-122bf507f125/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "25fe7904-e8ba-4775-9e1a-2978009877c5",
+        "vacancy_id": "589f135b-ad42-412d-b8ab-122bf507f125",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 0,
+        "criteria": [
+          {
+            "id": "ed2c0e7d-36e5-42f9-989b-4798b62b9271",
+            "name": "Original criterion",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:45:41.426279Z"
+      }
+    },
+    {
+      "caseId": "criteria-race",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/589f135b-ad42-412d-b8ab-122bf507f125/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "25fe7904-e8ba-4775-9e1a-2978009877c5",
+        "vacancy_id": "589f135b-ad42-412d-b8ab-122bf507f125",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 1,
+        "criteria": [
+          {
+            "id": "ed2c0e7d-36e5-42f9-989b-4798b62b9271",
+            "name": "Tab A saved criterion",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:45:41.426279Z"
+      }
+    },
+    {
+      "caseId": "criteria-race",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/589f135b-ad42-412d-b8ab-122bf507f125/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "25fe7904-e8ba-4775-9e1a-2978009877c5",
+        "vacancy_id": "589f135b-ad42-412d-b8ab-122bf507f125",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 2,
+        "criteria": [
+          {
+            "id": "ed2c0e7d-36e5-42f9-989b-4798b62b9271",
+            "name": "Tab B criterion",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:45:41.426279Z"
+      }
+    },
+    {
+      "caseId": "criteria-race",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/589f135b-ad42-412d-b8ab-122bf507f125/criteria/25fe7904-e8ba-4775-9e1a-2978009877c5/approve",
+      "status": 200,
+      "body": {
+        "id": "25fe7904-e8ba-4775-9e1a-2978009877c5",
+        "vacancy_id": "589f135b-ad42-412d-b8ab-122bf507f125",
+        "ordinal": 1,
+        "status": "approved",
+        "revision": 3,
+        "criteria": [
+          {
+            "id": "ed2c0e7d-36e5-42f9-989b-4798b62b9271",
+            "name": "Tab B criterion",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": "2026-11-22T18:45:43.938498Z",
+        "created_at": "2026-11-22T18:45:41.426279Z"
+      }
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "bbe07659-94b3-486f-bdd2-c5e3bf5776fa",
+        "title": "QA closed action",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:45:53.036065Z"
+      }
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "api",
+      "method": "PATCH",
+      "url": "http://web:3000/api/v1/vacancies/bbe07659-94b3-486f-bdd2-c5e3bf5776fa",
+      "status": 200,
+      "body": {
+        "id": "bbe07659-94b3-486f-bdd2-c5e3bf5776fa",
+        "title": "QA closed action",
+        "description": "",
+        "description_revision": 0,
+        "revision": 1,
+        "status": "closed",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:45:53.036065Z"
+      }
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/candidates",
+      "status": 201,
+      "body": {
+        "id": "7cf6451b-fbd0-4954-9326-0df076a1b999",
+        "display_name": "QA Browser Orphan",
+        "status": "active",
+        "revision": 0,
+        "approved_profile_version_id": null,
+        "created_at": "2026-11-22T18:45:54.787898Z"
+      }
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://web:3000/api/v1/vacancies/bbe07659-94b3-486f-bdd2-c5e3bf5776fa/applications"
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/bbe07659-94b3-486f-bdd2-c5e3bf5776fa/applications",
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "vacancy_closed",
+          "message": "Closed vacancies cannot accept applications"
+        }
+      }
+    },
+    {
+      "caseId": "closed-and-orphan",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "63a3617a-33d7-40a3-b0a2-812e8cd9d16c",
+        "title": "QA orphan observer",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:45:57.120634Z"
+      }
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "a9bbbb8f-ba40-497c-9102-17064715cb1f",
+        "title": "QA description editing",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:50:17.775128Z"
+      }
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "85f4f985-e041-4e0f-8a7f-e14fbc286af4",
+        "vacancy_id": "a9bbbb8f-ba40-497c-9102-17064715cb1f",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 0,
+        "criteria": [
+          {
+            "id": "fa384544-4ba7-4d37-9b2e-06b91aa4e22d",
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:50:19.928667Z"
+      }
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "api",
+      "method": "PATCH",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f",
+      "status": 200,
+      "body": {
+        "id": "a9bbbb8f-ba40-497c-9102-17064715cb1f",
+        "title": "QA description editing",
+        "description": "Saved recruiter text.",
+        "description_revision": 1,
+        "revision": 2,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": {
+          "id": "85f4f985-e041-4e0f-8a7f-e14fbc286af4",
+          "vacancy_id": "a9bbbb8f-ba40-497c-9102-17064715cb1f",
+          "ordinal": 1,
+          "status": "draft",
+          "revision": 0,
+          "criteria": [
+            {
+              "id": "fa384544-4ba7-4d37-9b2e-06b91aa4e22d",
+              "name": "SQL",
+              "priority": "mandatory",
+              "weight": 100,
+              "evaluation_strategy": "skill_presence",
+              "evaluation_config": {
+                "skill": "SQL"
+              }
+            }
+          ],
+          "approved_at": null,
+          "created_at": "2026-11-22T18:50:19.928667Z"
+        },
+        "created_at": "2026-11-22T18:50:17.775128Z"
+      }
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "api",
+      "method": "PATCH",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f",
+      "status": 200
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f"
+    },
+    {
+      "caseId": "description-and-validation",
+      "kind": "api",
+      "method": "PATCH",
+      "url": "http://web:3000/api/v1/vacancies/a9bbbb8f-ba40-497c-9102-17064715cb1f",
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "stale_revision",
+          "message": "Vacancy changed, reload and retry"
+        }
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "DELETE",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": null,
+          "has_key": false,
+          "revision": 7,
+          "ready": false,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 1,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "81b75da1-0452-4e00-b717-4d83f644af30",
+        "title": "QA CV receipts",
+        "description": "Review synthetic SQL work.",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:22.213063Z"
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 409 (Conflict)",
+      "url": "http://web:3000/api/v1/vacancies/81b75da1-0452-4e00-b717-4d83f644af30/uploads"
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/81b75da1-0452-4e00-b717-4d83f644af30/uploads",
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "ai_not_configured",
+          "message": "LLM capability is not configured"
+        }
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": null,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 8,
+          "ready": true,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 1,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/81b75da1-0452-4e00-b717-4d83f644af30/uploads",
+      "status": 202,
+      "body": {
+        "receipts": [
+          {
+            "ordinal": 0,
+            "filename": "QA-Guided.pdf",
+            "status": "accepted",
+            "candidate_id": "80af5ffb-de32-4026-a6e4-785eb81f341e",
+            "application_id": "dc40c261-5463-42ce-b479-8c7a76f5e585",
+            "document_id": "0b07769f-43bc-4571-8ecf-9743cca5a7f3",
+            "job_id": "6cd90d89-3f8b-44cc-8acc-a02a1166346d",
+            "error": null
+          },
+          {
+            "ordinal": 1,
+            "filename": "not-a-resume.pdf",
+            "status": "rejected",
+            "candidate_id": null,
+            "application_id": null,
+            "document_id": null,
+            "job_id": null,
+            "error": "demo_file_not_allowed"
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/vacancies",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/profiles/593a3ae8-d837-45fa-b650-a727638a2f84/approve",
+      "status": 200,
+      "body": {
+        "id": "593a3ae8-d837-45fa-b650-a727638a2f84",
+        "candidate_id": "80af5ffb-de32-4026-a6e4-785eb81f341e",
+        "document_id": "0b07769f-43bc-4571-8ecf-9743cca5a7f3",
+        "ordinal": 1,
+        "revision": 0,
+        "status": "approved",
+        "index_state": "pending",
+        "base_candidate_revision": 0,
+        "base_approved_profile_id": null,
+        "pending_display_name": "Synthetic Candidate",
+        "provenance": {
+          "model": "synthetic-v1",
+          "provider": "mock",
+          "llm_revision": 8,
+          "prompt_revision": "extract_v1",
+          "adapter_revision": "1",
+          "endpoint_identity": "synthetic://bundled"
+        },
+        "created_at": "2026-11-22T18:49:25.664301Z",
+        "attributes": [
+          {
+            "id": "559d5593-127c-4736-82bb-524dc2a01d54",
+            "kind": "skill",
+            "facts": {
+              "name": "SQL",
+              "category": null,
+              "proficiency": null,
+              "years_of_experience": null
+            },
+            "evidence": [
+              {
+                "block_id": "pdf:p1:b1",
+                "start": 0,
+                "end": 18,
+                "excerpt": "Built SQL reports."
+              }
+            ],
+            "claim_context": {
+              "claim_type": "self_reported_claim",
+              "responsibility": "individual",
+              "negated": false
+            },
+            "confirmed": false,
+            "scoreable": true,
+            "unscoreable_reason": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "upload-and-profile",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/81b75da1-0452-4e00-b717-4d83f644af30/uploads",
+      "status": 202,
+      "body": {
+        "receipts": [
+          {
+            "ordinal": 0,
+            "filename": "QA-Guided.pdf",
+            "status": "accepted",
+            "candidate_id": "b06a2b1f-56f8-4c8d-adbb-a93dcd6c8302",
+            "application_id": "f83e86ed-109a-427b-b5d7-57000afcfded",
+            "document_id": "dd4520db-f290-4371-8ffd-d9d02ce647fd",
+            "job_id": "73eb066c-4195-495f-9ed2-56cdde72b15a",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "21de2857-8b22-484a-abf8-a27e9e6cedd7",
+        "title": "QA review and deletion",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:36.152941Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/candidates",
+      "status": 201,
+      "body": {
+        "id": "4319e01d-72fe-4af4-890b-cc54eacffa73",
+        "display_name": "QA Shared Recruit Confirmation",
+        "status": "active",
+        "revision": 0,
+        "approved_profile_version_id": null,
+        "created_at": "2026-11-22T18:49:36.877983Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/21de2857-8b22-484a-abf8-a27e9e6cedd7/applications",
+      "status": 201,
+      "body": {
+        "id": "6579e270-8b2c-46c6-8576-a7b2776458dd",
+        "vacancy_id": "21de2857-8b22-484a-abf8-a27e9e6cedd7",
+        "candidate_id": "4319e01d-72fe-4af4-890b-cc54eacffa73",
+        "revision": 0,
+        "desired_input_revision": 0,
+        "current_evaluation_id": null,
+        "candidate_display_name": "QA Shared Recruit Confirmation",
+        "profile_id": null,
+        "profile_status": "missing",
+        "index_status": "unindexed",
+        "current_evaluation": null,
+        "latest_historical_evaluation": null,
+        "latest_job": null,
+        "review_summary": null,
+        "created_at": "2026-11-22T18:49:36.928077Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/applications/6579e270-8b2c-46c6-8576-a7b2776458dd/review",
+      "status": 201,
+      "body": {
+        "id": "bdaed660-fc11-41a0-9dc5-000c59867520",
+        "application_id": "6579e270-8b2c-46c6-8576-a7b2776458dd",
+        "shortlisted": null,
+        "note": "",
+        "reason": "",
+        "created_at": "2026-11-22T18:49:37.293270Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/applications/6579e270-8b2c-46c6-8576-a7b2776458dd/review",
+      "status": 201,
+      "body": {
+        "id": "3f59c572-16de-4674-ae06-f6ac748e8021",
+        "application_id": "6579e270-8b2c-46c6-8576-a7b2776458dd",
+        "shortlisted": true,
+        "note": "",
+        "reason": "Passed initial screening.",
+        "created_at": "2026-11-22T18:49:37.743868Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozNC41NDgyNTMrMDA6MDB8NmNmYjEzZDItOTViMi00ZDdjLWFhM2UtNDgzYTFmMGI0MjZh",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "776bde4f-02dc-4d76-ac8f-bd9614c54e31",
+        "title": "QA shared recruit second role",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:38.652179Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/776bde4f-02dc-4d76-ac8f-bd9614c54e31/applications",
+      "status": 201,
+      "body": {
+        "id": "a0de27df-f63b-49a5-ae1c-77102abe1171",
+        "vacancy_id": "776bde4f-02dc-4d76-ac8f-bd9614c54e31",
+        "candidate_id": "4319e01d-72fe-4af4-890b-cc54eacffa73",
+        "revision": 0,
+        "desired_input_revision": 0,
+        "current_evaluation_id": null,
+        "candidate_display_name": "QA Shared Recruit Confirmation",
+        "profile_id": null,
+        "profile_status": "missing",
+        "index_status": "unindexed",
+        "current_evaluation": null,
+        "latest_historical_evaluation": null,
+        "latest_job": null,
+        "review_summary": null,
+        "created_at": "2026-11-22T18:49:39.484568Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/776bde4f-02dc-4d76-ac8f-bd9614c54e31/applications",
+      "status": 200,
+      "body": {
+        "id": "a0de27df-f63b-49a5-ae1c-77102abe1171",
+        "vacancy_id": "776bde4f-02dc-4d76-ac8f-bd9614c54e31",
+        "candidate_id": "4319e01d-72fe-4af4-890b-cc54eacffa73",
+        "revision": 0,
+        "desired_input_revision": 0,
+        "current_evaluation_id": null,
+        "candidate_display_name": "QA Shared Recruit Confirmation",
+        "profile_id": null,
+        "profile_status": "missing",
+        "index_status": "unindexed",
+        "current_evaluation": null,
+        "latest_historical_evaluation": null,
+        "latest_job": null,
+        "review_summary": null,
+        "created_at": "2026-11-22T18:49:39.484568Z"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozMy42MjAxNjUrMDA6MDB8MTYwOWZhODEtYzJiMS00NTAyLWExZTMtOTU3YzUyOTM1MGY4",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "DELETE",
+      "url": "http://web:3000/api/v1/candidates/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 202,
+      "body": {
+        "id": "95723cfb-a02b-44f8-a075-40271eceec02",
+        "kind": "candidate.delete",
+        "status": "queued",
+        "attempt": 0,
+        "available_at": "2026-11-22T18:49:40.843489Z",
+        "safe_error": null,
+        "result": null,
+        "job_id": "95723cfb-a02b-44f8-a075-40271eceec02"
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozNC41NDgyNTMrMDA6MDB8NmNmYjEzZDItOTViMi00ZDdjLWFhM2UtNDgzYTFmMGI0MjZh",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozNC41NDgyNTMrMDA6MDB8NmNmYjEzZDItOTViMi00ZDdjLWFhM2UtNDgzYTFmMGI0MjZh",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/candidates/4319e01d-72fe-4af4-890b-cc54eacffa73"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Candidate not found"
+        }
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/candidates/4319e01d-72fe-4af4-890b-cc54eacffa73"
+    },
+    {
+      "caseId": "review-and-delete",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates/4319e01d-72fe-4af4-890b-cc54eacffa73",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Candidate not found"
+        }
+      }
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": null,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 9,
+          "ready": true,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 1,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "373ac516-3c86-47cd-857b-b2eae826cd76",
+        "title": "QA upload response recovery",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:45.421105Z"
+      }
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "requestfailed",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/373ac516-3c86-47cd-857b-b2eae826cd76/uploads",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/vacancies/373ac516-3c86-47cd-857b-b2eae826cd76/uploads"
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/373ac516-3c86-47cd-857b-b2eae826cd76/uploads",
+      "status": 202,
+      "body": {
+        "receipts": [
+          {
+            "ordinal": 0,
+            "filename": "QA-Retry-Same.pdf",
+            "status": "accepted",
+            "candidate_id": "8d7a0529-fc3f-4284-a858-319b72651434",
+            "application_id": "bf35559f-4568-4993-86da-c07daede9cdf",
+            "document_id": "fc5c6276-dea9-4f9b-b161-8ccc4f2025ba",
+            "job_id": "ea1cd8a4-5e72-4653-ab32-4db1a42a4974",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozNC41NDgyNTMrMDA6MDB8NmNmYjEzZDItOTViMi00ZDdjLWFhM2UtNDgzYTFmMGI0MjZh",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "selection-cap",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "8d919f51-17f7-4dec-8061-229112d06432",
+        "title": "QA Applicant selection limit",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:48.941703Z"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": null,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 10,
+          "ready": true,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 1,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/settings/embedding",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": null,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 10,
+          "ready": true,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 2,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661",
+        "title": "QA profile evidence navigation",
+        "description": "SQL reporting work.",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:49:59.890949Z"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "e29f5520-35ea-45e2-aebd-c63f01928804",
+        "vacancy_id": "1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 0,
+        "criteria": [
+          {
+            "id": "21d676d8-fd27-446a-a272-889288f5f940",
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:50:00.686897Z"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661/criteria/e29f5520-35ea-45e2-aebd-c63f01928804/approve",
+      "status": 200,
+      "body": {
+        "id": "e29f5520-35ea-45e2-aebd-c63f01928804",
+        "vacancy_id": "1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661",
+        "ordinal": 1,
+        "status": "approved",
+        "revision": 1,
+        "criteria": [
+          {
+            "id": "21d676d8-fd27-446a-a272-889288f5f940",
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": "2026-11-22T18:50:00.725050Z",
+        "created_at": "2026-11-22T18:50:00.686897Z"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/1bc8b8fe-6eb0-45b7-8f37-b8d37dcf3661/uploads",
+      "status": 202,
+      "body": {
+        "receipts": [
+          {
+            "ordinal": 0,
+            "filename": "QA-Audited.pdf",
+            "status": "accepted",
+            "candidate_id": "ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+            "application_id": "67bb09b5-1fb5-4006-bc41-f9313426023d",
+            "document_id": "cf2ec85e-dce6-4b39-a7ae-3e23fe0d730c",
+            "job_id": "69e1cdb0-670f-4512-9b66-8fca775f41d7",
+            "error": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/profiles/ca67a213-5f15-44ba-8ff0-6f0789d379e2"
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/profiles/ca67a213-5f15-44ba-8ff0-6f0789d379e2"
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/profiles/dc84b50b-6f65-4c7c-ada9-25ec455a1173/correct",
+      "status": 201,
+      "body": {
+        "id": "16c4a892-2492-48f9-a1e4-7fdd3b7d735e",
+        "candidate_id": "ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+        "document_id": "cf2ec85e-dce6-4b39-a7ae-3e23fe0d730c",
+        "ordinal": 2,
+        "revision": 0,
+        "status": "draft",
+        "index_state": "pending",
+        "base_candidate_revision": 0,
+        "base_approved_profile_id": null,
+        "pending_display_name": "Synthetic Candidate",
+        "provenance": {
+          "model": "synthetic-v1",
+          "provider": "mock",
+          "llm_revision": 10,
+          "prompt_revision": "extract_v1",
+          "adapter_revision": "1",
+          "correction_reason": "Verified against the file.",
+          "endpoint_identity": "synthetic://bundled"
+        },
+        "created_at": "2026-11-22T18:50:07.737470Z",
+        "attributes": [
+          {
+            "id": "9590c422-7603-48cf-af67-c43f4ea8ca47",
+            "kind": "skill",
+            "facts": {
+              "name": "SQL",
+              "category": null,
+              "proficiency": null,
+              "years_of_experience": null
+            },
+            "evidence": [
+              {
+                "block_id": "pdf:p1:b1",
+                "start": 0,
+                "end": 18,
+                "excerpt": "Built SQL reports."
+              }
+            ],
+            "claim_context": {
+              "claim_type": "self_reported_claim",
+              "responsibility": "individual",
+              "negated": false
+            },
+            "confirmed": true,
+            "scoreable": true,
+            "unscoreable_reason": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/profiles/16c4a892-2492-48f9-a1e4-7fdd3b7d735e/approve",
+      "status": 200,
+      "body": {
+        "id": "16c4a892-2492-48f9-a1e4-7fdd3b7d735e",
+        "candidate_id": "ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+        "document_id": "cf2ec85e-dce6-4b39-a7ae-3e23fe0d730c",
+        "ordinal": 2,
+        "revision": 0,
+        "status": "approved",
+        "index_state": "pending",
+        "base_candidate_revision": 0,
+        "base_approved_profile_id": null,
+        "pending_display_name": "Synthetic Candidate",
+        "provenance": {
+          "model": "synthetic-v1",
+          "provider": "mock",
+          "llm_revision": 10,
+          "prompt_revision": "extract_v1",
+          "adapter_revision": "1",
+          "correction_reason": "Verified against the file.",
+          "endpoint_identity": "synthetic://bundled"
+        },
+        "created_at": "2026-11-22T18:50:07.737470Z",
+        "attributes": [
+          {
+            "id": "9590c422-7603-48cf-af67-c43f4ea8ca47",
+            "kind": "skill",
+            "facts": {
+              "name": "SQL",
+              "category": null,
+              "proficiency": null,
+              "years_of_experience": null
+            },
+            "evidence": [
+              {
+                "block_id": "pdf:p1:b1",
+                "start": 0,
+                "end": 18,
+                "excerpt": "Built SQL reports."
+              }
+            ],
+            "claim_context": {
+              "claim_type": "self_reported_claim",
+              "responsibility": "individual",
+              "negated": false
+            },
+            "confirmed": true,
+            "scoreable": true,
+            "unscoreable_reason": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/applications/67bb09b5-1fb5-4006-bc41-f9313426023d/evaluate",
+      "status": 202,
+      "body": {
+        "id": "e7301f5c-9931-4fd5-a49c-8c63be0f01e5",
+        "kind": "application.evaluate",
+        "status": "queued",
+        "attempt": 0,
+        "available_at": "2026-11-22T18:50:08.409471Z",
+        "safe_error": null,
+        "result": null,
+        "job_id": "e7301f5c-9931-4fd5-a49c-8c63be0f01e5"
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/profiles/16c4a892-2492-48f9-a1e4-7fdd3b7d735e/correct",
+      "status": 201,
+      "body": {
+        "id": "ecd5e533-afd5-4dbc-bb78-d6de52ef3249",
+        "candidate_id": "ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+        "document_id": "cf2ec85e-dce6-4b39-a7ae-3e23fe0d730c",
+        "ordinal": 3,
+        "revision": 0,
+        "status": "draft",
+        "index_state": "pending",
+        "base_candidate_revision": 1,
+        "base_approved_profile_id": "16c4a892-2492-48f9-a1e4-7fdd3b7d735e",
+        "pending_display_name": "Synthetic Candidate",
+        "provenance": {
+          "model": "synthetic-v1",
+          "provider": "mock",
+          "llm_revision": 10,
+          "prompt_revision": "extract_v1",
+          "adapter_revision": "1",
+          "correction_reason": "Second review removes confirmation.",
+          "endpoint_identity": "synthetic://bundled"
+        },
+        "created_at": "2026-11-22T18:50:10.467185Z",
+        "attributes": [
+          {
+            "id": "4fb2c1e5-c2bc-4bd1-a14b-f4aea0fea103",
+            "kind": "skill",
+            "facts": {
+              "name": "SQL",
+              "category": null,
+              "proficiency": null,
+              "years_of_experience": null
+            },
+            "evidence": [
+              {
+                "block_id": "pdf:p1:b1",
+                "start": 0,
+                "end": 18,
+                "excerpt": "Built SQL reports."
+              }
+            ],
+            "claim_context": {
+              "claim_type": "self_reported_claim",
+              "responsibility": "individual",
+              "negated": false
+            },
+            "confirmed": false,
+            "scoreable": true,
+            "unscoreable_reason": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/profiles/ecd5e533-afd5-4dbc-bb78-d6de52ef3249/approve",
+      "status": 200,
+      "body": {
+        "id": "ecd5e533-afd5-4dbc-bb78-d6de52ef3249",
+        "candidate_id": "ca67a213-5f15-44ba-8ff0-6f0789d379e2",
+        "document_id": "cf2ec85e-dce6-4b39-a7ae-3e23fe0d730c",
+        "ordinal": 3,
+        "revision": 0,
+        "status": "approved",
+        "index_state": "pending",
+        "base_candidate_revision": 1,
+        "base_approved_profile_id": "16c4a892-2492-48f9-a1e4-7fdd3b7d735e",
+        "pending_display_name": "Synthetic Candidate",
+        "provenance": {
+          "model": "synthetic-v1",
+          "provider": "mock",
+          "llm_revision": 10,
+          "prompt_revision": "extract_v1",
+          "adapter_revision": "1",
+          "correction_reason": "Second review removes confirmation.",
+          "endpoint_identity": "synthetic://bundled"
+        },
+        "created_at": "2026-11-22T18:50:10.467185Z",
+        "attributes": [
+          {
+            "id": "4fb2c1e5-c2bc-4bd1-a14b-f4aea0fea103",
+            "kind": "skill",
+            "facts": {
+              "name": "SQL",
+              "category": null,
+              "proficiency": null,
+              "years_of_experience": null
+            },
+            "evidence": [
+              {
+                "block_id": "pdf:p1:b1",
+                "start": 0,
+                "end": 18,
+                "excerpt": "Built SQL reports."
+              }
+            ],
+            "claim_context": {
+              "claim_type": "self_reported_claim",
+              "responsibility": "individual",
+              "negated": false
+            },
+            "confirmed": false,
+            "scoreable": true,
+            "unscoreable_reason": null
+          }
+        ]
+      }
+    },
+    {
+      "caseId": "profile-read-and-revision",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/applications/67bb09b5-1fb5-4006-bc41-f9313426023d/evaluate",
+      "status": 202,
+      "body": {
+        "id": "799e8418-897f-4716-a507-11a3de1c0283",
+        "kind": "application.evaluate",
+        "status": "queued",
+        "attempt": 0,
+        "available_at": "2026-11-22T18:50:12.798833Z",
+        "safe_error": null,
+        "result": null,
+        "job_id": "799e8418-897f-4716-a507-11a3de1c0283"
+      }
+    },
+    {
+      "caseId": "typed-criteria",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "ce394f34-3857-4ce9-aedc-b8c8dace4ac4",
+        "title": "QA experience duration editor",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:47:28.471353Z"
+      }
+    },
+    {
+      "caseId": "typed-criteria",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/ce394f34-3857-4ce9-aedc-b8c8dace4ac4/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "f35aee9f-8a0b-4d1d-852c-80084bb38c8e",
+        "vacancy_id": "ce394f34-3857-4ce9-aedc-b8c8dace4ac4",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 0,
+        "criteria": [
+          {
+            "id": "7120a646-8d4b-4fde-a0a3-8abb294990e8",
+            "name": "Relevant Work Experience",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "total_work_experience",
+            "evaluation_config": {
+              "minimum_months": 30,
+              "accepted_work_types": [
+                "full_time"
+              ],
+              "duration_policy_version": "calendar_month_union_v1"
+            }
+          },
+          {
+            "id": "acc4a3e4-15f9-4683-96e1-d696d040d615",
+            "name": "Optional credential",
+            "priority": "optional",
+            "weight": 0,
+            "evaluation_strategy": "certification",
+            "evaluation_config": {
+              "accepted_names": [
+                "Synthetic certificate",
+                "Example training"
+              ]
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:47:33.342430Z"
+      }
+    },
+    {
+      "caseId": "typed-criteria",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/ce394f34-3857-4ce9-aedc-b8c8dace4ac4/criteria/f35aee9f-8a0b-4d1d-852c-80084bb38c8e/approve",
+      "status": 200,
+      "body": {
+        "id": "f35aee9f-8a0b-4d1d-852c-80084bb38c8e",
+        "vacancy_id": "ce394f34-3857-4ce9-aedc-b8c8dace4ac4",
+        "ordinal": 1,
+        "status": "approved",
+        "revision": 1,
+        "criteria": [
+          {
+            "id": "7120a646-8d4b-4fde-a0a3-8abb294990e8",
+            "name": "Relevant Work Experience",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "total_work_experience",
+            "evaluation_config": {
+              "minimum_months": 30,
+              "accepted_work_types": [
+                "full_time"
+              ],
+              "duration_policy_version": "calendar_month_union_v1"
+            }
+          },
+          {
+            "id": "acc4a3e4-15f9-4683-96e1-d696d040d615",
+            "name": "Optional credential",
+            "priority": "optional",
+            "weight": 0,
+            "evaluation_strategy": "certification",
+            "evaluation_config": {
+              "accepted_names": [
+                "Synthetic certificate",
+                "Example training"
+              ]
+            }
+          }
+        ],
+        "approved_at": "2026-11-22T18:47:33.505458Z",
+        "created_at": "2026-11-22T18:47:33.342430Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "2ef25693-b29c-4d30-af11-c4815926c0ce",
+        "title": "QA Mobile vacancy",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:51:03.820183Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/candidates",
+      "status": 201,
+      "body": {
+        "id": "32eeff4c-7dd9-4973-8b58-249734c784a6",
+        "display_name": "QA Applicant With a Longer Name",
+        "status": "active",
+        "revision": 0,
+        "approved_profile_version_id": null,
+        "created_at": "2026-11-22T18:51:05.021169Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/2ef25693-b29c-4d30-af11-c4815926c0ce/applications",
+      "status": 201,
+      "body": {
+        "id": "73dc1b47-e052-4b18-a6a2-175fd543f3a3",
+        "vacancy_id": "2ef25693-b29c-4d30-af11-c4815926c0ce",
+        "candidate_id": "32eeff4c-7dd9-4973-8b58-249734c784a6",
+        "revision": 0,
+        "desired_input_revision": 0,
+        "current_evaluation_id": null,
+        "candidate_display_name": "QA Applicant With a Longer Name",
+        "profile_id": null,
+        "profile_status": "missing",
+        "index_status": "unindexed",
+        "current_evaluation": null,
+        "latest_historical_evaluation": null,
+        "latest_job": null,
+        "review_summary": null,
+        "created_at": "2026-11-22T18:51:05.096169Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/vacancies/2ef25693-b29c-4d30-af11-c4815926c0ce/criteria/draft",
+      "status": 200,
+      "body": {
+        "id": "0ad87aa4-0962-48a4-8ddd-3e0929037ea6",
+        "vacancy_id": "2ef25693-b29c-4d30-af11-c4815926c0ce",
+        "ordinal": 1,
+        "status": "draft",
+        "revision": 0,
+        "criteria": [
+          {
+            "id": "90567eb1-247d-4dd3-96c7-bdea8d50acca",
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": null,
+        "created_at": "2026-11-22T18:51:06.015315Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/2ef25693-b29c-4d30-af11-c4815926c0ce/criteria/0ad87aa4-0962-48a4-8ddd-3e0929037ea6/approve",
+      "status": 200,
+      "body": {
+        "id": "0ad87aa4-0962-48a4-8ddd-3e0929037ea6",
+        "vacancy_id": "2ef25693-b29c-4d30-af11-c4815926c0ce",
+        "ordinal": 1,
+        "status": "approved",
+        "revision": 1,
+        "criteria": [
+          {
+            "id": "90567eb1-247d-4dd3-96c7-bdea8d50acca",
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {
+              "skill": "SQL"
+            }
+          }
+        ],
+        "approved_at": "2026-11-22T18:51:06.117413Z",
+        "created_at": "2026-11-22T18:51:06.015315Z"
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/vacancies/00000000-0000-4000-8000-000000000000"
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/vacancies/00000000-0000-4000-8000-000000000000/applications"
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/vacancies/00000000-0000-4000-8000-000000000000",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Vacancy not found"
+        }
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/vacancies/00000000-0000-4000-8000-000000000000/applications",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Vacancy not found"
+        }
+      }
+    },
+    {
+      "caseId": "mobile-and-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/candidates?cursor=MjAyNi0xMS0yMlQxODo0NjozNS43NTY1MzkrMDA6MDB8MjIzMTE2N2YtNTIxNS00OThhLWE5NGEtN2Y2Mzk5MzkxMDRl",
+      "text": "net::ERR_ABORTED"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "api",
+      "method": "PUT",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": null,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 11,
+          "ready": true,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 2,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/settings/llm/test",
+      "status": 200,
+      "body": {
+        "ok": true,
+        "dimension": null,
+        "identity": "synthetic://bundled",
+        "safe_error": null
+      }
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "api",
+      "method": "DELETE",
+      "url": "http://web:3000/api/v1/settings/llm",
+      "status": 200,
+      "body": {
+        "llm": {
+          "config": null,
+          "has_key": false,
+          "revision": 12,
+          "ready": false,
+          "supported_providers": [
+            "anthropic",
+            "custom",
+            "gemini",
+            "mock",
+            "ollama",
+            "openai",
+            "openrouter"
+          ]
+        },
+        "embedding": {
+          "config": {
+            "provider": "mock",
+            "model": "synthetic-v1",
+            "base_url": null,
+            "hosted": false,
+            "destination_consent": false,
+            "dimension": 3,
+            "document_mode": null,
+            "query_mode": null,
+            "adapter_revision": "1"
+          },
+          "has_key": false,
+          "revision": 2,
+          "ready": true,
+          "supported_providers": [
+            "custom",
+            "gemini",
+            "mock",
+            "nvidia",
+            "ollama",
+            "openai"
+          ]
+        },
+        "active_generation_id": "3dba2ce4-e1a7-4a27-b29b-326b67b84346"
+      }
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/settings/llm/test",
+      "status": 200,
+      "body": {
+        "ok": false,
+        "dimension": null,
+        "identity": null,
+        "safe_error": "unavailable"
+      }
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/settings",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/settings"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/settings",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/settings"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/settings",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "settings-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/settings"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies",
+      "status": 201,
+      "body": {
+        "id": "72d7ffc4-e93f-49f4-9624-452d8fe635fb",
+        "title": "QA keyboard and review history",
+        "description": "",
+        "description_revision": 0,
+        "revision": 0,
+        "status": "open",
+        "active_criteria_version_id": null,
+        "active_criteria": null,
+        "latest_draft": null,
+        "created_at": "2026-11-22T18:51:16.934002Z"
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/candidates",
+      "status": 201,
+      "body": {
+        "id": "948edc3b-e6e7-4b46-8b75-3d5087e7eb23",
+        "display_name": "QA Keyboard Candidate Confirmation",
+        "status": "active",
+        "revision": 0,
+        "approved_profile_version_id": null,
+        "created_at": "2026-11-22T18:51:18.022936Z"
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/vacancies/72d7ffc4-e93f-49f4-9624-452d8fe635fb/applications",
+      "status": 201,
+      "body": {
+        "id": "3e02d620-edf8-449d-9088-13475bda91d2",
+        "vacancy_id": "72d7ffc4-e93f-49f4-9624-452d8fe635fb",
+        "candidate_id": "948edc3b-e6e7-4b46-8b75-3d5087e7eb23",
+        "revision": 0,
+        "desired_input_revision": 0,
+        "current_evaluation_id": null,
+        "candidate_display_name": "QA Keyboard Candidate Confirmation",
+        "profile_id": null,
+        "profile_status": "missing",
+        "index_status": "unindexed",
+        "current_evaluation": null,
+        "latest_historical_evaluation": null,
+        "latest_job": null,
+        "review_summary": null,
+        "created_at": "2026-11-22T18:51:18.067165Z"
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "POST",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/review",
+      "status": 201,
+      "body": {
+        "id": "956d1b17-8046-45e7-a2f3-9707f75ee6e3",
+        "application_id": "3e02d620-edf8-449d-9088-13475bda91d2",
+        "shortlisted": null,
+        "note": "A synthetic note that should be visible in history.",
+        "reason": "",
+        "created_at": "2026-11-22T18:51:18.955655Z"
+      }
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "requestfailed",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews",
+      "text": "net::ERR_CONNECTION_FAILED"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: net::ERR_CONNECTION_FAILED",
+      "url": "http://web:3000/api/v1/applications/3e02d620-edf8-449d-9088-13475bda91d2/reviews"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "console-error",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23"
+    },
+    {
+      "caseId": "keyboard-and-read-recovery",
+      "kind": "api",
+      "method": "GET",
+      "url": "http://web:3000/api/v1/profiles/948edc3b-e6e7-4b46-8b75-3d5087e7eb23",
+      "status": 404,
+      "body": {
+        "error": {
+          "code": "not_found",
+          "message": "Profile not found"
+        }
+      }
+    },
+    {
+      "caseId": "upload-response-lost",
+      "kind": "backend-response-captured-by-route",
+      "status": 202,
+      "body": {
+        "receipts": [
+          {
+            "ordinal": 0,
+            "filename": "QA-Retry-Same.pdf",
+            "status": "accepted",
+            "candidate_id": "2b3835ca-813b-44cf-85f9-e4ce806d86da",
+            "application_id": "9d9a33a8-1bdf-4116-b29f-eeee95d440e1",
+            "document_id": "16c09366-eef9-4977-bab0-b16abdff31da",
+            "job_id": "27c8dc75-23fc-4fd4-889f-5b37f2b69748",
+            "error": null
+          }
+        ]
+      }
+    }
+  ]
+}

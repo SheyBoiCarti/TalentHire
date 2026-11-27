@@ -1,0 +1,281 @@
+{
+  "run": "07:55:28.252",
+  "observations": [
+    {
+      "name": "Live providers active on isolated stack",
+      "language": "deepseek-v4-1-flash-1017",
+      "embeddings": "nvidia/nemotron-3.5-embed-8b",
+      "dimension": 4096,
+      "generation": "9cdb0225-33f2-4368-a77f-be6e2a66cde0"
+    },
+    {
+      "name": "Live proposal output",
+      "proposals": [
+        {
+          "name": "Python service development",
+          "strategy": "skill_context",
+          "skill": "Python",
+          "source": "develop Python services",
+          "clarifications": []
+        },
+        {
+          "name": "Automated testing for production features",
+          "strategy": "skill_context",
+          "skill": "Automated testing",
+          "source": "write automated tests for production features",
+          "clarifications": []
+        }
+      ]
+    },
+    {
+      "name": "Profile approved with confirmed scoreable evidence",
+      "candidate": "Mira Chen",
+      "profile": "a2e64628-5ca3-4320-be1b-d3b595655d75",
+      "attributes": [
+        {
+          "kind": "employment",
+          "claim": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "unknown",
+            "negated": false
+          },
+          "excerpts": [
+            "Backend Software Engineer | Glasswing Inventory | 2022-2026"
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "Python",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built Python services that reconcile stock across three warehouses."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "automated testing",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I wrote automated testing suites for order retries and database rollbacks."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "REST APIs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I designed REST APIs for stock reservations and documented their failure modes."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile approved with confirmed scoreable evidence",
+      "candidate": "Noah Patel",
+      "profile": "6629f65d-f3f5-474e-ae0a-7e84d55c4461",
+      "attributes": [
+        {
+          "kind": "employment",
+          "claim": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "Software Developer | Lantern Workshop | 2023-2026"
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "Python",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I implemented Python workers that generate weekly inventory reports."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "automated testing",
+          "claim": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "Skills: automated testing."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "REST APIs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built REST APIs for equipment bookings with input validation and audit logs."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "input validation",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built REST APIs for equipment bookings with input validation and audit logs."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "audit logs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built REST APIs for equipment bookings with input validation and audit logs."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Live scoring, vector-backed evidence and ranking passed",
+      "fixes": [
+        "LIVE-01",
+        "LIVE-02",
+        "LIVE-03",
+        "LIVE-04"
+      ],
+      "records": [
+        {
+          "candidate": "Mira Chen",
+          "profile": "a2e64628-5ca3-4320-be1b-d3b595655d75",
+          "indexedEvidenceCount": 4,
+          "metrics": {
+            "assessed_match": "100",
+            "demonstrated_match": "100",
+            "coverage": 100,
+            "mandatory_unresolved": false,
+            "coverage_review": false
+          },
+          "results": [
+            {
+              "criterion_id": "5c463755-1d92-47f2-9745-b6569c9bdb8d",
+              "name": "Python service development",
+              "evaluation_strategy": "skill_context",
+              "priority": "mandatory",
+              "weight": 50,
+              "state": "supported",
+              "points": 100,
+              "reasons": [
+                "individual_contribution"
+              ],
+              "evidence_ids": [
+                "5562ea9a-7d07-45ec-ba5c-1949a489a69f"
+              ],
+              "facts": {
+                "contextual_evidence_count": 1
+              }
+            },
+            {
+              "criterion_id": "e9e9e7cd-400b-4508-9801-7c6f15ea8976",
+              "name": "Automated testing for production features",
+              "evaluation_strategy": "skill_context",
+              "priority": "mandatory",
+              "weight": 50,
+              "state": "supported",
+              "points": 100,
+              "reasons": [
+                "individual_contribution"
+              ],
+              "evidence_ids": [
+                "787ec4f4-03d3-44e2-b4c0-f38b945012ea"
+              ],
+              "facts": {
+                "contextual_evidence_count": 1
+              }
+            }
+          ]
+        },
+        {
+          "candidate": "Noah Patel",
+          "profile": "6629f65d-f3f5-474e-ae0a-7e84d55c4461",
+          "indexedEvidenceCount": 6,
+          "metrics": {
+            "assessed_match": "75",
+            "demonstrated_match": "75",
+            "coverage": 100,
+            "mandatory_unresolved": true,
+            "coverage_review": false
+          },
+          "results": [
+            {
+              "criterion_id": "5c463755-1d92-47f2-9745-b6569c9bdb8d",
+              "name": "Python service development",
+              "evaluation_strategy": "skill_context",
+              "priority": "mandatory",
+              "weight": 50,
+              "state": "supported",
+              "points": 100,
+              "reasons": [
+                "individual_contribution"
+              ],
+              "evidence_ids": [
+                "c4841263-66c6-4b0a-b3d1-3936d026c119"
+              ],
+              "facts": {
+                "contextual_evidence_count": 1
+              }
+            },
+            {
+              "criterion_id": "e9e9e7cd-400b-4508-9801-7c6f15ea8976",
+              "name": "Automated testing for production features",
+              "evaluation_strategy": "skill_context",
+              "priority": "mandatory",
+              "weight": 50,
+              "state": "partially_supported",
+              "points": 50,
+              "reasons": [
+                "claim_without_context"
+              ],
+              "evidence_ids": [
+                "327634a1-ac3b-4a3d-8585-78b37f789a82"
+              ],
+              "facts": {
+                "self_reported_count": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Live DOCX upload and cited extraction passed"
+    }
+  ],
+  "wire": [],
+  "browserErrors": [],
+  "httpErrors": [],
+  "failure": null
+}

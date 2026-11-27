@@ -117,7 +117,7 @@ function CorrectionForm({ profile, document, onSaved, onCancel }: {
   }
 
   return (
-    <form aria-label="Correct extracted CV facts" className="grid gap-3 rounded border border-border bg-surface p-3" onSubmit={save}>
+    <form aria-label="Correct extracted CV facts" className="grid gap-3 border-t border-border pt-3" onSubmit={save}>
       <h3>Extracted CV facts</h3>
       <label className="grid gap-1">CV detail
         <select className={fieldStyle} value={index} onChange={(event) => selectAttribute(Number(event.target.value))}>

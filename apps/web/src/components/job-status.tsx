@@ -2,20 +2,20 @@
 
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2, Clock, Loader2, XCircle } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
-import { badgeTokens } from '@/lib/colors';
 import { jobRefetchInterval } from '@/lib/polling';
 
 type JobRead = components['schemas']['JobRead'];
 
 const statuses = {
-  queued: { label: 'Queued', style: badgeTokens.neutral },
-  running: { label: 'Running…', style: badgeTokens.info },
-  succeeded: { label: 'Completed', style: badgeTokens.success },
-  failed: { label: 'Failed', style: badgeTokens.error },
-  cancelled: { label: 'Cancelled', style: badgeTokens.muted },
+  queued: { label: 'Queued', textClass: 'text-secondary', icon: Clock },
+  running: { label: 'Running…', textClass: 'text-foreground', icon: Loader2 },
+  succeeded: { label: 'Completed', textClass: 'text-foreground font-medium', icon: CheckCircle2 },
+  failed: { label: 'Failed', textClass: 'text-danger font-medium', icon: AlertTriangle },
+  cancelled: { label: 'Cancelled', textClass: 'text-secondary', icon: XCircle },
 };
 
 export function JobStatus({
@@ -41,11 +41,15 @@ export function JobStatus({
   useEffect(() => {
     if (terminal) onTerminal?.();
   }, [job?.id, onTerminal, terminal]);
+
+  const StatusIcon = status?.icon;
+
   return (
     <div className="action-row">
-      {status && (
-        <span role="status" className={`badge border ${status.style}`}>
-          {status.label}{job.status === 'failed' && job.safe_error && ` · ${job.safe_error}`}
+      {status && StatusIcon && (
+        <span role="status" className={`inline-flex items-center gap-1.5 text-xs ${status.textClass}`}>
+          <StatusIcon className="size-3.5 shrink-0" strokeWidth={1.65} aria-hidden="true" />
+          <span>{status.label}{job.status === 'failed' && job.safe_error && ` · ${job.safe_error}`}</span>
         </span>
       )}
       {!job && jobId && query.isPending && <span role="status" className="metadata">Loading job…</span>}

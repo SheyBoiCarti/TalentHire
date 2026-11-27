@@ -3,12 +3,13 @@
 import { useId, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bookmark, Check, ChevronRight, FileText, Info, MessageSquare, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { CVCorrection } from '@/components/cv-correction';
 import { citationPage, OriginalCV, type Citation } from '@/components/original-cv';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
-import { request } from '@/lib/api';
+import { ApiError, request } from '@/lib/api';
 
 type MatchDetail = components['schemas']['MatchDetail'];
 type ReviewRead = components['schemas']['ReviewRead'];
@@ -75,11 +76,12 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
   const query = useQuery({
     queryKey: matchKey,
     queryFn: ({ signal }) => request<MatchDetail>(`/vacancies/${vacancyId}/applications/${applicationId}/match`, { signal }),
-    refetchInterval: 2000,
+    refetchInterval: (q) => (q.state.error instanceof ApiError ? false : 2000),
   });
   const reviews = useQuery({
     queryKey: ['reviews', applicationId],
     queryFn: () => request<ReviewRead[]>(`/applications/${applicationId}/reviews`),
+    enabled: query.isSuccess,
   });
   const match = query.data;
   const breakdownId = `${id}-breakdown`;
@@ -111,7 +113,7 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
   }
 
   return (
-    <WorkspaceDialog label={match ? `Match for ${match.name}` : 'Applicant match'} size="max-w-[1120px]" className="lg:h-[90dvh]" fullHeightOnPhone onClose={onClose}>
+    <WorkspaceDialog label={match ? `Match for ${match.name}` : 'Applicant match'} size="max-w-[1280px]" className="lg:h-[90dvh]" fullHeightOnPhone onClose={onClose}>
       <header className="grid shrink-0 gap-2 border-b border-border px-4 py-3">
         <div className="section-header mb-0">
           <div className="min-w-0 [overflow-wrap:anywhere]">
@@ -120,13 +122,24 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
               <p className="metadata">Criteria version {match.criteria_version}</p>
             )}
           </div>
-          <Dialog.Close render={<Button variant="outline" />}>Close</Dialog.Close>
+          <Dialog.Close render={<Button variant="outline" />}>
+            <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            Close
+          </Dialog.Close>
         </div>
         {match && <div className="flex flex-wrap items-center gap-2">
           <Button ref={shortlistButton} type="button" variant={match.shortlisted ? 'secondary' : 'default'} aria-expanded={action === 'shortlist'} onClick={() => setAction(action === 'shortlist' ? undefined : 'shortlist')}>
+            {match.shortlisted ? (
+              <Check className="size-4" strokeWidth={1.65} aria-hidden="true" />
+            ) : (
+              <Bookmark className="size-4" strokeWidth={1.65} aria-hidden="true" />
+            )}
             {match.shortlisted ? 'Shortlisted' : 'Shortlist'}
           </Button>
-          <Button ref={noteButton} type="button" variant="outline" aria-expanded={action === 'note'} onClick={() => setAction(action === 'note' ? undefined : 'note')}>Add note</Button>
+          <Button ref={noteButton} type="button" variant="outline" aria-expanded={action === 'note'} onClick={() => setAction(action === 'note' ? undefined : 'note')}>
+            <MessageSquare className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            Add note
+          </Button>
         </div>}
         <p role="status" className={announcement || correctionStatus ? 'metadata' : 'sr-only'}>
           {[announcement, correctionStatus].filter(Boolean).join(' ')}
@@ -185,16 +198,21 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
                       <p className="text-secondary">{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {assessmentStates[criterion.state]}</p>
                       <p>{criterion.reason}</p>
                       {criterion.reason_code === 'semantic_only' && (
-                        <p className="feedback feedback-warning">Review the related passage to confirm this assessment.</p>
+                        <p className="feedback feedback-warning inline-flex items-center gap-2">
+                          <Info className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                          <span>Review the related passage to confirm this assessment.</span>
+                        </p>
                       )}
                       {criterion.citations.length ? (
                         <ul className="grid gap-2">
                           {criterion.citations.map((citation) => {
                             const page = citationPage(citation);
                             return <li key={`${citation.block_id}:${citation.start}:${citation.end}`}>
-                              <button type="button" className="row-action text-link text-left"
+                              <button type="button" className="row-action text-link inline-flex items-start gap-1.5 text-left"
                                 onClick={() => chooseCitation(criterion.criterion_id, citation)}>
-                                {page ? `Page ${page}` : 'Open CV passage'} · “{citation.excerpt}”
+                                <FileText className="mt-0.5 size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                                <span>{page ? `Page ${page}` : 'Open CV passage'} · “{citation.excerpt}”</span>
+                                <ChevronRight className="mt-0.5 size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
                               </button>
                             </li>;
                           })}

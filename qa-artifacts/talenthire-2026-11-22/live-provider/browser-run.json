@@ -1,0 +1,312 @@
+[
+  {
+    "time": "2026-11-22T19:05:24.553Z",
+    "step": "configured",
+    "providers": {
+      "llm": {
+        "provider": "custom",
+        "model": "deepseek-v4-1-flash-1017",
+        "ready": true,
+        "hasKey": true,
+        "revision": 2
+      },
+      "embedding": {
+        "provider": "nvidia",
+        "model": "nvidia/nemotron-3.5-embed-8b",
+        "ready": true,
+        "hasKey": true,
+        "revision": 1
+      }
+    },
+    "generation": "65b79350-4ad0-4304-9160-c126d385d939"
+  },
+  {
+    "time": "2026-11-22T19:05:25.408Z",
+    "step": "vacancy-created",
+    "title": "[SYNTHETIC QA] Live providers 2026-11-22T19:05:24Z",
+    "path": "/vacancies/7b30edac-ab74-4948-b875-ba852f10bbbc"
+  },
+  {
+    "time": "2026-11-22T19:05:25.492Z",
+    "step": "suggestions-queued",
+    "status": 202,
+    "id": "a58c2d82-a65a-4cf5-a02f-b6a47d4c3089"
+  },
+  {
+    "time": "2026-11-22T19:05:35.836Z",
+    "step": "suggestions-job",
+    "id": "a58c2d82-a65a-4cf5-a02f-b6a47d4c3089",
+    "status": "succeeded",
+    "error": null,
+    "kind": "vacancy.suggest"
+  },
+  {
+    "time": "2026-11-22T19:05:36.246Z",
+    "step": "suggestions-result",
+    "proposals": [
+      {
+        "name": "Python service development",
+        "strategy": "skill_presence",
+        "skill": "Python service development",
+        "source": "develop Python services",
+        "clarifications": [
+          "The source joins this requirement and automated testing with “and”; manually confirm both are required."
+        ]
+      },
+      {
+        "name": "Automated testing",
+        "strategy": "skill_presence",
+        "skill": "automated testing",
+        "source": "write automated tests",
+        "clarifications": [
+          "The source joins this requirement and Python service development with “and”; manually confirm both are required."
+        ]
+      },
+      {
+        "name": "REST API design",
+        "strategy": "skill_presence",
+        "skill": "REST API design",
+        "source": "design REST APIs",
+        "clarifications": []
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:05:36.808Z",
+    "step": "criteria-approved",
+    "copied": true,
+    "table": "Name\tStrategy\tScope\tPriority\tWeight\nPython service development\tskill presence\tPython service development\tmandatory\t50\nAutomated testing\tskill presence\tautomated testing\tmandatory\t50"
+  },
+  {
+    "time": "2026-11-22T19:05:37.055Z",
+    "step": "uploads",
+    "status": 202,
+    "receipts": [
+      {
+        "ordinal": 0,
+        "filename": "Mira Chen.pdf",
+        "status": "accepted",
+        "candidate_id": "746f1630-588e-42e9-9e35-32f116edf972",
+        "application_id": "5c266d8f-fdc6-40ff-8912-41421c69d702",
+        "document_id": "2bc6adea-618e-4d02-adcb-0d0dbb7d7913",
+        "job_id": "60568eca-8200-44d9-bdb6-fbd63fc5640e",
+        "error": null
+      },
+      {
+        "ordinal": 1,
+        "filename": "Noah Patel.pdf",
+        "status": "accepted",
+        "candidate_id": "092a5120-7a15-450b-ac95-59253483bde3",
+        "application_id": "a6f6846a-3f5d-47a5-9162-15ebe5d93373",
+        "document_id": "0d435187-9e95-4644-aefb-e80b0a21c90c",
+        "job_id": "322542ba-1a5c-4fb3-9091-4d3f30aa08a6",
+        "error": null
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:05:56.073Z",
+    "step": "extraction-job",
+    "id": "60568eca-8200-44d9-bdb6-fbd63fc5640e",
+    "status": "succeeded",
+    "error": null,
+    "kind": "document.extract"
+  },
+  {
+    "time": "2026-11-22T19:06:16.657Z",
+    "step": "extraction-job",
+    "id": "322542ba-1a5c-4fb3-9091-4d3f30aa08a6",
+    "status": "succeeded",
+    "error": null,
+    "kind": "document.extract"
+  },
+  {
+    "time": "2026-11-22T19:06:17.068Z",
+    "step": "extraction-reviewed",
+    "name": "Mira Chen",
+    "attributes": 1,
+    "renderedClaims": 1,
+    "cited": 1,
+    "unsupported": [],
+    "claims": [
+      {
+        "kind": "employment",
+        "facts": {
+          "title": "Backend Software Engineer",
+          "skills": [
+            "Python",
+            "automated testing",
+            "REST APIs"
+          ],
+          "ongoing": false,
+          "employer": "Glasswing Inventory",
+          "end_date": {
+            "value": "2026",
+            "precision": "year"
+          },
+          "industry": null,
+          "location": null,
+          "work_type": null,
+          "start_date": {
+            "value": "2022",
+            "precision": "year"
+          },
+          "description": "I built Python services that reconcile stock across three warehouses. I wrote automated testing suites for order retries and database rollbacks. I designed REST APIs for stock reservations and documented their failure modes.",
+          "role_labels": []
+        },
+        "context": {
+          "claim_type": "self_reported_claim",
+          "responsibility": "individual",
+          "negated": false
+        },
+        "evidence": [
+          "Backend Software Engineer | Glasswing Inventory | 2022-2026",
+          "I built Python services that reconcile stock across three warehouses.",
+          "I wrote automated testing suites for order retries and database rollbacks.",
+          "I designed REST APIs for stock reservations and documented their failure modes."
+        ]
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:06:17.070Z",
+    "step": "review-confirmed",
+    "name": "Mira Chen",
+    "confirmed": 0
+  },
+  {
+    "time": "2026-11-22T19:06:17.070Z",
+    "step": "step-error",
+    "error": "Error: No source-supported uniquely labelled skill to confirm for Mira Chen"
+  },
+  {
+    "time": "2026-11-22T19:06:17.282Z",
+    "step": "extraction-reviewed",
+    "name": "Noah Patel",
+    "attributes": 2,
+    "renderedClaims": 2,
+    "cited": 2,
+    "unsupported": [],
+    "claims": [
+      {
+        "kind": "employment",
+        "facts": {
+          "title": "Software Developer",
+          "skills": [
+            "automated testing"
+          ],
+          "ongoing": false,
+          "employer": "Lantern Workshop",
+          "end_date": {
+            "value": "2026",
+            "precision": "year"
+          },
+          "industry": null,
+          "location": null,
+          "work_type": null,
+          "start_date": {
+            "value": "2023",
+            "precision": "year"
+          },
+          "description": "I implemented Python workers that generate weekly inventory reports. I built REST APIs for equipment bookings with input validation and audit logs.",
+          "role_labels": [
+            "Software Developer"
+          ]
+        },
+        "context": {
+          "claim_type": "self_reported_claim",
+          "responsibility": "individual",
+          "negated": false
+        },
+        "evidence": [
+          "Software Developer | Lantern Workshop | 2023-2026",
+          "I implemented Python workers that generate weekly inventory reports.",
+          "Skills: automated testing.",
+          "I built REST APIs for equipment bookings with input validation and audit logs."
+        ]
+      },
+      {
+        "kind": "skill",
+        "facts": {
+          "name": "automated testing",
+          "category": null,
+          "proficiency": null,
+          "years_of_experience": null
+        },
+        "context": {
+          "claim_type": "self_reported_claim",
+          "responsibility": "individual",
+          "negated": false
+        },
+        "evidence": [
+          "Skills: automated testing."
+        ]
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:06:17.318Z",
+    "step": "review-confirmed",
+    "name": "Noah Patel",
+    "confirmed": 1
+  },
+  {
+    "time": "2026-11-22T19:06:22.634Z",
+    "step": "index-status",
+    "name": "Noah Patel",
+    "ready": true,
+    "row": "\tNoah Patel\tapproved\tIndex ready\t\nCompleted\n\t-\t-\t-\t—\t—\t—\t\nDetails\nView evaluation\nEvaluate"
+  },
+  {
+    "time": "2026-11-22T19:06:22.919Z",
+    "step": "evaluation-requests",
+    "status": 202,
+    "body": [
+      {
+        "application_id": "a6f6846a-3f5d-47a5-9162-15ebe5d93373",
+        "status": "queued",
+        "job_id": "db1a2f13-bea1-4576-9f77-90bd15fe5c34",
+        "evaluation_id": null,
+        "error": null
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:06:33.251Z",
+    "step": "evaluation-job",
+    "id": "db1a2f13-bea1-4576-9f77-90bd15fe5c34",
+    "status": "succeeded",
+    "error": null,
+    "kind": "application.evaluate"
+  },
+  {
+    "time": "2026-11-22T19:06:33.284Z",
+    "step": "ranked",
+    "table": "\tCandidate\tProfile\tIndex\tJob\tAssessed Match\tDemonstrated Match\tCoverage\tReview Flags\tManual Shortlist\tEvaluation Date\tActions\n\tNoah Patel\tapproved\tIndex ready\t\nCompleted\n\t100%\t50%\t50%\t\nMandatory unresolved\nCoverage review\n\t—\t2026-11-22 UTC\t\nDetails\nView evaluation\nEvaluate\nJob queued"
+  },
+  {
+    "time": "2026-11-22T19:06:33.484Z",
+    "step": "evaluation-detail",
+    "name": "Noah Patel",
+    "text": "Noah Patel — Evaluation Details\n\nApplication ID: a6f6846a-3f5d-47a5-9162-15ebe5d93373 · Status: approved\n\nOriginal Document\nClose (Esc)\nAssessed Match\n100%\nDemonstrated Match\n50%\nEvidence Coverage\n50%\nPinned UTC Date\n2026-11-22 UTC\nMandatory unresolved\nCoverage review\nGeneral summary (Derived, outside aggregate metrics): Evaluated against approved criteria using deterministic rules on 2026-11-22 UTC. Current snapshot matches active inputs.\nCRITERIA & BACKED EVIDENCE (2)\nAutomated testing\nStrategy: skill_presence · Priority: mandatory · Weight: 50\nSupported (100 pts)\nReasons: explicit_presence\nSource Excerpts & Locations (1):\nAttribute: 3556cf87-88e9-44e5-a3bd-7b5de7069f0a (skill)\nLocation: pdf:p1:b1:185-211\nSkills: automated testing.\nPython service development\nStrategy: skill_presence · Priority: mandatory · Weight: 50\nNeeds Review (—)\nReasons: semantic_only\nSource Excerpts & Locations (1):\nAttribute: 3556cf87-88e9-44e5-a3bd-7b5de7069f0a (skill)\nLocation: pdf:p1:b1:185-211\nSkills: automated testing.\nMANUAL REVIEW & NOTES\nDecision\nShortlist\nReject\nNote only (Clear / preserve status)\nNote (optional)\nSave decision & note"
+  },
+  {
+    "time": "2026-11-22T19:06:33.641Z",
+    "step": "complete",
+    "path": "/vacancies/7b30edac-ab74-4948-b875-ba852f10bbbc",
+    "approvedCandidates": [
+      {
+        "name": "Noah Patel",
+        "id": "092a5120-7a15-450b-ac95-59253483bde3"
+      }
+    ],
+    "ready": [
+      {
+        "name": "Noah Patel",
+        "id": "092a5120-7a15-450b-ac95-59253483bde3"
+      }
+    ],
+    "providersPreserved": true,
+    "generationPreserved": true
+  }
+]

@@ -1,5 +1,4 @@
 import type { components } from '@api-types';
-import { badgeTokens } from './colors';
 
 export type Evaluation = components['schemas']['EvaluationRead'];
 export type CompatibilityKey = components['schemas']['CompatibilityKey'];
@@ -7,45 +6,44 @@ export type DurationResult = components['schemas']['DurationResult'];
 
 export interface StatusLabelResult {
   label: string;
-  badgeClass: string;
+  textClass: string;
 }
 
 /**
- * Returns formatted status label and styling badge class for evaluation criteria results.
- * Resolves DUP-006 & ISSUE-043.
+ * Returns formatted plain-text status label and neutral text style for evaluation criteria results.
  */
 export function getStatusLabel(state: string, points: number | null): StatusLabelResult {
   switch (state) {
     case 'supported':
       return {
         label: `Supported (${points ?? 100} pts)`,
-        badgeClass: badgeTokens.success,
+        textClass: 'text-foreground font-medium',
       };
     case 'partially_supported':
       return {
         label: `Partially Supported (${points ?? 50} pts)`,
-        badgeClass: badgeTokens.info,
+        textClass: 'text-foreground',
       };
     case 'contradicted':
       return {
         label: 'Contradicted (0 pts)',
-        badgeClass: badgeTokens.error,
+        textClass: 'text-danger font-medium',
       };
     case 'needs_review':
       return {
         label: 'Needs Review (—)',
-        badgeClass: badgeTokens.warning,
+        textClass: 'text-foreground font-semibold',
       };
     case 'conflicting_evidence':
       return {
         label: 'Conflicting Evidence (—)',
-        badgeClass: badgeTokens.warningSubtle,
+        textClass: 'text-foreground font-semibold',
       };
     case 'not_demonstrated':
     default:
       return {
         label: 'Not Demonstrated (—)',
-        badgeClass: badgeTokens.neutral,
+        textClass: 'text-secondary',
       };
   }
 }

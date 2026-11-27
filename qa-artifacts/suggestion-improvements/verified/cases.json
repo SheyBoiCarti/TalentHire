@@ -1,0 +1,21 @@
+[
+  {
+    "id": "coverage",
+    "description": "Facilities Technician\n\nRequired qualifications\n- Demonstrated experience inspecting HVAC units.\n- Demonstrated experience troubleshooting electrical circuits.\n- Demonstrated experience repairing plumbing fixtures.\n- Demonstrated experience servicing fire alarm systems.\n- Demonstrated experience documenting work orders in computerized maintenance management software.\n- Demonstrated experience performing lockout/tagout procedures.\n- A current EPA Section 608 Technician Certification.\n- A current OSHA 30-hour General Industry card.",
+    "expected": "Eight explicit requirements. If the app caps suggestions at six, surface that requirements may have been omitted."
+  },
+  {
+    "id": "backend",
+    "description": "Backend Engineer\n\nRequired qualifications\n- Demonstrated experience building production REST APIs with Python.\n- Demonstrated experience writing automated tests for production services.\n- At least 18 months of PostgreSQL experience. Full-time, part-time, and contract work all count.\n- Familiarity with Git.\n\nNice to have\n- Familiarity with Docker.\n\nReact experience is not required.",
+    "expected": "Python and testing use skill_context. PostgreSQL is familiarity. Docker is a nice-to-have. React is excluded."
+  },
+  {
+    "id": "nonrequirements",
+    "description": "Office Coordinator\n\nAbout us: Our finance team uses QuickBooks and our IT department uses Jira.\n\nThis opening has no minimum qualifications. We provide on-the-job training. Prior QuickBooks experience, a college degree, and a driver's license are not required.\n\nWe offer health insurance, paid holidays, and flexible shifts.",
+    "expected": "Zero candidate requirements. Clear outcome in the UI."
+  },
+  {
+    "id": "strategy-coverage",
+    "description": "Healthcare Analytics Engineer\n\nMandatory qualifications\n- At least 3 years of professional work experience overall.\n- At least 1 year working as a Data Analyst or Analytics Engineer.\n- At least 6 months of work experience in the healthcare industry.\n- At least 18 months of hands-on dbt experience.\n- A bachelor\u2019s degree in statistics.\n\nFor all experience requirements, count full-time, part-time, and contract work."
+  }
+]

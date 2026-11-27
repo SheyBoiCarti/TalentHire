@@ -1,20 +1,23 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Suspense, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
+import { Briefcase, Download, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ProfileReview } from '@/components/profile-review';
+import { WorkspacePage } from '@/components/workspace-page';
 import { ApiError, request } from '@/lib/api';
 
 type CandidateRead = components['schemas']['CandidateRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
 type JobRead = components['schemas']['JobRead'];
 type CandidateLinks = components['schemas']['CandidateLinks'];
+type VacancyRead = components['schemas']['VacancyRead'];
 
-export default function CandidateDetailPage() {
+function CandidateDetailContent() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const vacancyId = searchParams?.get('vacancy_id');
@@ -49,6 +52,11 @@ export default function CandidateDetailPage() {
     queryKey: ['candidate-links', candidateId],
     queryFn: () => request<CandidateLinks>(`/candidates/${candidateId}/links`),
     enabled: candidate?.status === 'active',
+  });
+  const vacancyQuery = useQuery({
+    queryKey: ['vacancy', vacancyId],
+    queryFn: () => request<VacancyRead>(`/vacancies/${vacancyId}`),
+    enabled: Boolean(vacancyId),
   });
 
   const deletion = useMutation({
@@ -88,14 +96,17 @@ export default function CandidateDetailPage() {
 
   const missing = candidateQuery.error instanceof ApiError && candidateQuery.error.status === 404;
   const canReview = candidate?.status === 'active' && !deleting && !deletionFailed && deletionStatus !== 'succeeded';
+  const linkedVacancyTitle = links.data?.vacancies.find((vacancy) => vacancy.id === vacancyId)?.title;
+  const vacancyTitle = vacancyQuery.data?.title ?? linkedVacancyTitle ?? 'Vacancy';
+
+  const breadcrumbs = vacancyId
+    ? [{ label: 'Vacancies', href: '/vacancies' }, { label: vacancyTitle, href: `/vacancies/${vacancyId}` }, { label: candidate?.display_name ?? 'Candidate' }]
+    : [{ label: 'Vacancies', href: '/vacancies' }, { label: candidate?.display_name ?? 'Candidate' }];
 
   return (
-    <>
-      <div className="breadcrumbs">
-        {vacancyId ? <Link href={`/vacancies/${vacancyId}`}>Back to vacancy</Link> : <Link href="/vacancies">Back to vacancies</Link>}
-      </div>
+    <WorkspacePage breadcrumbs={breadcrumbs}>
       <header className="page-header">
-        <h1 data-testid="candidate-display-name">{candidate?.display_name ?? 'Candidate'}</h1>
+        <h1 data-testid="candidate-display-name" className="min-w-0 [overflow-wrap:anywhere]">{candidate?.display_name ?? 'Candidate'}</h1>
       </header>
       {!candidate && candidateQuery.isPending && <p role="status" className="feedback">Loading candidate record…</p>}
       {candidateQuery.isError && deletionStatus !== 'succeeded' && (
@@ -137,15 +148,19 @@ export default function CandidateDetailPage() {
                 <Button variant="outline" disabled={links.isFetching} onClick={() => links.refetch()}>Retry links</Button>
               </div>
             )}
-            {links.isPending && <p role="status" className="feedback">Loading original CVs and vacancies…</p>}
             <section className="workspace-card workspace-section grid gap-2" aria-labelledby="original-cvs-title">
               <h2 id="original-cvs-title">Original CVs</h2>
+              {links.isPending && <p role="status" className="text-secondary">Loading original CVs…</p>}
+              {links.isError && <p className="text-secondary">Original CVs could not be loaded.</p>}
               {links.data?.documents.length === 0 && <p className="text-secondary">No CV uploaded.</p>}
               {!!links.data?.documents.length && (
                 <ul className="divide-y divide-border">
                   {links.data.documents.map((document) => (
                     <li key={document.id} className="py-1">
-                      <a className="row-action text-link" href={`/api/v1/documents/${document.id}/content`} download>{document.filename}</a>
+                      <a className="row-action text-link inline-flex items-center gap-1.5" href={`/api/v1/documents/${document.id}/content`} download>
+                        <Download className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                        <span>{document.filename}</span>
+                      </a>
                     </li>
                   ))}
                 </ul>
@@ -153,12 +168,17 @@ export default function CandidateDetailPage() {
             </section>
             <section className="workspace-card workspace-section grid gap-2" aria-labelledby="candidate-vacancies-title">
               <h2 id="candidate-vacancies-title">Vacancies</h2>
+              {links.isPending && <p role="status" className="text-secondary">Loading linked vacancies…</p>}
+              {links.isError && <p className="text-secondary">Linked vacancies could not be loaded.</p>}
               {links.data?.vacancies.length === 0 && <p className="text-secondary">No linked vacancies.</p>}
               {!!links.data?.vacancies.length && (
                 <ul className="divide-y divide-border">
                   {links.data.vacancies.map((vacancy) => (
                     <li key={vacancy.id} className="py-1">
-                      <Link className="row-action text-link" href={`/vacancies/${vacancy.id}`}>{vacancy.title}</Link>
+                      <Link className="row-action text-link inline-flex items-center gap-1.5" href={`/vacancies/${vacancy.id}`}>
+                        <Briefcase className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                        <span>{vacancy.title}</span>
+                      </Link>
                     </li>
                   ))}
                 </ul>
@@ -172,6 +192,7 @@ export default function CandidateDetailPage() {
         <section className="workspace-card workspace-section mt-4 grid justify-items-start gap-2" aria-labelledby="candidate-removal-title">
           <h2 id="candidate-removal-title">Candidate removal</h2>
           <Button type="button" variant="destructive" disabled={deleting} onClick={removeCandidate}>
+            <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
             {deleting ? 'Removing candidate…' : deletionFailed || candidate.status === 'deleting'
               ? 'Resume candidate removal'
               : 'Permanently delete candidate'}
@@ -192,6 +213,20 @@ export default function CandidateDetailPage() {
           )}
         </section>
       )}
-    </>
+    </WorkspacePage>
+  );
+}
+
+export default function CandidateDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <WorkspacePage breadcrumbs={[{ label: 'Vacancies', href: '/vacancies' }, { label: 'Candidate' }]}>
+          <p role="status" className="feedback">Loading candidate record…</p>
+        </WorkspacePage>
+      }
+    >
+      <CandidateDetailContent />
+    </Suspense>
   );
 }

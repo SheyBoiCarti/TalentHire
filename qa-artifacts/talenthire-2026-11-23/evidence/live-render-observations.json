@@ -1,0 +1,12 @@
+{
+  "run": "07:59:53.937",
+  "observations": [
+    {
+      "name": "The final web image displayed the saved live ranking and comparison on desktop and mobile"
+    }
+  ],
+  "wire": [],
+  "browserErrors": [],
+  "httpErrors": [],
+  "failure": null
+}

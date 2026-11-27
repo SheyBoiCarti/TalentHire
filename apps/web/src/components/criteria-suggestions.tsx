@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Info, Plus, Sparkles, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
@@ -136,6 +137,7 @@ export function CriteriaSuggestions({
             disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
             onClick={() => requestSuggestions.mutate()}
           >
+            <Sparkles className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
             {isSuggesting
               ? jobStatus === 'running'
                 ? 'Analyzing description…'
@@ -143,7 +145,7 @@ export function CriteriaSuggestions({
               : 'Suggest criteria'}
           </Button>
           {suggestion && !isSuggesting && !errorMessage && (
-            <span role="status" className="rounded bg-success-soft px-2 py-0.5 text-xs font-semibold text-primary">
+            <span role="status" className="text-xs font-medium text-secondary">
               {stale ? 'Suggestions outdated' :
                 hasGenerationError ? 'Could not generate criteria. Review the listed requirements below.' :
                 proposals.length > 0 ? 'Suggestions ready' : 'No criteria were suggested for this description.'}
@@ -210,14 +212,17 @@ export function CriteriaSuggestions({
       )}
 
       {!stale && !isSuggesting && requirementsToReview.length > 0 && (
-        <div className="grid gap-2 rounded-md border border-border bg-warning-soft p-3 text-xs text-warning">
-          <p className="font-semibold">Requirements without suggestions ({requirementsToReview.length})</p>
-          <ul className="list-disc pl-5">
+        <div className="grid gap-2 border-l-2 border-control bg-muted p-3 text-xs text-foreground">
+          <p className="inline-flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            <span>Requirements without suggestions ({requirementsToReview.length})</span>
+          </p>
+          <ul className="list-disc pl-5 text-secondary">
             {requirementsToReview.map((source) => (
               <li key={source.start + ':' + source.end}>{source.excerpt}</li>
             ))}
           </ul>
-          {!disabled && <p>Use Add a criterion to enter any of these requirements.</p>}
+          {!disabled && <p className="text-secondary">Use Add a criterion to enter any of these requirements.</p>}
         </div>
       )}
 
@@ -232,11 +237,11 @@ export function CriteriaSuggestions({
             <h3 className="font-semibold">Suggestions</h3>
           </div>
 
-          <ul className="grid gap-3" aria-label="Suggested criteria list">
+          <ul className="divide-y divide-border" aria-label="Suggested criteria list">
             {proposals.map((proposal, idx) => (
               <li
                 key={proposal.id ?? idx}
-                className="grid gap-2 rounded-md border border-border bg-background p-3 text-xs"
+                className="grid gap-2 py-3 text-xs first:pt-0 last:pb-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="check-label font-semibold text-foreground">
@@ -247,50 +252,44 @@ export function CriteriaSuggestions({
                     {proposal.name}
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-success-soft px-2 py-0.5 text-xs font-medium text-primary">
-                      {proposal.evaluation_strategy.replaceAll('_', ' ')}
-                    </span>
                     <span className="text-xs text-secondary">
-                      {proposal.priority === 'optional' ? 'Optional (nice to have)' :
+                      {proposal.evaluation_strategy.replaceAll('_', ' ')} · {proposal.priority === 'optional' ? 'Optional (nice to have)' :
                         proposal.priority === 'mandatory' ? 'Required' :
                         proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
                     </span>
                     <Button
                       type="button"
                       variant="outline"
+                      size="sm"
                       aria-label={`Add ${proposal.name}`}
                       disabled={disabled || stale || isSuggesting}
                       onClick={() => handleCopySingle(proposal)}
                     >
+                      <Plus className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                       Add
                     </Button>
-                    <Button type="button" variant="ghost" aria-label={`Dismiss ${proposal.name}`} disabled={disabled || isSuggesting || dismiss.isPending || !proposal.id} onClick={() => {
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Dismiss ${proposal.name}`} disabled={disabled || isSuggesting || dismiss.isPending || !proposal.id} onClick={() => {
                       if (suggestion && proposal.id) dismiss.mutate({ runId: suggestion.id, proposalId: proposal.id });
                     }}>
+                      <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                       Dismiss
                     </Button>
                   </div>
                 </div>
 
                 {proposal.source?.excerpt && (
-                  <div className="rounded bg-surface p-2 border border-border text-xs text-secondary">
-                    <span className="italic">&ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;</span>
-                  </div>
+                  <blockquote className="border-l-2 border-input-border pl-3 text-xs text-secondary italic">
+                    &ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;
+                  </blockquote>
                 )}
 
                 {proposal.clarifications && proposal.clarifications.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-xs font-semibold text-warning">
-                      Clarification flags:
+                  <div className="flex flex-wrap items-start gap-2 border-l-2 border-control bg-muted px-2.5 py-1.5 text-xs text-foreground">
+                    <Info className="mt-0.5 size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                    <span className="text-secondary">
+                      <strong className="font-medium text-foreground">Clarification flags:</strong>{' '}
+                      {proposal.clarifications.join(' · ')}
                     </span>
-                    {proposal.clarifications.map((flag, fi) => (
-                      <span
-                        key={fi}
-                        className="rounded bg-warning-soft border border-border px-1.5 py-0.5 text-xs font-medium text-warning"
-                      >
-                        {flag}
-                      </span>
-                    ))}
                   </div>
                 )}
               </li>

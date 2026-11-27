@@ -1,0 +1,6 @@
+ display_name | state | expected_count | vectors | min_dimensions | max_dimensions 
+--------------+-------+----------------+---------+----------------+----------------
+ Mira Chen    | ready |              4 |       4 |           4096 |           4096
+ Noah Patel   | ready |              6 |       6 |           4096 |           4096
+(2 rows)
+

@@ -1,0 +1,276 @@
+{
+  "run": "07:59:57.979",
+  "observations": [
+    {
+      "name": "Manual recruiting, two tabs, duration, lifecycle, navigation and keyboard review passed",
+      "fixes": [
+        "TH-02",
+        "TH-03",
+        "TH-04",
+        "TH-08",
+        "TH-13",
+        "TH-15",
+        "TH-17",
+        "TH-19",
+        "TH-20",
+        "TH-21"
+      ]
+    },
+    {
+      "name": "All eight criterion strategies, weight rules, draft and approved snapshot passed"
+    },
+    {
+      "name": "Independent settings, consent, probes, clear and persistence passed",
+      "fixes": [
+        "TH-16"
+      ]
+    },
+    {
+      "name": "Suggestion freshness, receipt persistence, safe retry, profile recovery and deletion passed",
+      "fixes": [
+        "TH-05",
+        "TH-06",
+        "TH-07",
+        "TH-09",
+        "TH-10",
+        "TH-11",
+        "TH-14",
+        "TH-20",
+        "LIVE-03"
+      ]
+    },
+    {
+      "name": "Profile approved with confirmed scoreable evidence",
+      "candidate": "Mira Chen",
+      "profile": "eb9f1d2f-2ec9-4fb6-b3b7-1c3514c7a051",
+      "attributes": [
+        {
+          "kind": "skill",
+          "name": "Python",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built Python services that reconcile stock across three warehouses."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "Automated testing",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I wrote automated testing suites for order retries and database rollbacks."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "REST APIs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I designed REST APIs for stock reservations and documented their failure modes."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile approved with confirmed scoreable evidence",
+      "candidate": "Noah Patel",
+      "profile": "cf868210-d414-4fc9-b87b-df63ca4e8f34",
+      "attributes": [
+        {
+          "kind": "skill",
+          "name": "Python",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I implemented Python workers that generate weekly inventory reports."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "Automated testing",
+          "claim": {
+            "claim_type": "self_reported_claim",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "Skills: automated testing."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "REST APIs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I built REST APIs for equipment bookings with input validation and audit logs."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile approved with confirmed scoreable evidence",
+      "candidate": "Elena Ruiz",
+      "profile": "27f65761-a087-4af0-82c9-55f87493bbc9",
+      "attributes": [
+        {
+          "kind": "skill",
+          "name": "Python",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I developed Python services to import and validate shipping data."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "Automated testing",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "individual",
+            "negated": false
+          },
+          "excerpts": [
+            "I implemented automated testing for import errors and duplicate records."
+          ]
+        },
+        {
+          "kind": "skill",
+          "name": "REST APIs",
+          "claim": {
+            "claim_type": "contextual_evidence",
+            "responsibility": "team",
+            "negated": false
+          },
+          "excerpts": [
+            "Our team delivered REST APIs for shipping quotes; my contribution is unspecified."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bundled demo, evaluation details, comparison, history, selection limit and responsive layout passed",
+      "fixes": [
+        "TH-12",
+        "TH-18",
+        "LIVE-04"
+      ],
+      "widths": [
+        {
+          "page": "dashboard",
+          "client": 320,
+          "scroll": 320,
+          "visual": 320
+        },
+        {
+          "page": "settings",
+          "client": 320,
+          "scroll": 320,
+          "visual": 320
+        },
+        {
+          "page": "vacancy",
+          "client": 320,
+          "scroll": 320,
+          "visual": 320
+        }
+      ]
+    }
+  ],
+  "wire": [
+    {
+      "event": "First upload committed before response dropped",
+      "status": 202,
+      "batch": "850da243-6d30-4bd1-a386-d846dae636d4"
+    },
+    {
+      "event": "Retried upload",
+      "status": 202,
+      "batch": "850da243-6d30-4bd1-a386-d846dae636d4"
+    }
+  ],
+  "browserErrors": [],
+  "httpErrors": [
+    {
+      "method": "POST",
+      "path": "/api/v1/vacancies/45bb2aef-b618-44be-bf9b-fce67cad8276/criteria/draft/approve",
+      "status": 409
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/ad77aed9-6cde-44d2-83c1-95349783df74",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/ad77aed9-6cde-44d2-83c1-95349783df74",
+      "status": 404
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/vacancies/45bb2aef-b618-44be-bf9b-fce67cad8276/applications/new-candidate",
+      "status": 409
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vacancies/00000000-0000-4000-8000-000000000000",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/vacancies/00000000-0000-4000-8000-000000000000/applications",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/candidates/00000000-0000-4000-8000-000000000000",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/00000000-0000-4000-8000-000000000000",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/candidates/00000000-0000-4000-8000-000000000000",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/candidates/c26c8b9a-4fb6-490c-8229-9da04ac2f9b4",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/profiles/c26c8b9a-4fb6-490c-8229-9da04ac2f9b4",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/candidates/c26c8b9a-4fb6-490c-8229-9da04ac2f9b4",
+      "status": 404
+    }
+  ],
+  "failure": null
+}

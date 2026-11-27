@@ -1,0 +1,217 @@
+[
+  {
+    "time": "2026-11-22T19:07:33.825Z",
+    "step": "review-employment",
+    "filename": "Mira Chen.pdf",
+    "text": "Mira Chen\n\nCandidate Revision 1 · Status: active\n\nApproved · Immutable\nProfile Attributes & Citations\nEMPLOYMENT (1)\nBackend Software Engineer\nUnscoreable (unsupported_claim)\n✓ Confirmed\nskills: [\"Python\",\"automated testing\",\"REST APIs\"]ongoing: falseemployer: Glasswing Inventoryend_date: {\"value\":\"2026\",\"precision\":\"year\"}industry: nulllocation: nullwork_type: nullstart_date: {\"value\":\"2022\",\"precision\":\"year\"}description: I built Python services that reconcile stock across three warehouses. I wrote automated testing suites for order retries and database rollbacks. I designed REST APIs for stock reservations and documented their failure modes.role_labels: []\nSource Evidence:\n[pdf:p1:b1 51:111] “Backend Software Engineer | Glasswing Inventory | 2022-2026”\n[pdf:p1:b1 126:195] “I built Python services that reconcile stock across three warehouses.”\n[pdf:p1:b1 196:270] “I wrote automated testing suites for order retries and database rollbacks.”\n[pdf:p1:b1 271:349] “I designed REST APIs for stock reservations and documented their failure modes.”"
+  },
+  {
+    "time": "2026-11-22T19:07:33.888Z",
+    "step": "profile-approved",
+    "filename": "Mira Chen.pdf",
+    "id": "b94d3341-4ac0-42ae-a9f5-c1a1b73708b0",
+    "status": "approved",
+    "attributes": [
+      {
+        "kind": "employment",
+        "skills": [
+          "Python",
+          "automated testing",
+          "REST APIs"
+        ],
+        "confirmed": true,
+        "scoreable": false,
+        "unscoreable_reason": "unsupported_claim"
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:07:34.098Z",
+    "step": "review-employment",
+    "filename": "Noah Patel.pdf",
+    "text": "Noah Patel\n\nCandidate Revision 1 · Status: active\n\nApproved · Immutable\nProfile Attributes & Citations\nSKILL (1)\nautomated testing\nScoreable\n✓ Confirmed\ncategory: nullproficiency: nullyears_of_experience: null\nSource Evidence:\n[pdf:p1:b1 185:211] “Skills: automated testing.”\nEMPLOYMENT (1)\nSoftware Developer\nUnscoreable (unsupported_claim)\nUnconfirmed\nskills: [\"automated testing\"]ongoing: falseemployer: Lantern Workshopend_date: {\"value\":\"2026\",\"precision\":\"year\"}industry: nulllocation: nullwork_type: nullstart_date: {\"value\":\"2023\",\"precision\":\"year\"}description: I implemented Python workers that generate weekly inventory reports. I built REST APIs for equipment bookings with input validation and audit logs.role_labels: [\"Software Developer\"]\nSource Evidence:\n[pdf:p1:b1 52:101] “Software Developer | Lantern Workshop | 2023-2026”\n[pdf:p1:b1 116:184] “I implemented Python workers that generate weekly inventory reports.”\n[pdf:p1:b1 185:211] “Skills: automated testing.”\n[pdf:p1:b1 212:289] “I built REST APIs for equipment bookings with input validation and audit logs.”"
+  },
+  {
+    "time": "2026-11-22T19:07:34.131Z",
+    "step": "profile-approved",
+    "filename": "Noah Patel.pdf",
+    "id": "66418338-d821-4eec-9333-10eda1f460d5",
+    "status": "approved",
+    "attributes": [
+      {
+        "kind": "employment",
+        "skills": [
+          "automated testing"
+        ],
+        "confirmed": false,
+        "scoreable": false,
+        "unscoreable_reason": "unsupported_claim"
+      },
+      {
+        "kind": "skill",
+        "name": "automated testing",
+        "confirmed": true,
+        "scoreable": true,
+        "unscoreable_reason": null
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:07:34.514Z",
+    "step": "index-ready",
+    "applications": [
+      {
+        "name": "Mira Chen",
+        "index": "ready",
+        "profile": "approved"
+      },
+      {
+        "name": "Noah Patel",
+        "index": "ready",
+        "profile": "approved"
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:07:35.065Z",
+    "step": "evaluation-requests",
+    "status": 202,
+    "data": [
+      {
+        "application_id": "5c266d8f-fdc6-40ff-8912-41421c69d702",
+        "status": "queued",
+        "job_id": "33548fce-9e40-4603-a518-8ac159859ecc",
+        "evaluation_id": null,
+        "error": null
+      },
+      {
+        "application_id": "a6f6846a-3f5d-47a5-9162-15ebe5d93373",
+        "status": "completed",
+        "job_id": null,
+        "evaluation_id": "3a534490-0e07-4084-adaf-8709350a5efc",
+        "error": null
+      }
+    ]
+  },
+  {
+    "time": "2026-11-22T19:07:38.528Z",
+    "step": "evaluation",
+    "name": "Mira Chen",
+    "metrics": {
+      "assessed_match": null,
+      "demonstrated_match": null,
+      "coverage": 0,
+      "mandatory_unresolved": true,
+      "coverage_review": true
+    },
+    "compatibility": {
+      "vacancy_id": "7b30edac-ab74-4948-b875-ba852f10bbbc",
+      "criteria_version_id": "bd66b675-5cc8-4468-80ea-f778c0ffc1f9",
+      "embedding_generation_id": "65b79350-4ad0-4304-9160-c126d385d939",
+      "rule_version": "rules_v2",
+      "scoring_version": "scoring_v1"
+    },
+    "results": {
+      "38f19e83-8a6e-4366-86a3-8e74a954ab07": {
+        "criterion_id": "38f19e83-8a6e-4366-86a3-8e74a954ab07",
+        "name": "Automated testing",
+        "evaluation_strategy": "skill_presence",
+        "priority": "mandatory",
+        "weight": 50,
+        "state": "not_demonstrated",
+        "points": null,
+        "reasons": [
+          "no_evidence"
+        ],
+        "evidence_ids": [],
+        "facts": {}
+      },
+      "c2e9da9a-e8f7-4c6d-a152-f20123a2c430": {
+        "criterion_id": "c2e9da9a-e8f7-4c6d-a152-f20123a2c430",
+        "name": "Python service development",
+        "evaluation_strategy": "skill_presence",
+        "priority": "mandatory",
+        "weight": 50,
+        "state": "not_demonstrated",
+        "points": null,
+        "reasons": [
+          "no_evidence"
+        ],
+        "evidence_ids": [],
+        "facts": {}
+      }
+    }
+  },
+  {
+    "time": "2026-11-22T19:07:38.751Z",
+    "step": "evaluation",
+    "name": "Noah Patel",
+    "metrics": {
+      "assessed_match": "100",
+      "demonstrated_match": "50",
+      "coverage": 50,
+      "mandatory_unresolved": true,
+      "coverage_review": true
+    },
+    "compatibility": {
+      "vacancy_id": "7b30edac-ab74-4948-b875-ba852f10bbbc",
+      "criteria_version_id": "bd66b675-5cc8-4468-80ea-f778c0ffc1f9",
+      "embedding_generation_id": "65b79350-4ad0-4304-9160-c126d385d939",
+      "rule_version": "rules_v2",
+      "scoring_version": "scoring_v1"
+    },
+    "results": {
+      "38f19e83-8a6e-4366-86a3-8e74a954ab07": {
+        "criterion_id": "38f19e83-8a6e-4366-86a3-8e74a954ab07",
+        "name": "Automated testing",
+        "evaluation_strategy": "skill_presence",
+        "priority": "mandatory",
+        "weight": 50,
+        "state": "supported",
+        "points": 100,
+        "reasons": [
+          "explicit_presence"
+        ],
+        "evidence_ids": [
+          "3556cf87-88e9-44e5-a3bd-7b5de7069f0a"
+        ],
+        "facts": {
+          "matched_skills": [
+            "automated testing"
+          ]
+        }
+      },
+      "c2e9da9a-e8f7-4c6d-a152-f20123a2c430": {
+        "criterion_id": "c2e9da9a-e8f7-4c6d-a152-f20123a2c430",
+        "name": "Python service development",
+        "evaluation_strategy": "skill_presence",
+        "priority": "mandatory",
+        "weight": 50,
+        "state": "needs_review",
+        "points": null,
+        "reasons": [
+          "semantic_only"
+        ],
+        "evidence_ids": [
+          "3556cf87-88e9-44e5-a3bd-7b5de7069f0a"
+        ],
+        "facts": {
+          "semantic_only_count": 1
+        }
+      }
+    }
+  },
+  {
+    "time": "2026-11-22T19:07:39.339Z",
+    "step": "comparison",
+    "text": "Side-by-Side Applicant Comparison\n\nComparing Mira Chen and Noah Patel\n\nClose (Esc)\nMira Chen\n2026-11-22 UTC\nAssessed\n-\nDemonstrated\n-\nCoverage\n0%\nMandatory unresolved\nCoverage review\nShortlist: —\nNoah Patel\n2026-11-22 UTC\nAssessed\n100%\nDemonstrated\n50%\nCoverage\n50%\nMandatory unresolved\nCoverage review\nShortlist: —\nCRITERIA BREAKDOWN COMPARISON (2)\nAutomated testing\nStrategy: skill_presence · Weight: 50\nMira Chen:\nNot Demonstrated (—)\n\nReasons: no_evidence\n\nNoah Patel:\nSupported (100 pts)\n\nReasons: explicit_presence\n\nPython service development\nStrategy: skill_presence · Weight: 50\nMira Chen:\nNot Demonstrated (—)\n\nReasons: no_evidence\n\nNoah Patel:\nNeeds Review (—)\n\nReasons: semantic_only"
+  },
+  {
+    "time": "2026-11-22T19:07:39.762Z",
+    "step": "verified",
+    "path": "/vacancies/7b30edac-ab74-4948-b875-ba852f10bbbc",
+    "persistedAfterReload": true,
+    "providersPreserved": true,
+    "generation": "65b79350-4ad0-4304-9160-c126d385d939"
+  }
+]

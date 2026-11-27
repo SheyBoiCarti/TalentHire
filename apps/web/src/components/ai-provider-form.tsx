@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CheckCircle2, Shield } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
@@ -36,6 +37,17 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [apiKey, setApiKey] = useState('');
   const [messages, setMessages] = useState<{ kind: 'ok' | 'error' | 'conflict'; text: string } | null>(null);
   const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
+  const [prevRevision, setPrevRevision] = useState(state.revision);
+  if (state.revision !== prevRevision) {
+    setPrevRevision(state.revision);
+    setProvider(state.config?.provider ?? 'openai');
+    setModel(state.config?.model ?? '');
+    setBaseUrl(state.config?.base_url ?? '');
+    setHosted(state.config?.hosted ?? true);
+    setConsent(state.config?.destination_consent ?? false);
+    setApiKey('');
+    setConfirmModalCount(null);
+  }
   const destination = providerDestination(provider, baseUrl);
   const canReuseKey = state.has_key && provider === state.config?.provider &&
     hosted === state.config.hosted &&
@@ -186,11 +198,14 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           <input id={`${capability}-hosted`} type="checkbox" checked={hosted} disabled={busy || provider === 'mock'} onChange={(e) => { setHosted(e.target.checked); resetDestination(); }} /> Hosted provider (data leaves this machine)
         </label>
         {hosted && (
-          <div className="grid gap-2 rounded bg-background p-3">
-            <p className="metadata">
-              {destination === ''
-                ? 'Choose a base URL for this hosted provider.'
-                : `Requests for this capability go to ${destination}. Confirm below to allow it.`}
+          <div className="grid gap-2 border-l-2 border-control bg-muted p-3">
+            <p className="metadata flex items-start gap-2">
+              <Shield className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              <span>
+                {destination === ''
+                  ? 'Choose a base URL for this hosted provider.'
+                  : `Requests for this capability go to ${destination}. Confirm below to allow it.`}
+              </span>
             </p>
             <label className="check-label" htmlFor={`${capability}-consent`}>
               <input id={`${capability}-consent`} type="checkbox" disabled={busy} checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I consent to sending this capability&apos;s prompts to that destination
@@ -203,6 +218,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       </div>
       <div className="action-row">
         <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>
+          <CheckCircle2 className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
           {test.isPending ? 'Testing…' : 'Test connection'}
         </Button>
         <Button type="submit" disabled={busy}>{save.isPending ? 'Saving…' : 'Save and activate'}</Button>
