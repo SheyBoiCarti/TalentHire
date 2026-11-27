@@ -9,11 +9,14 @@ from typing import Literal, cast
 from uuid import UUID
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app.errors import AppError
+from app.jobs.models import Job
 from app.modules.applications.invalidation import invalidate_applications
+from app.modules.applications.models import Application
+from app.modules.evaluation.ranking_models import RankingRun
 from app.modules.vacancies.criteria import Criterion, CriterionSet
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.schemas import CriteriaRead, VacancyList, VacancyRead
@@ -178,6 +181,72 @@ class VacancyService:
             vacancy.revision += 1
             session.commit()
             return self._read(session, vacancy)
+
+    def delete(self, vacancy_id: UUID) -> None:
+        import app.jobs.registry  # noqa: F401
+        from app.jobs.handlers.evaluate import KIND_APPLICATION_EVALUATE
+        from app.jobs.handlers.suggestions import KIND_VACANCY_SUGGEST
+        from app.jobs.handlers.work_evidence import KIND_WORK_EVIDENCE
+
+        with self.factory() as session:
+            vacancy = session.execute(
+                select(Vacancy).where(Vacancy.id == vacancy_id).with_for_update()
+            ).scalar_one_or_none()
+            if vacancy is None:
+                raise NOT_FOUND
+
+            session.scalars(
+                select(Application)
+                .where(Application.vacancy_id == vacancy_id)
+                .order_by(Application.id)
+                .with_for_update()
+            ).all()
+
+            ranking_run_ids = [
+                str(run_id)
+                for run_id in session.scalars(
+                    select(RankingRun.id).where(RankingRun.vacancy_id == vacancy_id)
+                ).all()
+            ]
+            job_filters = [
+                and_(
+                    Job.kind.in_([KIND_VACANCY_SUGGEST, KIND_APPLICATION_EVALUATE]),
+                    Job.payload["vacancy_id"].astext == str(vacancy_id),
+                )
+            ]
+            if ranking_run_ids:
+                job_filters.append(
+                    and_(
+                        Job.kind == KIND_WORK_EVIDENCE,
+                        Job.payload["run_id"].astext.in_(ranking_run_ids),
+                    )
+                )
+
+            jobs_to_cancel = session.scalars(
+                select(Job)
+                .where(
+                    Job.status.in_(["queued", "running"]),
+                    or_(*job_filters),
+                )
+                .order_by(Job.id)
+                .with_for_update()
+            ).all()
+            now = datetime.now(UTC)
+            for job in jobs_to_cancel:
+                job.status = "cancelled"
+                job.lease_token = None
+                job.lease_until = None
+                job.safe_error = "vacancy_deleted"
+                job.updated_at = now
+
+            session.execute(
+                text("SELECT set_config('app.cleanup_vacancy_id', :vacancy_id, true)"),
+                {"vacancy_id": str(vacancy_id)},
+            )
+            vacancy.active_criteria_version_id = None
+            session.flush()
+            session.delete(vacancy)
+            session.commit()
 
     def _lock_open(self, session: Session, vacancy_id: UUID, expected_revision: int) -> Vacancy:
         vacancy = session.scalar(

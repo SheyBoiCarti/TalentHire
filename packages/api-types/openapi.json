@@ -5468,6 +5468,40 @@
       }
     },
     "/api/v1/vacancies/{vacancy_id}": {
+      "delete": {
+        "operationId": "delete_vacancy_api_v1_vacancies__vacancy_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "vacancy_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Vacancy Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Vacancy",
+        "tags": [
+          "vacancies"
+        ]
+      },
       "get": {
         "operationId": "read_vacancy_api_v1_vacancies__vacancy_id__get",
         "parameters": [

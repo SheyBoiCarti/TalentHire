@@ -76,6 +76,14 @@ def update_vacancy(
     )
 
 
+@router.delete("/vacancies/{vacancy_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_vacancy(
+    vacancy_id: UUID,
+    service: Annotated[VacancyService, Depends(get_vacancy_service)],
+) -> None:
+    service.delete(vacancy_id)
+
+
 @router.put("/vacancies/{vacancy_id}/criteria/draft", response_model=CriteriaRead)
 def save_draft(
     vacancy_id: UUID,
