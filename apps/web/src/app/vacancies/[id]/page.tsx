@@ -14,6 +14,7 @@ import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { UploadPanel } from '@/components/upload-panel';
 import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
+import { notifyWorkspaceSync } from '@/lib/polling';
 import { readVacancyLocation, vacancyHref, type VacancyTab } from '@/lib/vacancy-location';
 
 type VacancyRead = components['schemas']['VacancyRead'];
@@ -252,6 +253,9 @@ function VacancyWorkspaceContent() {
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       await queryClient.invalidateQueries({ queryKey: ['vacancy', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['match', vacancyId] });
+      void queryClient.invalidateQueries({ queryKey: ['match-status', vacancyId] });
+      notifyWorkspaceSync('criteria-approved');
     },
     onError: (failure) => {
       if (isConflict(failure)) setConflict(true);
@@ -372,6 +376,14 @@ function VacancyWorkspaceContent() {
                         className={buttonVariants({ variant: 'outline' })}
                       >
                         Review uploads
+                      </Link>
+                    )}
+                    {overview.data && (overview.data.counts.extraction_failed ?? 0) > 0 && (
+                      <Link
+                        href={vacancyHref(vacancyId, { tab: 'applicants', filter: 'extraction_failed' })}
+                        className={buttonVariants({ variant: 'outline' })}
+                      >
+                        Review failed extractions
                       </Link>
                     )}
                   </div>

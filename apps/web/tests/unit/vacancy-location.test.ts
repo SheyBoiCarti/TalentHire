@@ -19,12 +19,20 @@ describe('readVacancyLocation', () => {
     expect(readVacancyLocation(new URLSearchParams('tab=shortlist'))).toEqual({ tab: 'shortlist' });
   });
 
-  it('parses needs_file filter and canonical lowercase UUID on applicants tab', () => {
+  it('parses needs_file and extraction_failed filters and canonical lowercase UUID on applicants tab', () => {
     expect(
       readVacancyLocation(new URLSearchParams(`tab=applicants&filter=needs_file&application=${APP_ID_UPPER}`)),
     ).toEqual({
       tab: 'applicants',
       filter: 'needs_file',
+      applicationId: APP_ID_LOWER,
+    });
+
+    expect(
+      readVacancyLocation(new URLSearchParams(`tab=applicants&filter=extraction_failed&application=${APP_ID_UPPER}`)),
+    ).toEqual({
+      tab: 'applicants',
+      filter: 'extraction_failed',
       applicationId: APP_ID_LOWER,
     });
 
@@ -71,6 +79,9 @@ describe('vacancyHref', () => {
     expect(vacancyHref(VACANCY_ID, { tab: 'shortlist' })).toBe(`/vacancies/${VACANCY_ID}?tab=shortlist`);
     expect(vacancyHref(VACANCY_ID, { tab: 'applicants', filter: 'needs_file' })).toBe(
       `/vacancies/${VACANCY_ID}?tab=applicants&filter=needs_file`,
+    );
+    expect(vacancyHref(VACANCY_ID, { tab: 'applicants', filter: 'extraction_failed' })).toBe(
+      `/vacancies/${VACANCY_ID}?tab=applicants&filter=extraction_failed`,
     );
     expect(vacancyHref(VACANCY_ID, { tab: 'applicants', applicationId: APP_ID_UPPER })).toBe(
       `/vacancies/${VACANCY_ID}?tab=applicants&application=${APP_ID_LOWER}`,

@@ -86,17 +86,23 @@ class ProfileService:
                 if any(not attr.scoreable and attr.evidence for attr in attrs)
                 else {}
             )
-            read_attrs = [
-                ReviewedAttributeRead.from_model(
-                    attr,
-                    unscoreable_reason=(
-                        "invalid_source_citation"
-                        if not attr.scoreable and attr.evidence and not validate_evidence(attr, doc_blocks)
-                        else None
-                    ),
+            read_attrs = []
+            for attr in attrs:
+                reason_override: str | None = None
+                if not attr.scoreable and attr.evidence:
+                    valid_ev, ev_reason = validate_evidence(attr, doc_blocks)
+                    if not valid_ev:
+                        reason_override = (
+                            "unrelated_evidence"
+                            if ev_reason == "unrelated_evidence"
+                            else "invalid_source_citation"
+                        )
+                read_attrs.append(
+                    ReviewedAttributeRead.from_model(
+                        attr,
+                        unscoreable_reason=reason_override,
+                    )
                 )
-                for attr in attrs
-            ]
 
             setting = session.get(AISetting, 1)
             active_gen_id = setting.active_generation_id if setting is not None else None

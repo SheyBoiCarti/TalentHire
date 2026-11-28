@@ -10,9 +10,17 @@ from decimal import Decimal
 from typing import Any
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.documents.evidence import exact_span
+from app.modules.documents.evidence import evidence_supports_claim, exact_span
 from app.modules.documents.schema import DateSpec, EvidenceSpan
-from app.modules.evaluation.matching import ALIASES_V1, canonical_skill, matches_skill
+from app.modules.evaluation.matching import (
+    ALIASES_V1,
+    canonical_skill,
+    has_negation,
+    matches_skill,
+)
+from app.modules.evaluation.matching import (
+    build_term_pattern as _pattern,
+)
 from app.modules.evaluation.rules import assess_fact
 from app.modules.evaluation.scoring import RULE_VERSION, WeightedResult, aggregate
 from app.modules.evaluation.types import RuleResult, alternative_preference, result
@@ -31,7 +39,7 @@ from app.modules.vacancies.criteria import (
 )
 
 # Bump this when automatic eligibility, scoring, or evidence rules change.
-RANKING_VERSION = f"{RULE_VERSION}:automatic_v1"
+RANKING_VERSION = f"{RULE_VERSION}:automatic_v2"
 
 REASONS = {
     "ambiguous_responsibility": "The CV does not establish the candidate’s individual contribution.",
@@ -53,13 +61,6 @@ REASONS = {
     "work_evidence_unavailable": "This requirement could not be assessed. Check the language and embedding model settings.",
     "work_evidence_unverified": "The evidence proposed for this requirement could not be verified in the CV.",
 }
-
-
-def _pattern(names: Sequence[str]) -> re.Pattern[str] | None:
-    terms = [r"[\s\-]+".join(map(re.escape, name.split())) for name in names if name.strip()]
-    return (
-        re.compile(r"(?<!\w)(?:" + "|".join(terms) + r")(?!\w)", re.IGNORECASE) if terms else None
-    )
 
 
 def _terms(criterion: Criterion) -> list[str]:
@@ -113,6 +114,17 @@ def _ground_date(endpoint: Any, source: str) -> dict[str, Any] | None:
     return {"value": year, "precision": "year"}
 
 
+def _explicit_denial_pattern(pattern: re.Pattern[str]) -> re.Pattern[str]:
+    return re.compile(
+        r"\b(?:no (?:prior )?experience (?:with|in|using)|"
+        r"never (?:used|worked with|performed|built|implemented|managed)|"
+        r"(?:have not|haven't|did not|didn't) (?:used?|worked with|performed)|"
+        r"lack(?:s|ing)? (?:experience (?:with|in) )?)\s+"
+        + pattern.pattern,
+        re.IGNORECASE,
+    )
+
+
 def _source_attributes(
     criterion: Criterion,
     attrs: Sequence[ReviewedAttributeRead],
@@ -123,7 +135,11 @@ def _source_attributes(
         citations = [
             span for span in attr.evidence if pattern is None or pattern.search(span.excerpt)
         ]
-        usable = bool(citations and attr.claim_context.claim_type != "ambiguous")
+        usable = bool(
+            citations
+            and attr.claim_context.claim_type != "ambiguous"
+            and evidence_supports_claim(attr)
+        )
         if attr.kind == "employment" and criterion.evaluation_strategy.endswith("_experience"):
             # The scope and dates must be traceable to the same work record.
             source = " ".join(span.excerpt for span in attr.evidence)
@@ -143,12 +159,7 @@ def _source_attributes(
             facts = attr.facts
         context = attr.claim_context
         if pattern and citations and attr.kind == "skill":
-            explicit_denial = re.compile(
-                r"\b(?:no (?:prior )?experience (?:with|in|using)|never (?:used|worked with)|"
-                r"(?:have not|haven't) (?:used|worked with)|lack(?:s|ing)? (?:experience (?:with|in) )?)\s+"
-                + pattern.pattern,
-                re.IGNORECASE,
-            )
+            explicit_denial = _explicit_denial_pattern(pattern)
             if all(explicit_denial.search(span.excerpt) for span in citations):
                 context = context.model_copy(update={"negated": True})
         scoped.append(
@@ -158,6 +169,13 @@ def _source_attributes(
 
 
 def _reason(criterion: Criterion, assessment: RuleResult) -> str:
+    contradicted = assessment.facts.get("contradicted_skills")
+    unresolved = assessment.facts.get("unresolved_alternatives")
+    if contradicted and unresolved:
+        return (
+            f"The CV explicitly states the candidate does not meet {', '.join(contradicted)}, "
+            f"while {', '.join(unresolved)} remain unverified."
+        )
     code = assessment.reasons[0]
     if code in {"minimum_demonstrated", "below_minimum", "threshold_uncertain"}:
         minimum = getattr(criterion.evaluation_config, "minimum_months", 0)
@@ -187,9 +205,65 @@ def _nearby_passage(pattern: re.Pattern[str] | None, blocks: dict[str, str]) -> 
     return []
 
 
+def _matching_source_spans(
+    pattern: re.Pattern[str], blocks: dict[str, str]
+) -> tuple[list[EvidenceSpan], list[EvidenceSpan]]:
+    """Return verified (positive, denial) sentence spans matching `pattern` across blocks."""
+    denial_re = _explicit_denial_pattern(pattern)
+    positives: list[EvidenceSpan] = []
+    denials: list[EvidenceSpan] = []
+    for anchor, source in blocks.items():
+        for match in re.finditer(r"[^\r\n]+", source):
+            line_raw = match.group()
+            line = line_raw.strip()
+            if not line or not pattern.search(line):
+                continue
+            lead = len(line_raw) - len(line_raw.lstrip())
+            start = match.start() + lead
+            excerpt = line[:500]
+            span = EvidenceSpan(
+                block_id=anchor, start=start, end=start + len(excerpt), excerpt=excerpt
+            )
+            if not exact_span(blocks, span.block_id, span.start, span.end, span.excerpt):
+                continue
+            if denial_re.search(line) or has_negation(line, pattern):
+                denials.append(span)
+            else:
+                positives.append(span)
+    return positives, denials
+
+
+def _has_ungrounded_skill_claim(
+    criterion: SkillPresenceCriterion,
+    raw_attributes: Sequence[ReviewedAttributeRead],
+    pattern: re.Pattern[str],
+    blocks: dict[str, str],
+) -> bool:
+    """True when a non-ambiguous, non-negated skill claim failed exact-span grounding."""
+    target = criterion.evaluation_config.skill
+    for attr in raw_attributes:
+        if (
+            attr.kind != "skill"
+            or attr.claim_context.negated
+            or attr.claim_context.claim_type == "ambiguous"
+        ):
+            continue
+        if not matches_skill(target, attr):
+            continue
+        if any(
+            span.block_id in blocks
+            and pattern.search(span.excerpt)
+            and not exact_span(blocks, span.block_id, span.start, span.end, span.excerpt)
+            for span in attr.evidence
+        ):
+            return True
+    return False
+
+
 def _assess_grounded_criterion(
     criterion: Criterion,
     grounded: Sequence[ReviewedAttributeRead],
+    raw_attributes: Sequence[ReviewedAttributeRead],
     by_id: dict[str, ReviewedAttributeRead],
     blocks: dict[str, str],
     as_of: date,
@@ -206,6 +280,29 @@ def _assess_grounded_criterion(
         if contrary and len(contrary) == len(related):
             assessment = result("contradicted", "explicit_contrary", contrary)
     citations = [span for attr_id in assessment.evidence_ids for span in by_id[attr_id].evidence]
+    if (
+        isinstance(criterion, SkillPresenceCriterion)
+        and assessment.state in ("not_demonstrated", "needs_review")
+        and pattern is not None
+        and _has_ungrounded_skill_claim(criterion, raw_attributes, pattern, blocks)
+    ):
+        positive_spans, denial_spans = _matching_source_spans(pattern, blocks)
+        if denial_spans and not positive_spans:
+            return result("contradicted", "explicit_contrary"), denial_spans
+        if denial_spans and positive_spans:
+            return result("conflicting_evidence", "conflicting_claims"), [
+                *positive_spans,
+                *denial_spans,
+            ]
+        if positive_spans:
+            return (
+                result(
+                    "supported",
+                    "explicit_presence",
+                    facts={"matched_skills": [canonical_skill(criterion.evaluation_config.skill)]},
+                ),
+                positive_spans,
+            )
     if assessment.points is None and not citations:
         citations = _nearby_passage(pattern, blocks)
         if citations:
@@ -249,13 +346,50 @@ def evaluate_cv(
             evidence = work_evidence.get(str(criterion.id)) if work_evidence is not None else None
             assessment, citations = assess_work_evidence(evidence, blocks)
         else:
-            assessment, citations = max(
+            variants = criterion_variants(criterion)
+            outcomes = [
                 (
-                    _assess_grounded_criterion(variant, grounded, by_id, blocks, as_of)
-                    for variant in criterion_variants(criterion)
-                ),
-                key=lambda outcome: alternative_preference(outcome[0]),
+                    variant,
+                    *_assess_grounded_criterion(
+                        variant, grounded, attributes, by_id, blocks, as_of
+                    ),
+                )
+                for variant in variants
+            ]
+            _, assessment, citations = max(
+                outcomes, key=lambda outcome: alternative_preference(outcome[1])
             )
+            if len(variants) > 1 and assessment.points is None:
+                contradicted = [
+                    (variant, res, spans)
+                    for variant, res, spans in outcomes
+                    if res.state == "contradicted"
+                ]
+                if contradicted:
+                    denied = [
+                        str(getattr(variant.evaluation_config, "skill", variant.name))
+                        for variant, _, _ in contradicted
+                    ]
+                    unresolved = [
+                        str(getattr(variant.evaluation_config, "skill", variant.name))
+                        for variant, res, _ in outcomes
+                        if res.state != "contradicted" and res.points is None
+                    ]
+                    citations = [
+                        *citations,
+                        *(span for _, _, spans in contradicted for span in spans),
+                    ]
+                    assessment = RuleResult(
+                        state=assessment.state,
+                        points=assessment.points,
+                        reasons=assessment.reasons,
+                        evidence_ids=assessment.evidence_ids,
+                        facts={
+                            **assessment.facts,
+                            "contradicted_skills": denied,
+                            "unresolved_alternatives": unresolved,
+                        },
+                    )
         unique = {(span.block_id, span.start, span.end): span for span in citations}
         weighted.append(WeightedResult(criterion.priority, criterion.weight, assessment))
         if criterion.priority == "mandatory" and assessment.state != "supported":

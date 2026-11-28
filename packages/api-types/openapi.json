@@ -1829,6 +1829,79 @@
         "title": "MatchDocument",
         "type": "object"
       },
+      "MatchStatus": {
+        "properties": {
+          "correction_profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Correction Profile Id"
+          },
+          "criteria_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criteria Version"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "boolean"
+          },
+          "profile_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Profile Id"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          },
+          "scoring_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scoring Version"
+          },
+          "shortlisted": {
+            "title": "Shortlisted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "profile_id",
+          "correction_profile_id",
+          "criteria_version",
+          "scoring_version",
+          "shortlisted",
+          "review_count",
+          "pending"
+        ],
+        "title": "MatchStatus",
+        "type": "object"
+      },
       "ProbeResult": {
         "additionalProperties": false,
         "properties": {
@@ -1868,6 +1941,21 @@
               }
             ],
             "title": "Safe Error"
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "enum": [
+                  "basic_connection",
+                  "embeddings"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scope"
           }
         },
         "required": [
@@ -2289,6 +2377,7 @@
               "insufficient",
               "processing",
               "needs_file",
+              "extraction_failed",
               "awaiting_criteria",
               "no_cv"
             ],
@@ -2389,6 +2478,11 @@
           "awaiting_criteria": {
             "default": 0,
             "title": "Awaiting Criteria",
+            "type": "integer"
+          },
+          "extraction_failed": {
+            "default": 0,
+            "title": "Extraction Failed",
             "type": "integer"
           },
           "insufficient": {
@@ -3692,7 +3786,8 @@
           "status": {
             "enum": [
               "accepted",
-              "rejected"
+              "rejected",
+              "duplicate"
             ],
             "title": "Status",
             "type": "string"
@@ -4000,6 +4095,64 @@
           "evaluation_config"
         ],
         "title": "WorkEvidenceCriterion",
+        "type": "object"
+      },
+      "WorkerHealthRead": {
+        "additionalProperties": false,
+        "properties": {
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "oldest_queued_age_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued Age Seconds"
+          },
+          "oldest_queued_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldest Queued At"
+          },
+          "queued_jobs": {
+            "default": 0,
+            "title": "Queued Jobs",
+            "type": "integer"
+          },
+          "worker": {
+            "enum": [
+              "ready",
+              "unavailable"
+            ],
+            "title": "Worker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "worker"
+        ],
+        "title": "WorkerHealthRead",
         "type": "object"
       }
     }
@@ -4595,6 +4748,27 @@
           }
         },
         "summary": "Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/v1/health/worker": {
+      "get": {
+        "operationId": "worker_health_api_v1_health_worker_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkerHealthRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Worker Health",
         "tags": [
           "health"
         ]
@@ -5322,6 +5496,59 @@
         ]
       }
     },
+    "/api/v1/vacancies/{id}/applications/{application_id}/match/status": {
+      "get": {
+        "operationId": "read_match_status_api_v1_vacancies__id__applications__application_id__match_status_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "application_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Application Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MatchStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Match Status",
+        "tags": [
+          "evaluations"
+        ]
+      }
+    },
     "/api/v1/vacancies/{id}/evaluate": {
       "post": {
         "operationId": "evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post",
@@ -5433,7 +5660,7 @@
             "required": false,
             "schema": {
               "default": "top",
-              "pattern": "^(top|all|shortlist|needs_file|insufficient)$",
+              "pattern": "^(top|all|shortlist|needs_file|extraction_failed|insufficient)$",
               "title": "Mode",
               "type": "string"
             }
@@ -6353,6 +6580,16 @@
                 }
               ],
               "title": "Batch Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "allow_duplicates",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Allow Duplicates",
+              "type": "boolean"
             }
           }
         ],

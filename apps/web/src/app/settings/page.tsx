@@ -12,6 +12,7 @@ import { request } from '@/lib/api';
 
 type SettingsRead = components['schemas']['SettingsRead'];
 type HealthRead = components['schemas']['HealthRead'];
+type WorkerHealthRead = components['schemas']['WorkerHealthRead'];
 
 export default function SettingsPage() {
   const settings = useQuery({
@@ -21,6 +22,10 @@ export default function SettingsPage() {
   const health = useQuery({
     queryKey: ['health'],
     queryFn: () => request<HealthRead>('/health'),
+  });
+  const workerHealth = useQuery({
+    queryKey: ['worker-health'],
+    queryFn: () => request<WorkerHealthRead>('/health/worker'),
   });
 
   const hasSyncedHash = useRef(false);
@@ -124,7 +129,11 @@ export default function SettingsPage() {
                             </p>
                           )}
                         </div>
-                        <p className="metadata">Test connection sends a fixed synthetic phrase to the selected destination.</p>
+                        <p className="metadata">
+                          {capability === 'llm'
+                            ? 'Test connection sends a fixed synthetic phrase using a minimal JSON check. It verifies reachability and credentials, not full CV extraction schemas or output limits.'
+                            : 'Test connection sends a fixed synthetic phrase to the selected destination.'}
+                        </p>
                         {capability === 'embedding' && state.ready && <EmbeddingStatus />}
                       </div>
                     </div>
@@ -150,6 +159,7 @@ export default function SettingsPage() {
               </div>
               <p
                 role="status"
+                aria-label="Database status"
                 className={`inline-flex items-center gap-1.5 text-xs ${
                   healthError
                     ? 'font-medium text-danger'
@@ -179,8 +189,62 @@ export default function SettingsPage() {
               </p>
             )}
 
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+              <div>
+                <p className="text-[13px] font-medium text-foreground">Background worker</p>
+                <p className="metadata mt-0.5">
+                  {workerHealth.data?.last_seen_at
+                    ? `Last heartbeat: ${new Date(workerHealth.data.last_seen_at).toLocaleString()}`
+                    : 'No worker heartbeat recorded yet.'}
+                </p>
+              </div>
+              <p
+                role="status"
+                aria-label="Background worker status"
+                className={`inline-flex items-center gap-1.5 text-xs ${
+                  workerHealth.isError || workerHealth.data?.worker === 'unavailable'
+                    ? 'font-medium text-danger'
+                    : workerHealth.isFetching || !workerHealth.data
+                      ? 'font-medium text-secondary'
+                      : 'font-medium text-foreground'
+                }`}
+              >
+                {workerHealth.data?.worker === 'unavailable' ? (
+                  <AlertTriangle className="size-4 shrink-0" strokeWidth={1.65} aria-hidden="true" />
+                ) : workerHealth.data?.worker === 'ready' ? (
+                  <CheckCircle2 className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                ) : null}
+                <span>
+                  {workerHealth.isFetching || (!workerHealth.data && !workerHealth.isError)
+                    ? 'Checking worker…'
+                    : workerHealth.isError
+                      ? 'Worker status unavailable'
+                      : workerHealth.data?.worker === 'ready'
+                        ? 'Worker active'
+                        : 'Worker unavailable'}
+                </span>
+              </p>
+            </div>
+
+            {workerHealth.data?.worker === 'unavailable' && (
+              <p role="status" aria-label="Background worker notice" className="feedback feedback-warning">
+                Background processing is paused while the worker is offline
+                {workerHealth.data.queued_jobs > 0
+                  ? ` (${workerHealth.data.queued_jobs} queued ${workerHealth.data.queued_jobs === 1 ? 'job' : 'jobs'} waiting)`
+                  : ''}
+                . Queued work is retained and will complete automatically once the worker restarts.
+              </p>
+            )}
+
             <div className="action-row">
-              <Button variant="outline" onClick={() => health.refetch()} disabled={health.isFetching}>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  void health.refetch();
+                  void workerHealth.refetch();
+                }}
+                disabled={health.isFetching || workerHealth.isFetching}
+              >
                 <CheckCircle2 className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                 Check connection
               </Button>

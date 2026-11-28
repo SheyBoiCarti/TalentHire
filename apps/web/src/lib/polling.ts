@@ -59,3 +59,84 @@ export function reindexRefetchInterval(
   }
   return false;
 }
+
+export interface MatchStatusShape {
+  profile_id?: string | null;
+  correction_profile_id?: string | null;
+  criteria_version?: number | null;
+  scoring_version?: string | null;
+  shortlisted?: boolean;
+  review_count?: number;
+  pending?: boolean;
+}
+
+/**
+ * Poll lightweight match status every 2s while pending/correcting, and relax to 10s
+ * once settled so full MatchDetail is never re-fetched unless revisions actually change.
+ */
+export function matchStatusRefetchInterval(
+  status: MatchStatusShape | null | undefined,
+  hasPendingCorrection: boolean,
+  hasError: boolean,
+): number | false {
+  if (hasError) return false;
+  if (!status || status.pending || hasPendingCorrection) {
+    return 2000;
+  }
+  return 10000;
+}
+
+export function hasMatchStatusChanged(
+  match: {
+    profile_id?: string | null;
+    correction_profile_id?: string | null;
+    criteria_version?: number | null;
+    scoring_version?: string | null;
+    shortlisted?: boolean;
+  } | null | undefined,
+  reviewCount: number | undefined,
+  status: MatchStatusShape | null | undefined,
+): boolean {
+  if (!match || !status) return false;
+  if ((status.profile_id ?? null) !== (match.profile_id ?? null)) return true;
+  if ((status.correction_profile_id ?? null) !== (match.correction_profile_id ?? null)) return true;
+  if ((status.criteria_version ?? null) !== (match.criteria_version ?? null)) return true;
+  if ((status.scoring_version ?? null) !== (match.scoring_version ?? null)) return true;
+  if (Boolean(status.shortlisted) !== Boolean(match.shortlisted)) return true;
+  if (
+    reviewCount !== undefined &&
+    status.review_count !== undefined &&
+    status.review_count !== reviewCount
+  ) {
+    return true;
+  }
+  return false;
+}
+
+const SYNC_CHANNEL = 'talenthire-workspace-sync';
+
+export function notifyWorkspaceSync(topic: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const channel = new BroadcastChannel(SYNC_CHANNEL);
+      channel.postMessage({ topic, at: Date.now() });
+      channel.close();
+    }
+  } catch {
+    // Ignore channel errors in restricted browser environments.
+  }
+}
+
+export function subscribeWorkspaceSync(onSync: () => void): () => void {
+  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
+    return () => {};
+  }
+  try {
+    const channel = new BroadcastChannel(SYNC_CHANNEL);
+    channel.onmessage = () => onSync();
+    return () => channel.close();
+  } catch {
+    return () => {};
+  }
+}

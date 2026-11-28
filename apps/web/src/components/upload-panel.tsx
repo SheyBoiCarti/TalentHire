@@ -25,7 +25,17 @@ const errors: Record<string, string> = {
   empty_document: 'The file does not contain readable text. Upload a text-based copy.',
   corrupted_document: 'The file is damaged. Upload a readable copy.',
   page_limit_exceeded: 'The PDF exceeds 20 pages. Upload a shorter copy.',
+  input_too_large: 'The CV text exceeds the maximum length for extraction. Upload a shorter copy.',
   ai_not_configured: 'Set up the language model in AI settings, then retry.',
+  unsupported_model: 'The configured language model rejected this CV extraction request. Check the model in AI settings, then retry.',
+  unavailable: 'The language model provider was unavailable or declined this request. Check AI settings or billing, then retry.',
+  rate_limited: 'The language model provider rate-limited this request. Retry shortly.',
+  invalid_key: 'The language model API key was rejected. Update it in AI settings, then retry.',
+  missing_config: 'Language model settings are incomplete. Check AI settings, then retry.',
+  invalid_output: 'The language model returned invalid output for this CV. Retry or choose another model in AI settings.',
+  lease_expired: 'CV processing timed out. Retry CV extraction.',
+  internal_error: 'An unexpected error occurred during CV extraction. Retry CV extraction.',
+  duplicate_cv: 'This exact CV is already in this vacancy.',
   queue_full: 'The workspace is processing other files. Try again shortly.',
 };
 
@@ -54,7 +64,7 @@ export function planUpload(files: File[]) {
     current.files.push(file);
     size += file.size;
   }
-  return { batches, next: 0, accepted: 0, rejected: 0 };
+  return { batches, next: 0, accepted: 0, duplicates: 0, rejected: 0 };
 }
 
 export function UploadPanel({
@@ -82,12 +92,13 @@ export function UploadPanel({
   const [dragging, setDragging] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [batchReceipts, setBatchReceipts] = useState<{ batchId: string; receipt: UploadReceipt }[]>([]);
+  const [batchReceipts, setBatchReceipts] = useState<{ batchId: string; receipt: UploadReceipt; file?: File }[]>([]);
   const [hasCommittedBatches, setHasCommittedBatches] = useState(false);
+  const [allowingDuplicateKey, setAllowingDuplicateKey] = useState<string | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const plan = useRef<ReturnType<typeof planUpload> | null>(null);
-  const committedReceipts = useRef<{ batchId: string; receipt: UploadReceipt }[]>([]);
+  const committedReceipts = useRef<{ batchId: string; receipt: UploadReceipt; file?: File }[]>([]);
 
   const inputDisabled = uploading || disabled || !llmReady;
 
@@ -153,22 +164,36 @@ export function UploadPanel({
         for (const file of files) body.append('files', file);
         const batch = await request<UploadBatch>(`/vacancies/${vacancyId}/uploads?batch_id=${id}`, { method: 'POST', body });
         const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
+        const duplicates = batch.receipts.filter((receipt) => receipt.status === 'duplicate').length;
+        const rejected = batch.receipts.filter((receipt) => receipt.status === 'rejected').length;
         current.accepted += accepted;
-        current.rejected += batch.receipts.length - accepted;
-        receiptsCollected.push(...batch.receipts.map((receipt) => ({ batchId: id, receipt })));
+        current.duplicates += duplicates;
+        current.rejected += rejected;
+        receiptsCollected.push(
+          ...batch.receipts.map((receipt) => ({
+            batchId: id,
+            receipt,
+            file: files[receipt.ordinal],
+          })),
+        );
         committedReceipts.current = receiptsCollected;
         current.next += 1;
         setHasCommittedBatches(true);
         onUploadSuccess?.();
       }
-      setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file`);
+      const summary = [
+        `${current.accepted} uploaded`,
+        ...(current.duplicates > 0 ? [`${current.duplicates} duplicate`] : []),
+        `${current.rejected} need a readable file`,
+      ].join(' · ');
+      setAnnouncement(summary);
       setBatchReceipts(receiptsCollected);
       if (fileInput.current) fileInput.current.value = '';
       committedReceipts.current = [];
       setHasCommittedBatches(false);
       plan.current = null;
       setSelected([]);
-      if (current.rejected === 0) {
+      if (current.rejected === 0 && current.duplicates === 0) {
         handleDialogClose();
       }
     } catch (failure) {
@@ -180,6 +205,37 @@ export function UploadPanel({
       void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
       onUploadSuccess?.();
       setUploading(false);
+    }
+  }
+
+  async function uploadDuplicateAnyway(receiptKey: string, file: File) {
+    if (allowingDuplicateKey) return;
+    setAllowingDuplicateKey(receiptKey);
+    setError(null);
+    try {
+      const body = new FormData();
+      body.append('files', file);
+      const id = makeBatchId();
+      const batch = await request<UploadBatch>(
+        `/vacancies/${vacancyId}/uploads?batch_id=${id}&allow_duplicates=true`,
+        { method: 'POST', body },
+      );
+      const created = batch.receipts[0];
+      if (created) {
+        setBatchReceipts((prev) =>
+          prev.map((entry) =>
+            `${entry.batchId}:${entry.receipt.ordinal}` === receiptKey
+              ? { batchId: id, receipt: created }
+              : entry,
+          ),
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
+      onUploadSuccess?.();
+    } catch (failure) {
+      setError(failure instanceof ApiError ? failure.message : 'Could not upload separate applicant.');
+    } finally {
+      setAllowingDuplicateKey(null);
     }
   }
 
@@ -320,21 +376,55 @@ export function UploadPanel({
                 <div className="grid gap-1.5 border-t border-border pt-3">
                   <p className="text-xs font-semibold text-foreground">Submitted batch receipts</p>
                   <ul className="divide-y divide-border text-xs">
-                    {batchReceipts.map(({ batchId, receipt }) => (
-                      <li key={`${batchId}:${receipt.ordinal}`} className="flex items-start justify-between gap-2 py-1.5">
-                        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground [overflow-wrap:anywhere]">
-                          {receipt.status === 'accepted' ? (
-                            <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                          ) : (
-                            <AlertTriangle className="size-3.5 shrink-0 text-danger" strokeWidth={1.65} aria-hidden="true" />
+                    {batchReceipts.map(({ batchId, receipt, file }) => {
+                      const key = `${batchId}:${receipt.ordinal}`;
+                      const isDup = receipt.status === 'duplicate';
+                      return (
+                        <li key={key} className="grid gap-1.5 py-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="inline-flex min-w-0 items-center gap-1.5 font-medium text-foreground [overflow-wrap:anywhere]">
+                              {receipt.status === 'accepted' ? (
+                                <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                              ) : (
+                                <AlertTriangle className={`size-3.5 shrink-0 ${isDup ? 'text-icon' : 'text-danger'}`} strokeWidth={1.65} aria-hidden="true" />
+                              )}
+                              <span>{receipt.filename}</span>
+                            </span>
+                            <span className={receipt.status === 'accepted' ? 'text-secondary' : isDup ? 'font-medium text-foreground' : 'font-medium text-danger'}>
+                              {receipt.status === 'accepted'
+                                ? 'Accepted'
+                                : isDup
+                                  ? 'Already uploaded in this vacancy'
+                                  : cvError(receipt.error)}
+                            </span>
+                          </div>
+                          {isDup && (
+                            <div className="flex flex-wrap items-center gap-3 pl-5">
+                              {receipt.application_id && (
+                                <Link
+                                  href={`/vacancies/${vacancyId}?tab=applicants&application=${receipt.application_id}`}
+                                  className="text-link"
+                                  onClick={handleDialogClose}
+                                >
+                                  View existing applicant
+                                </Link>
+                              )}
+                              {file && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={allowingDuplicateKey !== null}
+                                  onClick={() => void uploadDuplicateAnyway(key, file)}
+                                >
+                                  {allowingDuplicateKey === key ? 'Uploading…' : 'Upload as separate applicant'}
+                                </Button>
+                              )}
+                            </div>
                           )}
-                          <span>{receipt.filename}</span>
-                        </span>
-                        <span className={receipt.status === 'accepted' ? 'text-secondary' : 'font-medium text-danger'}>
-                          {receipt.status === 'accepted' ? 'Accepted' : cvError(receipt.error)}
-                        </span>
-                      </li>
-                    ))}
+                        </li>
+                      );
+                    })}
                   </ul>
                 </div>
               )}
@@ -370,14 +460,23 @@ export function UploadPanel({
         {history.data && <ul className="grid gap-3 pb-3">
           {history.data.items.map((batch) => {
             const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
+            const duplicates = batch.receipts.filter((receipt) => receipt.status === 'duplicate').length;
+            const rejected = batch.receipts.filter((receipt) => receipt.status === 'rejected').length;
             return <li key={batch.id}>
               <time dateTime={batch.created_at}>{new Date(batch.created_at).toLocaleString()}</time>
-              {' · '}{accepted} accepted · {batch.receipts.length - accepted} need a readable file
+              {' · '}{accepted} accepted
+              {duplicates > 0 ? ` · ${duplicates} duplicate` : ''}
+              {' · '}{rejected} need a readable file
               <ul className="mt-1 border-t border-border pt-1">
                 {batch.receipts.map((receipt) => (
                   <li key={receipt.ordinal}>
                     <strong>{receipt.filename}</strong>
-                    {' · '}{receipt.status === 'accepted' ? 'Accepted' : cvError(receipt.error)}
+                    {' · '}
+                    {receipt.status === 'accepted'
+                      ? 'Accepted'
+                      : receipt.status === 'duplicate'
+                        ? 'Already uploaded in this vacancy'
+                        : cvError(receipt.error)}
                   </li>
                 ))}
               </ul>

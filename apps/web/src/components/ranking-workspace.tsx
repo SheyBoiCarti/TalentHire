@@ -15,8 +15,9 @@ type RankingPage = components['schemas']['RankingPage'];
 type Applicant = components['schemas']['RankedApplicant'];
 type MatchDetail = components['schemas']['MatchDetail'];
 type RankedCriterion = components['schemas']['RankedCriterion'];
+type WorkerHealthRead = components['schemas']['WorkerHealthRead'];
 type CompareApplicant = Pick<Applicant, 'application_id' | 'name'>;
-type Mode = 'top' | 'all' | 'shortlist' | 'needs_file' | 'insufficient';
+type Mode = 'top' | 'all' | 'shortlist' | 'needs_file' | 'extraction_failed' | 'insufficient';
 
 const PAGE_SIZE = 20;
 const statusLabels: Record<Applicant['state'], string> = {
@@ -24,6 +25,7 @@ const statusLabels: Record<Applicant['state'], string> = {
   insufficient: 'Insufficient CV evidence',
   processing: 'Processing CV',
   needs_file: 'Needs a readable file',
+  extraction_failed: 'Extraction failed',
   awaiting_criteria: 'Awaiting criteria',
   no_cv: 'No CV uploaded',
 };
@@ -43,12 +45,21 @@ export function RankingProgress({ ranking }: { ranking: RankingPage }) {
   const { counts } = ranking;
   const hasDisplayedVersion = ranking.displayed_criteria != null;
   const versionUpdating = hasDisplayedVersion && ranking.active_criteria != null && ranking.displayed_criteria !== ranking.active_criteria;
+  const processing = ranking.in_progress || counts.processing > 0;
+  const workerHealth = useQuery({
+    queryKey: ['worker-health'],
+    queryFn: ({ signal }) => request<WorkerHealthRead>('/health/worker', { signal }),
+    enabled: processing,
+    refetchInterval: processing ? 5000 : false,
+  });
+  const extractionFailedCount = counts.extraction_failed ?? 0;
   return (
     <div className="grid gap-2 text-secondary">
       <p role="status" className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums" aria-label="CV processing counts">
         <span><strong>{counts.ranked}</strong> ranked</span>
         <span><strong>{counts.processing}</strong> processing</span>
         <span><strong>{counts.needs_file}</strong> need a readable file</span>
+        {extractionFailedCount > 0 && <span><strong>{extractionFailedCount}</strong> failed extraction</span>}
         {counts.insufficient > 0 && <span><strong>{counts.insufficient}</strong> with insufficient evidence</span>}
         {counts.awaiting_criteria > 0 && <span><strong>{counts.awaiting_criteria}</strong> awaiting criteria</span>}
         {counts.no_cv > 0 && <span><strong>{counts.no_cv}</strong> without a CV</span>}
@@ -59,13 +70,23 @@ export function RankingProgress({ ranking }: { ranking: RankingPage }) {
         {!hasDisplayedVersion && ranking.active_criteria != null && <p>Active criteria version {ranking.active_criteria}.</p>}
         {versionUpdating && <p>Version {ranking.active_criteria} is active. Its results will appear together when ready.</p>}
       </div>
+      {processing && workerHealth.data?.worker === 'unavailable' && (
+        <p role="status" className="feedback feedback-warning">
+          Background worker is currently unavailable
+          {workerHealth.data.oldest_queued_age_seconds != null
+            ? ` (oldest queued job waiting ${workerHealth.data.oldest_queued_age_seconds}s)`
+            : ''}
+          . Uploaded CVs and rankings are retained and will finish automatically once the worker recovers — no resubmission needed.
+        </p>
+      )}
     </div>
   );
 }
 
-function FileRecovery({ replacement, retry, onChanged }: {
+function FileRecovery({ replacement, retry, allowReplace = true, onChanged }: {
   replacement: string;
   retry?: string;
+  allowReplace?: boolean;
   onChanged: () => void;
 }) {
   const [file, setFile] = useState<File>();
@@ -82,13 +103,15 @@ function FileRecovery({ replacement, retry, onChanged }: {
   return (
     <div className="grid gap-2">
       {retry && <Button type="button" variant="outline" className="justify-self-start" disabled={mutation.isPending} onClick={() => mutation.mutate('retry')}>Retry CV</Button>}
-      <details>
-        <summary className="min-h-8 font-medium text-primary">Replace CV</summary>
-        <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (file && !mutation.isPending) mutation.mutate('replace'); }}>
-          <input aria-label="Replacement CV" type="file" accept={cvFileTypes} className="cv-file-input min-w-0 max-w-full" onChange={(event) => setFile(event.target.files?.[0])} />
-          <Button type="submit" disabled={!file || mutation.isPending}>Upload replacement</Button>
-        </form>
-      </details>
+      {allowReplace && (
+        <details>
+          <summary className="min-h-8 font-medium text-primary">Replace CV</summary>
+          <form className="mt-2 flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (file && !mutation.isPending) mutation.mutate('replace'); }}>
+            <input aria-label="Replacement CV" type="file" accept={cvFileTypes} className="cv-file-input min-w-0 max-w-full" onChange={(event) => setFile(event.target.files?.[0])} />
+            <Button type="submit" disabled={!file || mutation.isPending}>Upload replacement</Button>
+          </form>
+        </details>
+      )}
       {mutation.isError && <p role="alert" className="text-sm text-danger">{mutation.error.message}</p>}
     </div>
   );
@@ -221,7 +244,7 @@ export function RankingWorkspace({
   closed: boolean;
   enabled?: boolean;
   shortlist?: boolean;
-  initialFilter?: 'needs_file';
+  initialFilter?: 'needs_file' | 'extraction_failed';
   onClearFilter?: () => void;
   directApplicationId?: string;
   onCloseDirectApplication?: () => void;
@@ -229,18 +252,20 @@ export function RankingWorkspace({
   onSetCriteria?: () => void;
   onOpenApplicants?: () => void;
 }) {
-  const [mode, setMode] = useState<Mode>(shortlist ? 'shortlist' : initialFilter === 'needs_file' ? 'needs_file' : 'top');
+  const [mode, setMode] = useState<Mode>(
+    shortlist ? 'shortlist' : initialFilter === 'needs_file' || initialFilter === 'extraction_failed' ? initialFilter : 'top',
+  );
   const [search, setSearch] = useState('');
   const querySearch = useDeferredValue(search.trim());
   const [offset, setOffset] = useState(0);
   const [prevInitialFilter, setPrevInitialFilter] = useState(initialFilter);
   if (!shortlist && initialFilter !== prevInitialFilter) {
     setPrevInitialFilter(initialFilter);
-    if (initialFilter === 'needs_file') {
-      setMode('needs_file');
+    if (initialFilter === 'needs_file' || initialFilter === 'extraction_failed') {
+      setMode(initialFilter);
       setOffset(0);
       setSearch('');
-    } else if (mode === 'needs_file') {
+    } else if (mode === 'needs_file' || mode === 'extraction_failed') {
       setMode('top');
       setOffset(0);
       setSearch('');
@@ -258,7 +283,7 @@ export function RankingWorkspace({
   const result = query.data;
   const activeMatchId = openMatch ?? (!shortlist ? directApplicationId : undefined);
   const applicantCount = result
-    ? result.counts.ranked + result.counts.insufficient + result.counts.processing + result.counts.needs_file + result.counts.awaiting_criteria + result.counts.no_cv
+    ? result.counts.ranked + result.counts.insufficient + result.counts.processing + result.counts.needs_file + (result.counts.extraction_failed ?? 0) + result.counts.awaiting_criteria + result.counts.no_cv
     : 0;
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
@@ -281,7 +306,7 @@ export function RankingWorkspace({
     setOffset(0);
     setSearch('');
     setMode(next);
-    if (next !== 'needs_file') {
+    if (next !== 'needs_file' && next !== 'extraction_failed') {
       onClearFilter?.();
     }
   }
@@ -310,6 +335,9 @@ export function RankingWorkspace({
               )}
               {result && (result.counts.needs_file > 0 || mode === 'needs_file') && (
                 <Button variant={mode === 'needs_file' ? 'secondary' : 'outline'} aria-pressed={mode === 'needs_file'} onClick={() => changeMode('needs_file')}>Needs a readable file</Button>
+              )}
+              {result && ((result.counts.extraction_failed ?? 0) > 0 || mode === 'extraction_failed') && (
+                <Button variant={mode === 'extraction_failed' ? 'secondary' : 'outline'} aria-pressed={mode === 'extraction_failed'} onClick={() => changeMode('extraction_failed')}>Extraction failed</Button>
               )}
             </div>
           )}
@@ -401,7 +429,14 @@ export function RankingWorkspace({
                       </div>
                     ) : <span aria-label="No score">—</span>}
                     {applicant.state !== 'ranked' && <p className="metadata">{statusLabels[applicant.state]}</p>}
-                    {applicant.state === 'needs_file' && <p className="metadata">{cvError(applicant.error)}</p>}
+                    {(applicant.state === 'needs_file' || applicant.state === 'extraction_failed') && (
+                      <p className="metadata">{cvError(applicant.error)}</p>
+                    )}
+                    {applicant.state === 'extraction_failed' && (
+                      <p className="metadata">
+                        <Link className="text-link" href="/settings#language-model">Open AI settings</Link>
+                      </p>
+                    )}
                   </td>
                   <td role="cell" className="applicant-gaps">
                     <span className="cell-label" aria-hidden="true">Required gaps</span>
@@ -419,8 +454,13 @@ export function RankingWorkspace({
                           {applicant.error && <p>{applicant.error}</p>}
                           {result.scoring_version && <p>{result.scoring_version}</p>}
                         </details>}
-                        {!closed && (applicant.state === 'needs_file' || applicant.state === 'no_cv') && (
-                          <FileRecovery replacement={`${base}/cv`} retry={applicant.filename ? `${base}/cv/retry` : undefined} onChanged={invalidate} />
+                        {!closed && (applicant.state === 'needs_file' || applicant.state === 'no_cv' || applicant.state === 'extraction_failed') && (
+                          <FileRecovery
+                            replacement={`${base}/cv`}
+                            retry={applicant.filename ? `${base}/cv/retry` : undefined}
+                            allowReplace={applicant.state !== 'extraction_failed'}
+                            onChanged={invalidate}
+                          />
                         )}
                       </div>
                     </details>

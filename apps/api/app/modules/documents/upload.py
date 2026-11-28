@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Sequence
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app import config
@@ -185,6 +185,42 @@ class UploadService:
                 raise AppError("invalid_archive", 422, "Document archive could not be read") from exc
         return media_type
 
+    def _find_vacancy_duplicate(
+        self, session: Session, vacancy_id: uuid.UUID, sha256: str
+    ) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID] | None:
+        if not sha256:
+            return None
+        row = session.execute(
+            select(Application.candidate_id, Application.id, Document.id)
+            .join(Candidate, Candidate.id == Application.candidate_id)
+            .join(
+                Document,
+                or_(
+                    Document.id == Application.cv_document_id,
+                    and_(
+                        Application.cv_document_id.is_(None),
+                        Document.candidate_id == Application.candidate_id,
+                    ),
+                ),
+            )
+            .where(
+                Application.vacancy_id == vacancy_id,
+                Application.removed_at.is_(None),
+                Candidate.status == "active",
+                Document.sha256 == sha256,
+            )
+            .order_by(Application.created_at.asc(), Application.id.asc())
+            .limit(1)
+        ).first()
+        if (
+            row is not None
+            and isinstance(row[0], uuid.UUID)
+            and isinstance(row[1], uuid.UUID)
+            and isinstance(row[2], uuid.UUID)
+        ):
+            return (row[0], row[1], row[2])
+        return None
+
     def _accept_file(
         self,
         session: Session,
@@ -347,6 +383,8 @@ class UploadService:
         vacancy_id: uuid.UUID,
         spooled_files: list[StagedFile],
         batch_id: uuid.UUID | None = None,
+        *,
+        allow_duplicates: bool = False,
     ) -> UploadBatch:
         max_files = config.settings.max_upload_files
         if len(spooled_files) > max_files:
@@ -371,10 +409,29 @@ class UploadService:
                 for ordinal, staged in enumerate(spooled_files):
                     try:
                         media_type = self._media_type(staged, demo_hashes)
-                        receipt = self._accept_file(
-                            session, vacancy_id, staged, ordinal, media_type,
-                            setting.llm_revision if setting else None, stored_keys,
+                        duplicate = (
+                            None
+                            if allow_duplicates
+                            else self._find_vacancy_duplicate(session, vacancy_id, staged.sha256)
                         )
+                        if duplicate is not None:
+                            cand_id, app_id, doc_id = duplicate
+                            existing_job = self._latest_extract(session, doc_id)
+                            receipt = UploadReceipt(
+                                ordinal=ordinal,
+                                filename=sanitize_filename(staged.filename),
+                                status="duplicate",
+                                candidate_id=cand_id,
+                                application_id=app_id,
+                                document_id=doc_id,
+                                job_id=existing_job.id if existing_job else None,
+                                error="duplicate_cv",
+                            )
+                        else:
+                            receipt = self._accept_file(
+                                session, vacancy_id, staged, ordinal, media_type,
+                                setting.llm_revision if setting else None, stored_keys,
+                            )
                     except AppError as exc:
                         receipt = UploadReceipt(
                             ordinal=ordinal, filename=sanitize_filename(staged.filename),

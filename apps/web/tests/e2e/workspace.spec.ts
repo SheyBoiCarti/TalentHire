@@ -24,6 +24,7 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await expect(file).toBeFocused();
   const { readFileSync } = await import('node:fs');
   const sqlPdfBytes = Array.from(readFileSync('tests/fixtures/synthetic-sql.pdf'));
+  const distinctSqlPdfBytes = Array.from(readFileSync('tests/fixtures/synthetic-sql-two-pages.pdf'));
   await file.setInputFiles([
     { name: 'Readable.pdf', mimeType: 'application/pdf', buffer: readFileSync('tests/fixtures/synthetic-sql.pdf') },
     { name: 'Broken.pdf', mimeType: 'application/pdf', buffer: Buffer.from('invalid PDF') },
@@ -70,13 +71,13 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   expect(page.url()).toBe(currentUrl);
   await expect(upload.getByRole('list', { name: 'Selected CV files' })).toHaveCount(0);
 
-  // Drop a valid file via the dropzone and verify auto-close when all items succeed.
+  // Drop a distinct valid file via the dropzone and verify auto-close when all items succeed.
   const dropzone = upload.getByLabel('CV file dropzone');
   await dropzone.evaluate((element, bytes) => {
     const dt = new DataTransfer();
     dt.items.add(new File([new Uint8Array(bytes)], 'Dropped.pdf', { type: 'application/pdf' }));
     element.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
-  }, sqlPdfBytes);
+  }, distinctSqlPdfBytes);
   await expect(upload.getByRole('list', { name: 'Selected CV files' })).toContainText('Dropped.pdf');
   await submit.click();
   await expect(upload).toHaveCount(0);
@@ -136,4 +137,39 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await upload.getByRole('button', { name: 'Cancel' }).click();
   await page.getByText('Upload receipts', { exact: true }).click();
   await expect(page.getByText(/1 accepted · 1 need a readable file/)).toBeVisible();
+});
+
+test('warns on duplicate CV in the same vacancy and allows explicit separate applicant upload', async ({ page }) => {
+  test.setTimeout(90_000);
+  await clearSettings(page);
+  await activateLanguageModel(page);
+  await createVacancy(page, 'Duplicate CV test role', 'Looking for SQL skills.');
+  const { readFileSync } = await import('node:fs');
+  const sqlBytes = readFileSync('tests/fixtures/synthetic-sql.pdf');
+
+  const uploadTrigger = page.getByRole('button', { name: 'Upload CVs', exact: true });
+  const upload = page.getByRole('dialog', { name: 'Upload CVs' });
+
+  await uploadTrigger.click();
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'First.pdf', mimeType: 'application/pdf', buffer: sqlBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload).toHaveCount(0);
+
+  const counts = page.getByRole('status', { name: 'CV processing counts' });
+  await expect(counts).toContainText('1 awaiting criteria', { timeout: 20_000 });
+
+  await uploadTrigger.click();
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'SecondCopy.pdf', mimeType: 'application/pdf', buffer: sqlBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload.getByText('Already uploaded in this vacancy')).toBeVisible();
+  await expect(upload.getByRole('link', { name: 'View existing applicant' })).toBeVisible();
+
+  await upload.getByRole('button', { name: 'Upload as separate applicant' }).click();
+  await expect(upload.getByText('Accepted')).toBeVisible();
+  await upload.getByRole('button', { name: 'Cancel' }).click();
+  await expect(counts).toContainText('2 awaiting criteria', { timeout: 20_000 });
 });

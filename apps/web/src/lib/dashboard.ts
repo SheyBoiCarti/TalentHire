@@ -16,7 +16,7 @@ export type DashboardProjection = {
   ranked: number | null;
   processing: number | null;
   shortlisted: number | null;
-  attention: { vacancy: VacancyRead; kind: 'criteria' | 'needs_file'; count?: number }[];
+  attention: { vacancy: VacancyRead; kind: 'criteria' | 'needs_file' | 'extraction_failed'; count?: number }[];
   ready: { vacancy: VacancyRead; applicant: RankedApplicant }[];
   activity: { vacancy: VacancyRead; kind: 'created' | 'criteria_approved'; at: string }[];
   partialTopData: boolean;
@@ -123,6 +123,9 @@ export function projectDashboard(
     }
     if (top && top.counts.needs_file > 0) {
       attention.push({ vacancy, kind: 'needs_file', count: top.counts.needs_file });
+    }
+    if (top && (top.counts.extraction_failed ?? 0) > 0) {
+      attention.push({ vacancy, kind: 'extraction_failed', count: top.counts.extraction_failed });
     }
 
     if (

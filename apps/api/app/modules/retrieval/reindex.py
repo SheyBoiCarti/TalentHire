@@ -5,6 +5,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -21,6 +22,28 @@ from app.modules.retrieval.models import ProfileIndex
 from app.modules.settings.models import AISetting
 
 KIND_GENERATION_RECONCILE = "generation.reconcile"
+
+
+def eligible_approved_profiles_where() -> tuple[Any, ...]:
+    """Return canonical WHERE clauses for current approved profiles of active candidates."""
+    return (
+        ProfileVersion.status == "approved",
+        Candidate.status == "active",
+        Candidate.approved_profile_version_id == ProfileVersion.id,
+    )
+
+
+def count_eligible_approved_profiles(session: Session) -> int:
+    """Count current approved profiles of active candidates eligible for indexing."""
+    return (
+        session.scalar(
+            select(func.count(ProfileVersion.id))
+            .select_from(ProfileVersion)
+            .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
+            .where(*eligible_approved_profiles_where())
+        )
+        or 0
+    )
 
 
 class ReindexStatusRead(BaseModel):
@@ -90,11 +113,7 @@ class ReindexService:
                         Job,
                         and_(Job.kind == KIND_PROFILE_INDEX, Job.idempotency_key == job_key),
                     )
-                    .where(
-                        ProfileVersion.status == "approved",
-                        Candidate.status == "active",
-                        Candidate.approved_profile_version_id == ProfileVersion.id,
-                    )
+                    .where(*eligible_approved_profiles_where())
                     .group_by(state)
                 )
             }
@@ -164,11 +183,7 @@ class ReindexService:
         stmt = (
             select(ProfileVersion.id, ProfileVersion.candidate_id)
             .join(Candidate, Candidate.id == ProfileVersion.candidate_id)
-            .where(
-                ProfileVersion.status == "approved",
-                Candidate.status == "active",
-                Candidate.approved_profile_version_id == ProfileVersion.id,
-            )
+            .where(*eligible_approved_profiles_where())
             .order_by(ProfileVersion.id.asc())
             .limit(limit)
         )

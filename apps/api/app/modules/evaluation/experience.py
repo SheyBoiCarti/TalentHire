@@ -12,7 +12,12 @@ from typing import cast
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.evaluation.duration import Endpoint, Precision, Relevance, WorkRecord
-from app.modules.evaluation.matching import canonical_skill, matches_industry, matches_role
+from app.modules.evaluation.matching import (
+    canonical_skill,
+    has_work_context,
+    matches_industry,
+    matches_role,
+)
 from app.modules.vacancies.criteria import (
     Criterion,
     IndustrySpecificExperienceCriterion,
@@ -91,11 +96,17 @@ def select_records(
             target = canonical_skill(criterion.evaluation_config.skill)
             raw_skills = facts.get("skills") or []
             skills = [canonical_skill(str(s)) for s in raw_skills if s is not None]
+            skill_evidenced = target in skills or has_work_context(
+                criterion.evaluation_config.skill, a
+            )
 
-            if target in skills:
+            if skill_evidenced:
                 if not a.scoreable:
                     relevance = "exclude"
-                elif require_confirmation and not a.confirmed:
+                elif (
+                    (claim_ctx and claim_ctx.responsibility in {"team", "unknown"})
+                    or (require_confirmation and not a.confirmed)
+                ):
                     relevance = "unresolved"
                 else:
                     relevance = "include"

@@ -10,7 +10,13 @@ from app.modules.documents.schema import EvidenceSpan
 from app.modules.documents.schemas import SourceBlockDTO
 
 RankingState = Literal[
-    "ranked", "insufficient", "processing", "needs_file", "awaiting_criteria", "no_cv"
+    "ranked",
+    "insufficient",
+    "processing",
+    "needs_file",
+    "extraction_failed",
+    "awaiting_criteria",
+    "no_cv",
 ]
 CriterionState = Literal[
     "supported",
@@ -27,6 +33,7 @@ class RankingCounts(BaseModel):
     insufficient: int = 0
     processing: int = 0
     needs_file: int = 0
+    extraction_failed: int = 0
     awaiting_criteria: int = 0
     no_cv: int = 0
 
@@ -97,3 +104,13 @@ class MatchDetail(BaseModel):
     score: float | None
     criteria: list[RankedCriterion]
     document: MatchDocument | None
+
+
+class MatchStatus(BaseModel):
+    profile_id: UUID | None
+    correction_profile_id: UUID | None
+    criteria_version: int | None
+    scoring_version: str | None
+    shortlisted: bool
+    review_count: int
+    pending: bool
