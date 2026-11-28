@@ -2884,6 +2884,13 @@
             "title": "Evidence",
             "type": "array"
           },
+          "extraction_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extraction Gaps",
+            "type": "array"
+          },
           "facts": {
             "additionalProperties": true,
             "title": "Facts",

@@ -69,16 +69,35 @@ SKILLS_LIST_LINE_RE = re.compile(
     re.IGNORECASE,
 )
 FIRST_PERSON_WORK_RE = re.compile(
-    rf"^\s*(?:[-*•]\s*)?I\s+(?:personally\s+)?(?:{WORK_VERBS})\b",
+    rf"^\s*(?:[-*•]\s*)?I\s+(?:(?:personally|also|independently|directly|solely|actively)\s+)?(?:{WORK_VERBS})\b",
     re.IGNORECASE,
 )
 _FIRST_PERSON_ACTION_RE = re.compile(
-    rf"\bI\s+(?:personally\s+)?(?:{WORK_VERBS})\b",
+    rf"\bI\s+(?:(?:personally|also|independently|directly|solely|actively)\s+)?(?:{WORK_VERBS})\b",
     re.IGNORECASE,
 )
+_ANY_WORK_VERB_RE = re.compile(rf"\b(?:{WORK_VERBS})\b", re.IGNORECASE)
 TEAM_SUBJECT_RE = re.compile(
-    r"\b(?:my|our|the)\s+team\b|\bteam\s+(?:built|created|delivered|designed|developed|"
-    r"implemented|maintained|managed|operated|owned|used|wrote|migrated|deployed)\b",
+    r"\b(?:my|our|the|a|an|this|that)\s+team\b|\bteams?\s+(?:built|created|delivered|designed|developed|"
+    r"implemented|maintained|managed|operated|owned|used|wrote|migrated|deployed|automated|ran|performed)\b",
+    re.IGNORECASE,
+)
+_NON_CANDIDATE_NOUNS = (
+    r"colleagues?|teammates?|coworkers?|co-workers?|peers?|partners?|contractors?|vendors?|"
+    r"consultants?|mentors?|managers?|supervisors?|engineers?|developers?|programmers?|"
+    r"analysts?|scientists?|architects?|interns?|members?|staff|team|others|someone|somebody|"
+    r"anyone|everyone|everybody|they|he|she"
+)
+_NON_CANDIDATE_ACTOR_RE = re.compile(
+    rf"\b(?:(?:my|our|the|a|an|this|that|engineering|platform|data|product|ops|devops|backend|frontend|analytics)\s+team\b"
+    rf"|we\b"
+    rf"|(?:(?:a|an|the|my|our|one|another|other|some|several|many|fellow|external|junior|senior|lead|staff|principal)\s+)?(?:{_NON_CANDIDATE_NOUNS})"
+    rf"\s+(?:who\s+|that\s+)?(?:(?:also|only|primarily|actively|regularly|often|actually|personally|then|later|previously|had|have|has|were|was|would|could|did|can|may|might)\s+)*"
+    rf"(?:{WORK_VERBS}|worked|assisted|helped|contributed|owned|ran|supported|handled|took|provided))",
+    re.IGNORECASE,
+)
+_PASSIVE_NON_CANDIDATE_RE = re.compile(
+    rf"\bby\s+(?:(?:a|an|the|my|our|another|other)\s+)?(?:{_NON_CANDIDATE_NOUNS}|them|him|her)\b",
     re.IGNORECASE,
 )
 FIRST_PERSON_SUBJECT_RE = re.compile(r"\bI\b")
@@ -88,6 +107,17 @@ _GENERAL_NEGATION_RE = re.compile(
     r"\bzero\s+(?:\w+\s+){0,2}(?:experience|knowledge|background|exposure|skills?)\b|"
     r"\bzero\s+(?:in|with|of)\b",
     re.IGNORECASE,
+)
+_NON_CONTEXT_TRAILING_WORD = (
+    r"(?:and|or|nor|but|yet|so|though|although|while|because|since|as|if|when|where|that|which|who|"
+    r"experience|knowledge|skills?|background|exposure|evidence|work|familiarity|proficiency|expertise|"
+    r"well|much|enough|deeply|extensively|thoroughly|professionally|directly|personally|actually|really|truly|"
+    r"before|ever|never|either|neither|too|also|anymore|already|today|now|recently|lately|previously|earlier|formerly|here|there)"
+)
+_NON_CONTEXT_PREP_PHRASE = (
+    r"(?:in|for|on|at|with|during|over)\s+(?:(?:my|our|the|a|an|this|that|any)\s+)*"
+    r"(?:career|life|work|job|jobs|school|university|college|education|studies|general|any|anything|all|"
+    r"past|history|time|years|months|days|stage|role|roles|projects?|teams?|companies|industry)\b"
 )
 
 
@@ -142,29 +172,99 @@ def has_negation(text: str, term_pattern: re.Pattern[str] | None = None) -> bool
     return False
 
 
-def is_team_attributed_sentence(text: str, term_pattern: re.Pattern[str] | None = None) -> bool:
-    """Return True when `text` attributes the skill mention to a team without individual execution."""
-    team_matches = list(TEAM_SUBJECT_RE.finditer(text))
-    if not team_matches:
+_SPLIT_CLAUSE_RE = re.compile(
+    r";\s*"
+    r"|,\s+(?=(?:while|whereas|although|though|but|yet|so|where|when|since|because|as)\b)"
+    r"|\s+(?=(?:while|whereas|although|though|whenever)\b)"
+    r"|,\s+(?=(?:I|we|they|he|she|(?:my|our|the|a|an|this|that)\s+team|(?:a|an|the|my|our|another|other)\s+(?:colleague|teammate|coworker|co-worker|peer|partner|manager|lead|mentor|engineer|developer|analyst|contractor|vendor)|colleagues|teammates|coworkers|co-workers|others|someone)\b)"
+    r"|\s+(?:and|but)\s+(?=(?:I|we|they|he|she|(?:my|our|the|a|an|this|that)\s+team|(?:a|an|the|my|our|another|other)\s+(?:colleague|teammate|coworker|co-worker|peer|partner|manager|lead|mentor|engineer|developer|analyst|contractor|vendor)|colleagues|teammates|coworkers|co-workers|others|someone)\b)",
+    re.IGNORECASE,
+)
+
+
+def _split_clauses(sentence: str) -> list[str]:
+    return [part.strip() for part in _SPLIT_CLAUSE_RE.split(sentence) if part and part.strip()]
+
+
+def _clause_non_candidate_actor(clause: str, term_pattern: re.Pattern[str] | None = None) -> bool:
+    """Return True when `clause` attributes the action/skill to a team or third-party actor."""
+    actors = list(_NON_CANDIDATE_ACTOR_RE.finditer(clause))
+    passives = list(_PASSIVE_NON_CANDIDATE_RE.finditer(clause))
+    if not actors and not passives:
         return False
     if term_pattern is None:
-        return not FIRST_PERSON_WORK_RE.search(text)
-    skill_matches = list(term_pattern.finditer(text))
+        return not _FIRST_PERSON_ACTION_RE.search(clause)
+    skill_matches = list(term_pattern.finditer(clause))
     if not skill_matches:
-        return not FIRST_PERSON_WORK_RE.search(text)
+        return not _FIRST_PERSON_ACTION_RE.search(clause)
     for skill_match in skill_matches:
-        preceding_team = [tm for tm in team_matches if tm.start() < skill_match.start()]
-        if preceding_team:
-            last_team = preceding_team[-1]
-            # Individual execution ("I used Python...") between team mention and skill overrides team attribution.
-            between = text[last_team.end() : skill_match.start()]
+        preceding_actors = [m for m in actors if m.start() < skill_match.start()]
+        if preceding_actors:
+            last_actor = preceding_actors[-1]
+            between = clause[last_actor.end() : skill_match.start()]
             if not _FIRST_PERSON_ACTION_RE.search(between):
+                return True
+        if passives and not _FIRST_PERSON_ACTION_RE.search(clause[: skill_match.start()]):
+            return True
+    return False
+
+
+def is_team_attributed_sentence(text: str, term_pattern: re.Pattern[str] | None = None) -> bool:
+    """Return True when `text` attributes the skill mention to a team or third party without candidate execution."""
+    clauses = _split_clauses(text)
+    if term_pattern is None:
+        return any(_clause_non_candidate_actor(clause, None) for clause in clauses)
+    matching = [clause for clause in clauses if term_pattern.search(clause)]
+    if not matching:
+        return any(_clause_non_candidate_actor(clause, None) for clause in clauses)
+    return all(_clause_non_candidate_actor(clause, term_pattern) for clause in matching)
+
+
+def clause_non_candidate_actor(text: str) -> bool:
+    """Return True if the final clause of `text` attributes its action to a team or third party."""
+    clauses = _split_clauses(text)
+    return bool(clauses and _clause_non_candidate_actor(clauses[-1], None))
+
+
+def _clause_is_candidate_acted(
+    clause: str,
+    sentence: str,
+    pattern: re.Pattern[str],
+    *,
+    require_first_person: bool,
+) -> bool:
+    """Verify the candidate is the actor of the clause connecting the work action to the skill."""
+    if (
+        not pattern.search(clause)
+        or SKILLS_LIST_LINE_RE.search(clause)
+        or has_negation(clause, pattern)
+        or _clause_non_candidate_actor(clause, pattern)
+    ):
+        return False
+    if require_first_person or FIRST_PERSON_SUBJECT_RE.search(sentence):
+        return bool(_FIRST_PERSON_ACTION_RE.search(clause))
+    return bool(_ANY_WORK_VERB_RE.search(clause))
+
+
+def is_candidate_acted_skill_clause(skill_name: str, text: str) -> bool:
+    """Return True if `text` has a non-negated, candidate-acted work clause naming `skill_name`."""
+    if is_skills_list_excerpt(text):
+        return False
+    pattern = build_term_pattern(skill_search_terms(skill_name))
+    if pattern is None:
+        return False
+    for line in re.split(r"(?<=[.!?;])\s+|[\r\n]+", text):
+        cleaned = line.strip()
+        if not cleaned or not pattern.search(cleaned) or is_skills_list_excerpt(cleaned):
+            continue
+        for clause in _split_clauses(cleaned):
+            if _clause_is_candidate_acted(clause, cleaned, pattern, require_first_person=False):
                 return True
     return False
 
 
 def has_first_person_skill_work(skill_name: str, text: str) -> bool:
-    """Return True if `text` has a non-negated, non-team first-person work sentence naming `skill_name`."""
+    """Return True if `text` has a non-negated, candidate-acted first-person work clause naming `skill_name`."""
     pattern = build_term_pattern(skill_search_terms(skill_name))
     if pattern is None:
         return False
@@ -172,13 +272,9 @@ def has_first_person_skill_work(skill_name: str, text: str) -> bool:
         cleaned = line.strip()
         if not cleaned or SKILLS_LIST_LINE_RE.search(cleaned):
             continue
-        if (
-            FIRST_PERSON_WORK_RE.search(cleaned)
-            and pattern.search(cleaned)
-            and not has_negation(cleaned, pattern)
-            and not is_team_attributed_sentence(cleaned, pattern)
-        ):
-            return True
+        for clause in _split_clauses(cleaned):
+            if _clause_is_candidate_acted(clause, cleaned, pattern, require_first_person=True):
+                return True
     return False
 
 
@@ -198,20 +294,19 @@ def _skill_citations(target: str, attr: ReviewedAttributeRead | Any) -> list[str
 
 
 def is_first_person_work_citation(skill: str, attr: ReviewedAttributeRead) -> bool:
-    """Return True if at least one cited skill sentence uses first-person action verbs."""
+    """Return True if at least one cited skill clause has first-person candidate action verbs."""
     if attr.claim_context.negated:
         return False
     target = canonical_skill(skill)
     pattern = build_term_pattern(skill_search_terms(target))
+    if pattern is None:
+        return False
     for citation in _skill_citations(target, attr):
-        if (
-            not SKILLS_LIST_LINE_RE.search(citation)
-            and canonical_skill(citation.strip(" .\t-•*")) != target
-            and FIRST_PERSON_WORK_RE.search(citation)
-            and not has_negation(citation, pattern)
-            and not is_team_attributed_sentence(citation, pattern)
-        ):
-            return True
+        if SKILLS_LIST_LINE_RE.search(citation) or canonical_skill(citation.strip(" .\t-•*")) == target:
+            continue
+        for clause in _split_clauses(citation):
+            if _clause_is_candidate_acted(clause, citation, pattern, require_first_person=True):
+                return True
     return False
 
 
@@ -220,42 +315,129 @@ def _contextual_citations(skill: str, attr: ReviewedAttributeRead) -> list[str]:
         return []
     target = canonical_skill(skill)
     pattern = build_term_pattern(skill_search_terms(target))
+    if pattern is None:
+        return []
     citations = _skill_citations(target, attr)
-    if attr.kind == "skill":
-        if attr.claim_context.claim_type == "self_reported_claim":
-            return [
-                citation
-                for citation in citations
-                if not SKILLS_LIST_LINE_RE.search(citation)
-                and canonical_skill(citation.strip(" .\t-•*")) != target
-                and FIRST_PERSON_WORK_RE.search(citation)
-                and not has_negation(citation, pattern)
-                and not is_team_attributed_sentence(citation, pattern)
-            ]
-        return [
-            citation
-            for citation in citations
-            if not SKILLS_LIST_LINE_RE.search(citation)
-            and canonical_skill(citation.strip(" .\t-•*")) != target
-            and not has_negation(citation, pattern)
-            and not is_team_attributed_sentence(citation, pattern)
-        ]
+    require_first_person = attr.claim_context.claim_type == "self_reported_claim"
+    matched_clauses: list[str] = []
+    for citation in citations:
+        if SKILLS_LIST_LINE_RE.search(citation) or canonical_skill(citation.strip(" .\t-•*")) == target:
+            continue
+        # Reject the whole sentence if an appended denial clause negates part of the same claim
+        # (e.g., "I built REST APIs with Python, never in production.").
+        if has_negation(citation, pattern):
+            continue
+        for clause in _split_clauses(citation):
+            if _clause_is_candidate_acted(
+                clause,
+                citation,
+                pattern,
+                require_first_person=require_first_person,
+            ):
+                matched_clauses.append(clause)
+    return matched_clauses
 
-    # An employment record may combine work examples with skills listings. Older
-    # extractors also used self_reported_claim for records with first-person work.
-    action_pattern = (
-        FIRST_PERSON_WORK_RE
-        if attr.claim_context.claim_type == "self_reported_claim"
-        else re.compile(rf"\b(?:{WORK_VERBS})\b", re.IGNORECASE)
+
+def has_non_candidate_skill_actor(skill: str, attr: ReviewedAttributeRead | Any) -> bool:
+    """Return True when cited clauses mention `skill` through a team or third-party actor without candidate action."""
+    if _contextual_citations(skill, attr):
+        return False
+    if attr.claim_context.responsibility in {"team", "unknown"}:
+        return True
+    target = canonical_skill(skill)
+    pattern = build_term_pattern(skill_search_terms(target))
+    if pattern is None:
+        return False
+    for citation in _skill_citations(target, attr):
+        if SKILLS_LIST_LINE_RE.search(citation) or has_negation(citation, pattern):
+            continue
+        for clause in _split_clauses(citation):
+            if pattern.search(clause) and _clause_non_candidate_actor(clause, pattern):
+                return True
+    return False
+
+
+def _is_context_qualified_denial_text(skill_pattern: re.Pattern[str], text: str) -> bool:
+    """True when `text` denies a specific context/activity with the skill rather than general skill familiarity."""
+    if not has_negation(text, skill_pattern):
+        return False
+    if re.search(
+        rf"(?:never|not|haven['’]t|have\s+not|didn['’]t|did\s+not)\s+(?:performed|built|implemented|optimized|tuned|designed|written|managed|maintained)\s+.*?(?:{skill_pattern.pattern})",
+        text,
+        re.IGNORECASE,
+    ):
+        return True
+    return bool(
+        re.search(
+            rf"(?:{skill_pattern.pattern})\s+(?!(?:{_NON_CONTEXT_PREP_PHRASE}|{_NON_CONTEXT_TRAILING_WORD}\b))"
+            rf"(?:(?:in|for|on|at|with)\s+\w+|[a-z][a-z0-9_-]+(?:\s+[a-z][a-z0-9_-]+)?)",
+            text,
+            re.IGNORECASE,
+        )
     )
-    return [
-        citation
-        for citation in citations
-        if not SKILLS_LIST_LINE_RE.search(citation)
-        and action_pattern.search(citation)
-        and not has_negation(citation, pattern)
-        and not is_team_attributed_sentence(citation, pattern)
+
+
+def is_context_specific_denial(criterion_skill: str, attr: ReviewedAttributeRead | Any) -> bool:
+    """Return True when a negated skill attribute denies a specific usage context rather than skill presence."""
+    if getattr(attr, "kind", None) != "skill":
+        return False
+    ctx = getattr(attr, "claim_context", None)
+    if not (ctx and getattr(ctx, "negated", False)):
+        return False
+    facts = getattr(attr, "facts", None) or {}
+    if facts.get("semantic_only"):
+        return False
+    raw_name = str(facts.get("name") or facts.get("canonical_name") or "").strip()
+    target = canonical_skill(criterion_skill)
+    skill_pat = build_term_pattern(skill_search_terms(criterion_skill))
+    if skill_pat is None:
+        return False
+    if canonical_skill(raw_name) != target:
+        return bool(skill_pat.search(raw_name))
+    excerpts = [
+        (span.get("excerpt", "") if isinstance(span, dict) else span.excerpt)
+        for span in (getattr(attr, "evidence", None) or [])
     ]
+    joined = " ".join(e for e in excerpts if isinstance(e, str))
+    return bool(joined and _is_context_qualified_denial_text(skill_pat, joined))
+
+
+def matches_context_denial(
+    criterion_skill: str,
+    evidence_terms: Sequence[Sequence[str]],
+    attr: ReviewedAttributeRead | Any,
+) -> bool:
+    """Match a negated skill attribute (including context-qualified names like 'SQL query optimization')."""
+    if getattr(attr, "kind", None) != "skill":
+        return False
+    ctx = getattr(attr, "claim_context", None)
+    if not (ctx and getattr(ctx, "negated", False)):
+        return False
+    facts = getattr(attr, "facts", None) or {}
+    if facts.get("semantic_only"):
+        return False
+    raw_name = str(facts.get("name") or facts.get("canonical_name") or "").strip()
+    target = canonical_skill(criterion_skill)
+    skill_pat = build_term_pattern(skill_search_terms(criterion_skill))
+    if skill_pat is None or not raw_name:
+        return False
+    excerpts = [
+        (span.get("excerpt", "") if isinstance(span, dict) else span.excerpt)
+        for span in (getattr(attr, "evidence", None) or [])
+    ]
+    combined = f"{raw_name}\n" + "\n".join(e for e in excerpts if isinstance(e, str))
+    if canonical_skill(raw_name) == target:
+        if not is_context_specific_denial(criterion_skill, attr):
+            return True
+    elif not skill_pat.search(raw_name):
+        return False
+
+    if not evidence_terms:
+        return True
+    return any(
+        (term_pat := build_term_pattern(group)) is not None and term_pat.search(combined)
+        for group in evidence_terms
+    )
 
 
 def has_work_context(skill: str, attr: ReviewedAttributeRead) -> bool:

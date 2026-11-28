@@ -51,6 +51,21 @@ function makeBatchId(): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join('-');
 }
 
+export function isUncertainUploadFailure(failure: unknown): boolean {
+  return !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500;
+}
+
+export function getOrCreateOverrideBatchId(
+  pendingOverrides: Record<string, string>,
+  receiptKey: string,
+  createId: () => string = makeBatchId,
+): string {
+  if (!pendingOverrides[receiptKey]) {
+    pendingOverrides[receiptKey] = createId();
+  }
+  return pendingOverrides[receiptKey];
+}
+
 export function planUpload(files: File[]) {
   const batches: { id: string; files: File[] }[] = [];
   let size = 0;
@@ -99,6 +114,8 @@ export function UploadPanel({
   const fileInput = useRef<HTMLInputElement>(null);
   const plan = useRef<ReturnType<typeof planUpload> | null>(null);
   const committedReceipts = useRef<{ batchId: string; receipt: UploadReceipt; file?: File }[]>([]);
+  const overrideBatchIds = useRef<Record<string, string>>({});
+  const overrideInFlight = useRef(false);
 
   const inputDisabled = uploading || disabled || !llmReady;
 
@@ -125,6 +142,7 @@ export function UploadPanel({
     if (inputDisabled) return;
     plan.current = planUpload(files);
     committedReceipts.current = [];
+    overrideBatchIds.current = {};
     setHasCommittedBatches(false);
     setSelected(files);
     setAnnouncement('');
@@ -137,6 +155,7 @@ export function UploadPanel({
     const nextFiles = selected.filter((_, idx) => idx !== index);
     plan.current = nextFiles.length ? planUpload(nextFiles) : null;
     committedReceipts.current = [];
+    overrideBatchIds.current = {};
     setHasCommittedBatches(false);
     setSelected(nextFiles);
     if (!nextFiles.length && fileInput.current) fileInput.current.value = '';
@@ -187,6 +206,7 @@ export function UploadPanel({
         `${current.rejected} need a readable file`,
       ].join(' · ');
       setAnnouncement(summary);
+      overrideBatchIds.current = {};
       setBatchReceipts(receiptsCollected);
       if (fileInput.current) fileInput.current.value = '';
       committedReceipts.current = [];
@@ -197,8 +217,8 @@ export function UploadPanel({
         handleDialogClose();
       }
     } catch (failure) {
-      const uncertain = !(failure instanceof ApiError) || failure.status === 0 || failure.status >= 500;
-      setError(uncertain ? 'The upload response was lost. Choose Upload CVs to resume this selection.' : failure.message);
+      const uncertain = isUncertainUploadFailure(failure);
+      setError(uncertain ? 'The upload response was lost. Choose Upload CVs to resume this selection.' : (failure instanceof ApiError ? failure.message : 'Upload failed.'));
       setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file so far`);
       if (receiptsCollected.length) setBatchReceipts(receiptsCollected);
     } finally {
@@ -209,17 +229,19 @@ export function UploadPanel({
   }
 
   async function uploadDuplicateAnyway(receiptKey: string, file: File) {
-    if (allowingDuplicateKey) return;
+    if (overrideInFlight.current || allowingDuplicateKey) return;
+    overrideInFlight.current = true;
     setAllowingDuplicateKey(receiptKey);
     setError(null);
+    const id = getOrCreateOverrideBatchId(overrideBatchIds.current, receiptKey);
     try {
       const body = new FormData();
       body.append('files', file);
-      const id = makeBatchId();
       const batch = await request<UploadBatch>(
         `/vacancies/${vacancyId}/uploads?batch_id=${id}&allow_duplicates=true`,
         { method: 'POST', body },
       );
+      delete overrideBatchIds.current[receiptKey];
       const created = batch.receipts[0];
       if (created) {
         setBatchReceipts((prev) =>
@@ -233,8 +255,19 @@ export function UploadPanel({
       void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
       onUploadSuccess?.();
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : 'Could not upload separate applicant.');
+      const uncertain = isUncertainUploadFailure(failure);
+      if (!uncertain) {
+        delete overrideBatchIds.current[receiptKey];
+      }
+      setError(
+        uncertain
+          ? 'The upload response was lost. Choose Upload as separate applicant to retry safely.'
+          : failure instanceof ApiError
+            ? failure.message
+            : 'Could not upload separate applicant.',
+      );
     } finally {
+      overrideInFlight.current = false;
       setAllowingDuplicateKey(null);
     }
   }

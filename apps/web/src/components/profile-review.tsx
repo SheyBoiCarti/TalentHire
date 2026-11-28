@@ -287,17 +287,23 @@ export function ProfileReview({
                           <div className="action-row">
                             <span
                               className={`inline-flex items-center gap-1.5 text-xs ${
-                                attr.scoreable
+                                attr.scoreable && !attr.extraction_gaps?.length
                                   ? 'text-secondary'
                                   : 'font-medium text-danger'
                               }`}
                             >
-                              {attr.scoreable ? (
+                              {attr.scoreable && !attr.extraction_gaps?.length ? (
                                 <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
                               ) : (
                                 <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.65} aria-hidden="true" />
                               )}
-                              <span>{attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}</span>
+                              <span>
+                                {attr.scoreable
+                                  ? attr.extraction_gaps?.length
+                                    ? `Partial evidence. Missing source excerpt for: ${attr.extraction_gaps.join(', ')}.`
+                                    : 'Scoreable'
+                                  : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
+                              </span>
                             </span>
 
                             <label className="flex cursor-pointer items-center gap-2 metadata max-md:min-h-11">

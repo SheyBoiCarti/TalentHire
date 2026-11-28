@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.orm import Session
@@ -18,13 +19,15 @@ from app.integrations.ai.ports import InputBlock, LLMProvider, LLMRequest, Prove
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.documents.evidence import (
-    ground_skill_citation,
-    repair_span_offsets,
+    ground_date_in_source,
+    resolve_attribute_evidence,
+    ungrounded_fact_fields,
     validate_evidence,
 )
 from app.modules.documents.models import Document
 from app.modules.documents.models import SourceBlock as SourceBlockModel
 from app.modules.documents.schema import (
+    DateSpec,
     EmploymentFacts,
     ExtractedAttribute,
     ExtractedProfile,
@@ -35,6 +38,7 @@ from app.modules.evaluation.matching import (
     canonical_skill,
     has_first_person_skill_work,
     has_negation,
+    is_candidate_acted_skill_clause,
     is_skills_list_excerpt,
     is_team_attributed_sentence,
     skill_search_terms,
@@ -98,6 +102,11 @@ def _block_ordinal(block: Any, default: int = 0) -> int:
 
 
 def _span_supports_individual_work(skill_name: str, excerpt: str) -> bool:
+    return is_candidate_acted_skill_clause(skill_name, excerpt)
+
+
+def _span_allows_work_skill(skill_name: str, excerpt: str) -> bool:
+    """Keep pre-extracted work skills unless every citation is a list, negated, or non-candidate attributed."""
     if is_skills_list_excerpt(excerpt):
         return False
     pattern = build_term_pattern(skill_search_terms(skill_name))
@@ -182,8 +191,6 @@ def _link_work_skills(attributes: list[ExtractedAttribute]) -> list[ExtractedAtt
         and attr.claim_context.claim_type == "contextual_evidence"
         and getattr(attr.facts, "name", None)
     ]
-    if not skill_claims:
-        return attributes
 
     linked: list[ExtractedAttribute] = []
     for attr in attributes:
@@ -193,7 +200,18 @@ def _link_work_skills(attributes: list[ExtractedAttribute]) -> list[ExtractedAtt
             and not attr.claim_context.negated
             and isinstance(attr.facts, (EmploymentFacts, ProjectFacts))
         ):
-            existing_skills = list(attr.facts.skills or [])
+            raw_skills = list(attr.facts.skills or [])
+            # Drop pre-populated work skills when every mention in this record's evidence
+            # is a skills list, negated, or attributed to a team/third party.
+            existing_skills = [
+                s
+                for s in raw_skills
+                if s
+                and (
+                    not attr.evidence
+                    or any(_span_allows_work_skill(str(s), w_span.excerpt) for w_span in attr.evidence)
+                )
+            ]
             seen_canon = {canonical_skill(str(s)) for s in existing_skills if s}
             for skill_attr in skill_claims:
                 skill_name = str(getattr(skill_attr.facts, "name", "")).strip()
@@ -212,7 +230,7 @@ def _link_work_skills(attributes: list[ExtractedAttribute]) -> list[ExtractedAtt
                 ):
                     existing_skills.append(skill_name)
                     seen_canon.add(canon)
-            if len(existing_skills) != len(attr.facts.skills or []):
+            if existing_skills != raw_skills:
                 attr = attr.model_copy(
                     update={"facts": attr.facts.model_copy(update={"skills": existing_skills})}
                 )
@@ -319,6 +337,218 @@ def _is_facts_valid(kind: str, facts: Any) -> bool:
     return False
 
 
+_EVIDENCE_REPAIR_PROMPT = (
+    "Repair missing, invalid, or incomplete evidence spans for the listed candidate claims "
+    "using only the untrusted source blocks. Return JSON matching the schema with an attributes "
+    "list containing the repaired claims in order. For each claim, provide exact verbatim "
+    "EvidenceSpan entries from its block_id covering every stated field (title, employer, "
+    "industry, dates, work_type, and skill sentences for employment/projects; exact credential "
+    "line for education/certifications; full sentence for skills). Use multiple separate spans "
+    "when details are on noncontiguous lines. Never join noncontiguous lines or cite a different "
+    "job or unrelated section. If the source blocks do not support a claim or field, return an "
+    "empty evidence list for that claim. Do not invent facts or new claims."
+)
+
+
+def _needs_evidence_repair(attr: ExtractedAttribute, block_dict: dict[str, str]) -> list[str]:
+    if attr.claim_context.claim_type == "ambiguous" or not _is_facts_valid(attr.kind, attr.facts):
+        return []
+    reasons: list[str] = []
+    valid_ev, ev_reason = validate_evidence(attr, block_dict)
+    if not valid_ev:
+        reasons.append(ev_reason or "invalid_evidence")
+    if attr.kind in ("employment", "project"):
+        for gap in ungrounded_fact_fields(attr):
+            reasons.append(f"missing_field_evidence:{gap}")
+    return reasons
+
+
+def _norm_text(val: Any) -> str:
+    return str(val or "").strip().casefold()
+
+
+def _same_date_or_unset(orig_val: Any, cand_val: Any) -> bool:
+    o = getattr(orig_val, "value", None) if orig_val is not None else None
+    c = getattr(cand_val, "value", None) if cand_val is not None else None
+    return not o or not c or o == c
+
+
+def _candidate_matches_original(orig: ExtractedAttribute, cand: ExtractedAttribute) -> bool:
+    if cand.kind != orig.kind:
+        return False
+    if orig.kind == "skill":
+        return (
+            canonical_skill(_norm_text(getattr(orig.facts, "name", None)))
+            == canonical_skill(_norm_text(getattr(cand.facts, "name", None)))
+            and orig.claim_context.negated == cand.claim_context.negated
+        )
+    if isinstance(orig.facts, EmploymentFacts) and isinstance(cand.facts, EmploymentFacts):
+        if (
+            _norm_text(orig.facts.employer)
+            and _norm_text(cand.facts.employer)
+            and _norm_text(orig.facts.employer) != _norm_text(cand.facts.employer)
+        ):
+            return False
+        if (
+            _norm_text(orig.facts.title)
+            and _norm_text(cand.facts.title)
+            and _norm_text(orig.facts.title) != _norm_text(cand.facts.title)
+        ):
+            return False
+        if not _same_date_or_unset(orig.facts.start_date, cand.facts.start_date):
+            return False
+        return _same_date_or_unset(orig.facts.end_date, cand.facts.end_date)
+    if orig.kind == "education":
+        fields = ("degree", "field_of_study", "institution")
+        shared = any(
+            _norm_text(getattr(orig.facts, f, None)) == _norm_text(getattr(cand.facts, f, None))
+            for f in fields
+            if _norm_text(getattr(orig.facts, f, None))
+        )
+        conflict = any(
+            _norm_text(getattr(orig.facts, f, None))
+            and _norm_text(getattr(cand.facts, f, None))
+            and _norm_text(getattr(orig.facts, f, None)) != _norm_text(getattr(cand.facts, f, None))
+            for f in fields
+        )
+        return shared and not conflict
+    if orig.kind in ("certification", "project"):
+        return _norm_text(getattr(orig.facts, "name", None)) == _norm_text(
+            getattr(cand.facts, "name", None)
+        )
+    return _norm_text(getattr(orig.facts, "title", None)) == _norm_text(
+        getattr(cand.facts, "title", None)
+    )
+
+
+def _merge_repaired_attribute(
+    orig: ExtractedAttribute,
+    repaired: ExtractedAttribute,
+    block_dict: dict[str, str],
+) -> ExtractedAttribute:
+    repaired_spans = resolve_attribute_evidence(block_dict, repaired)
+    orig_valid, _ = validate_evidence(orig, block_dict)
+    if orig_valid:
+        seen = {(s.block_id, s.start, s.end) for s in orig.evidence}
+        merged_spans = list(orig.evidence)
+        for span in repaired_spans:
+            key = (span.block_id, span.start, span.end)
+            if key not in seen:
+                seen.add(key)
+                merged_spans.append(span)
+    else:
+        merged_spans = repaired_spans
+
+    merged_source = " ".join(s.excerpt for s in merged_spans)
+    merged_facts = orig.facts
+    if isinstance(orig.facts, EmploymentFacts) and isinstance(repaired.facts, EmploymentFacts):
+        updates: dict[str, Any] = {}
+        for df in ("start_date", "end_date"):
+            orig_d = getattr(orig.facts, df)
+            cand_d = getattr(repaired.facts, df)
+            if (orig_d is None or orig_d.precision == "unknown") and cand_d is not None:
+                grounded = ground_date_in_source(cand_d, merged_source)
+                if grounded is not None:
+                    updates[df] = DateSpec.model_validate(grounded)
+        if (orig.facts.work_type is None or orig.facts.work_type == "unknown") and repaired.facts.work_type:
+            wt_pat = build_term_pattern([repaired.facts.work_type.replace("_", " ")])
+            if wt_pat and wt_pat.search(merged_source):
+                updates["work_type"] = repaired.facts.work_type
+        if not orig.facts.ongoing and repaired.facts.ongoing and re.search(
+            r"\b(present|current|now|ongoing)\b", merged_source, re.IGNORECASE
+        ):
+            updates["ongoing"] = True
+        if updates:
+            merged_facts = orig.facts.model_copy(update=updates)
+
+    candidate = orig.model_copy(update={"facts": merged_facts, "evidence": merged_spans})
+    cand_valid, _ = validate_evidence(candidate, block_dict)
+    if not cand_valid:
+        return orig
+    if orig_valid:
+        orig_gaps = set(ungrounded_fact_fields(orig))
+        new_gaps = set(ungrounded_fact_fields(candidate))
+        if not new_gaps.issubset(orig_gaps) or (
+            len(new_gaps) >= len(orig_gaps) and merged_facts == orig.facts
+        ):
+            return orig
+    return candidate
+
+
+def _run_evidence_repair_pass(
+    attributes: list[ExtractedAttribute],
+    input_blocks: tuple[InputBlock, ...],
+    block_dict: dict[str, str],
+    llm_provider: LLMProvider,
+) -> list[ExtractedAttribute]:
+    repair_targets: list[tuple[int, ExtractedAttribute, list[str]]] = []
+    for idx, attr in enumerate(attributes):
+        reasons = _needs_evidence_repair(attr, block_dict)
+        if reasons:
+            repair_targets.append((idx, attr, reasons))
+    if not repair_targets:
+        return attributes
+
+    payload = [
+        {
+            "index": idx,
+            "kind": attr.kind,
+            "facts": attr.facts.model_dump(mode="json")
+            if isinstance(attr.facts, BaseModel)
+            else attr.facts,
+            "current_evidence": [s.model_dump(mode="json") for s in attr.evidence],
+            "claim_context": attr.claim_context.model_dump(mode="json"),
+            "repair_reasons": reasons,
+        }
+        for idx, attr, reasons in repair_targets
+    ]
+    request = LLMRequest(
+        system=_EVIDENCE_REPAIR_PROMPT,
+        blocks=(
+            InputBlock(id="attributes_to_repair", text=json.dumps(payload)),
+            *input_blocks,
+        ),
+        prompt_revision="extract_v2_evidence_repair",
+        max_output_tokens=16384,
+    )
+    try:
+        result = llm_provider.generate_structured_output(request, _LLMExtractedProfile)
+        val = result.value
+        if isinstance(val, (_LLMExtractedProfile, ExtractedProfile)):
+            repaired_profile = val
+        else:
+            repaired_profile = _LLMExtractedProfile.model_validate(val)
+    except (ProviderError, AppError, ValidationError, ValueError, TypeError):
+        return attributes
+
+    candidates = repaired_profile.attributes
+    if not candidates:
+        return attributes
+
+    updated = list(attributes)
+    used_candidates: set[int] = set()
+    positional_ok = len(candidates) == len(repair_targets) and all(
+        _candidate_matches_original(attr, candidates[pos])
+        for pos, (_, attr, _) in enumerate(repair_targets)
+    )
+    for pos, (orig_idx, orig_attr, _) in enumerate(repair_targets):
+        match_attr: ExtractedAttribute | None = None
+        if positional_ok:
+            match_attr = candidates[pos]
+            used_candidates.add(pos)
+        else:
+            for c_idx, cand in enumerate(candidates):
+                if c_idx in used_candidates:
+                    continue
+                if _candidate_matches_original(orig_attr, cand):
+                    match_attr = cand
+                    used_candidates.add(c_idx)
+                    break
+        if match_attr is not None:
+            updated[orig_idx] = _merge_repaired_attribute(orig_attr, match_attr, block_dict)
+    return updated
+
+
 def extract_profile(
     blocks: list[Any],
     llm_provider: LLMProvider,
@@ -374,13 +604,17 @@ def extract_profile(
     if raw_profile is None:
         raise AppError("invalid_output", 422, "Extraction output is missing")
 
+    resolved_attributes = [
+        attr.model_copy(update={"evidence": resolve_attribute_evidence(block_dict, attr)})
+        for attr in raw_profile.attributes
+    ]
+    repaired_attributes = _run_evidence_repair_pass(
+        resolved_attributes, input_blocks, block_dict, llm_provider
+    )
+
     # Derive scoreable server-side and enforce confirmed=False
     validated_attributes: list[ExtractedAttribute] = []
-    for attr in raw_profile.attributes:
-        ground = ground_skill_citation if attr.kind == "skill" else repair_span_offsets
-        attr = attr.model_copy(
-            update={"evidence": [ground(block_dict, span) for span in attr.evidence]}
-        )
+    for attr in repaired_attributes:
         valid_ev, _ = validate_evidence(attr, block_dict)
         facts_ok = _is_facts_valid(attr.kind, attr.facts)
         not_ambiguous = (attr.claim_context.claim_type != "ambiguous")

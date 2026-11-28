@@ -1768,6 +1768,8 @@ export interface components {
             confirmed: boolean;
             /** Evidence */
             evidence?: components["schemas"]["EvidenceSpan"][];
+            /** Extraction Gaps */
+            extraction_gaps?: string[];
             /** Facts */
             facts: {
                 [key: string]: unknown;
