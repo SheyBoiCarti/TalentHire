@@ -15,13 +15,10 @@ from app.integrations.ai.ports import EmbeddingProvider, InputBlock, LLMProvider
 from app.modules.documents.extraction import is_contact_only_block
 from app.modules.documents.schema import EvidenceSpan
 from app.modules.evaluation.matching import (
-    FIRST_PERSON_SUBJECT_RE as _FIRST_PERSON_SUBJECT,
-)
-from app.modules.evaluation.matching import (
     SKILLS_LIST_LINE_RE as _LIST_LINE,
 )
 from app.modules.evaluation.matching import (
-    TEAM_SUBJECT_RE as _TEAM_SUBJECT,
+    clause_non_candidate_actor as _clause_non_candidate_actor,
 )
 from app.modules.evaluation.types import RuleResult, result
 from app.modules.vacancies.criteria import WorkEvidenceCriterion
@@ -143,6 +140,8 @@ def _locate(decision: _Decision, passages: dict[str, _Passage], blocks: dict[str
         return WorkEvidenceResult(state="unverified")
     source = blocks[passage.block_id]
     action_at = start + quote.index(action)
+    object_at = start + quote.index(work_object)
+    focus_end = max(action_at + len(action), object_at + len(work_object))
     line_start = source.rfind("\n", 0, action_at) + 1
     line_end = source.find("\n", action_at)
     line = source[line_start : len(source) if line_end < 0 else line_end]
@@ -150,12 +149,12 @@ def _locate(decision: _Decision, passages: dict[str, _Passage], blocks: dict[str
     sentence_start = max(
         [0, *(m.end() for m in re.finditer(r"[.!?;]\s+", source[:action_at]) if m.end() >= line_start)]
     )
-    sentence_prefix = source[max(line_start, sentence_start) : action_at + len(action)]
+    sentence_prefix = source[max(line_start, sentence_start) : focus_end]
     if (
         _LIST_LINE.match(line)
         or _LIST_HEADING.match(previous_line)
-        or _DENIED_WORK.search(line[: action_at - line_start + len(action)])
-        or (_TEAM_SUBJECT.search(sentence_prefix) and not _FIRST_PERSON_SUBJECT.search(sentence_prefix))
+        or _DENIED_WORK.search(line[: focus_end - line_start])
+        or _clause_non_candidate_actor(sentence_prefix)
     ):
         return WorkEvidenceResult(state="related", source=location)
     return WorkEvidenceResult(state="demonstrated", source=location)

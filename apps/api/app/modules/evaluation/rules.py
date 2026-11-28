@@ -14,10 +14,13 @@ from app.modules.evaluation.duration import DurationConfig, assess_duration, cal
 from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.matching import (
     canonical_skill,
+    has_non_candidate_skill_actor,
     has_work_context,
+    is_context_specific_denial,
     is_first_person_work_citation,
     matched_context_terms,
     matches_certification,
+    matches_context_denial,
     matches_qualification,
     matches_skill,
 )
@@ -94,10 +97,21 @@ def _assess_fact(
     semantic = [a for a in attributes if (a.facts or {}).get("semantic_only") and a.scoreable]
     structured = [a for a in attributes if not (a.facts or {}).get("semantic_only")]
     matching: list[ReviewedAttributeRead] = []
-    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
+    if isinstance(criterion, SkillPresenceCriterion):
         target = str(criterion.evaluation_config.skill)
         for a in structured:
-            if matches_skill(target, a):
+            if matches_skill(target, a) and not (
+                a.claim_context.negated and is_context_specific_denial(target, a)
+            ):
+                matching.append(a)
+    elif isinstance(criterion, SkillContextCriterion):
+        target = str(criterion.evaluation_config.skill)
+        terms = criterion.evaluation_config.evidence_terms
+        for a in structured:
+            if (
+                matches_skill(target, a)
+                and not (a.claim_context.negated and is_context_specific_denial(target, a))
+            ) or matches_context_denial(target, terms, a):
                 matching.append(a)
     elif isinstance(criterion, QualificationCriterion):
         for a in structured:
@@ -157,13 +171,35 @@ def _assess_fact(
 
     # Deterministic Precedence:
     # 4a. Confirmed positive AND explicit contrary -> conflicting_evidence
+    # For skill_context, a bare skills-list mention does not claim contextual work use,
+    # so only contextual positive claims for the same use conflict with a contextual denial.
     if positives and negatives:
-        return result(
-            "conflicting_evidence",
-            "conflicting_claims",
-            evidence_ids=[str(a.id) for a in positives + negatives],
-            facts={"positive_count": len(positives), "negative_count": len(negatives)},
-        )
+        if isinstance(criterion, SkillContextCriterion):
+            skill = criterion.evaluation_config.skill
+            terms = criterion.evaluation_config.evidence_terms
+            conflicting_positives = [
+                a
+                for a in positives
+                if has_work_context(skill, a)
+                and (not terms or bool(matched_context_terms(skill, terms, a)))
+            ]
+            if conflicting_positives:
+                return result(
+                    "conflicting_evidence",
+                    "conflicting_claims",
+                    evidence_ids=[str(a.id) for a in conflicting_positives + negatives],
+                    facts={
+                        "positive_count": len(conflicting_positives),
+                        "negative_count": len(negatives),
+                    },
+                )
+        else:
+            return result(
+                "conflicting_evidence",
+                "conflicting_claims",
+                evidence_ids=[str(a.id) for a in positives + negatives],
+                facts={"positive_count": len(positives), "negative_count": len(negatives)},
+            )
 
     # 4b. Confirmed explicit contrary ONLY -> contradicted
     if negatives:
@@ -234,6 +270,7 @@ def _assess_fact(
             a
             for a in positives
             if a.claim_context.responsibility == "individual"
+            and not has_non_candidate_skill_actor(skill, a)
             and (
                 a.claim_context.claim_type == "self_reported_claim"
                 or (a.claim_context.claim_type == "contextual_evidence" and not has_work_context(skill, a))
@@ -254,12 +291,13 @@ def _assess_fact(
                 facts={"self_reported_count": len(bare_self_reports)},
             )
 
-        # Ambiguous or team-only responsibility.
+        # Ambiguous, team-only, or third-party attributed responsibility.
         ambiguous = [
             a
             for a in positives
             if a.claim_context.claim_type == "ambiguous"
             or a.claim_context.responsibility in {"team", "unknown"}
+            or has_non_candidate_skill_actor(skill, a)
         ]
         if ambiguous:
             return result(

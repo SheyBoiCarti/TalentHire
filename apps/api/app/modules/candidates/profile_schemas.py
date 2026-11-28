@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
@@ -82,12 +82,14 @@ class ReviewedAttributeRead(BaseModel):
     confirmed: bool = False
     scoreable: bool = False
     unscoreable_reason: str | None = None
+    extraction_gaps: list[str] = Field(default_factory=list)
 
     @classmethod
     def from_model(
         cls,
         attr: Any,
         unscoreable_reason: str | None = None,
+        extraction_gaps: Sequence[str] | None = None,
     ) -> ReviewedAttributeRead:
         raw_id = attr.get("id") if isinstance(attr, Mapping) else getattr(attr, "id", None)
         if isinstance(raw_id, str):
@@ -182,6 +184,17 @@ class ReviewedAttributeRead(BaseModel):
             else:
                 reason = "unsupported_claim"
 
+        attr_gaps = (
+            attr.get("extraction_gaps")
+            if isinstance(attr, Mapping)
+            else getattr(attr, "extraction_gaps", None)
+        )
+        gaps = (
+            [str(g) for g in extraction_gaps if g]
+            if extraction_gaps is not None
+            else ([str(g) for g in attr_gaps if g] if isinstance(attr_gaps, Sequence) and not isinstance(attr_gaps, (str, bytes)) else [])
+        )
+
         return cls(
             id=attr_id,
             kind=kind,
@@ -191,6 +204,7 @@ class ReviewedAttributeRead(BaseModel):
             confirmed=confirmed,
             scoreable=scoreable,
             unscoreable_reason=reason,
+            extraction_gaps=gaps,
         )
 
 

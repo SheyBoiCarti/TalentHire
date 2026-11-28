@@ -22,8 +22,8 @@ from app.modules.candidates.profile_schemas import (
 )
 from app.modules.candidates.service import require_active
 from app.modules.documents.evidence import (
-    ground_skill_citation,
-    repair_span_offsets,
+    resolve_attribute_evidence,
+    ungrounded_fact_fields,
     validate_evidence,
 )
 from app.modules.documents.extraction import _is_facts_valid
@@ -97,10 +97,16 @@ class ProfileService:
                             if ev_reason == "unrelated_evidence"
                             else "invalid_source_citation"
                         )
+                field_gaps = (
+                    ungrounded_fact_fields(attr)
+                    if attr.scoreable and attr.kind in ("employment", "project")
+                    else []
+                )
                 read_attrs.append(
                     ReviewedAttributeRead.from_model(
                         attr,
                         unscoreable_reason=reason_override,
+                        extraction_gaps=field_gaps,
                     )
                 )
 
@@ -197,9 +203,8 @@ class ProfileService:
                             f"Evidence citation references block '{span.block_id}' not owned by document",
                         )
 
-                ground = ground_skill_citation if attr.kind == "skill" else repair_span_offsets
                 attr = attr.model_copy(
-                    update={"evidence": [ground(doc_blocks, span) for span in attr.evidence]}
+                    update={"evidence": resolve_attribute_evidence(doc_blocks, attr)}
                 )
                 valid_ev, _ = validate_evidence(attr, doc_blocks)
                 facts_ok = _is_facts_valid(attr.kind, attr.facts)

@@ -905,3 +905,553 @@ def test_th13_match_status_reflects_settled_and_pending_revisions(client, db_fac
     assert updated["shortlisted"] is True
     assert updated["review_count"] == 1
     assert updated["pending"] is False
+
+
+def _make_multiline_pdf(pages: list[str]) -> bytes:
+    import io
+
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    for page_text in pages:
+        page = writer.add_blank_page(width=400, height=400)
+        font = DictionaryObject({
+            NameObject("/Type"): NameObject("/Font"),
+            NameObject("/Subtype"): NameObject("/Type1"),
+            NameObject("/BaseFont"): NameObject("/Helvetica"),
+        })
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})
+        })
+        ops = ["BT /F1 12 Tf 10 350 Td"]
+        for idx, line in enumerate(page_text.splitlines()):
+            escaped = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+            if idx > 0:
+                ops.append("0 -14 Td")
+            ops.append(f"({escaped}) Tj")
+        ops.append("ET")
+        stream = DecodedStreamObject()
+        stream.set_data("\n".join(ops).encode("latin-1"))
+        page[NameObject("/Contents")] = writer._add_object(stream)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+def test_th_l01_aria_imperfect_oscar_replacement_and_extraction_gaps_end_to_end(client, db_factory) -> None:
+    _configure_llm(db_factory)
+    with db_factory.begin() as session:
+        gen = EmbeddingGeneration(identity_hash="th-l01-gen", dimension=2, identity={})
+        session.add(gen)
+        session.flush()
+        setting = session.get_one(AISetting, 1)
+        setting.active_generation_id = gen.id
+        setting.embedding_revision = 1
+        setting.embedding = {"config": {"provider": "ollama", "model": "emb", "hosted": False}}
+
+    vacancy_id = _create_vacancy(client, "Data Reliability Engineer")
+    base = f"/api/v1/vacancies/{vacancy_id}"
+
+    aria_p1 = (
+        "ARIA BENNETT\n"
+        "Data Engineer | Juniper Ledger | Financial Services\n"
+        "Full-time | January 2020 - December 2023\n"
+        "I used Python to build and maintain daily ledger ingestion pipelines.\n"
+        "I performed SQL query optimization for production reconciliation jobs.\n"
+        "I built and maintained production data APIs for account reconciliation.\n"
+        "Contract Data Engineer | March 2021 - February 2022\n"
+        "I used Python for parallel batch-processing work during that period."
+    )
+    aria_p2 = (
+        "ARIA BENNETT | EDUCATION AND CERTIFICATIONS\n"
+        "Bachelor of Science in Computer Science, North Harbor College, 2018\n"
+        "AWS Certified Data Engineer - Associate, 2024\n"
+        "Kubernetes is listed in my skills inventory."
+    )
+    oscar_p1 = (
+        "OSCAR VALE\n"
+        "Data Engineer | Birch Trading | Financial Services\n"
+        "Full-time | January 2021 - June 2023\n"
+        "I used Python for reconciliation and SQL query optimization in production.\n"
+        "Bachelor of Science in Computer Science, Granite College, 2017\n"
+        "I built and maintained production data APIs for cash reconciliation."
+    )
+    unrepaired_p1 = (
+        "UNREPAIRED CANDIDATE\n"
+        "I used Python for reporting."
+    )
+
+    aria_pdf = _make_multiline_pdf([aria_p1, aria_p2])
+    oscar_blank = make_scan_pdf(1)
+    oscar_good = _make_multiline_pdf([oscar_p1])
+    unrepaired_pdf = _make_multiline_pdf([unrepaired_p1])
+
+    upload = client.post(
+        f"{base}/uploads",
+        files=[
+            ("files", ("Aria Bennett.pdf", aria_pdf, "application/pdf")),
+            ("files", ("Oscar Vale.pdf", oscar_blank, "application/pdf")),
+            ("files", ("Unrepaired.pdf", unrepaired_pdf, "application/pdf")),
+        ],
+    )
+    assert upload.status_code == 202
+    aria_receipt, oscar_receipt, unrepaired_receipt = upload.json()["receipts"]
+
+    # Replace Oscar's blank PDF and verify original application_id is preserved
+    replaced = client.post(
+        f"{base}/applications/{oscar_receipt['application_id']}/cv",
+        files={"files": ("Oscar Vale replacement.pdf", oscar_good, "application/pdf")},
+    )
+    assert replaced.status_code == 202
+    assert replaced.json()["application_id"] == oscar_receipt["application_id"]
+
+    def _span(block_id: str, src: str, text: str) -> dict[str, Any]:
+        s = src.index(text)
+        return {"block_id": block_id, "start": s, "end": s + len(text), "excerpt": text}
+
+    class _Provider:
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0] if "data API" in t else [0.0, 1.0] for t in texts]
+
+        def embed_query(self, text: str) -> list[float]:
+            return [1.0, 0.0]
+
+        def generate_structured_output(self, request: Any, schema: Any) -> StructuredResult:
+            if "decisions" in schema.model_fields:
+                reqs = json.loads(request.blocks[0].text)
+                decisions = []
+                for req in reqs:
+                    matched = False
+                    for pid in req["allowed_passages"]:
+                        passage_text = next(b.text for b in request.blocks if b.id == pid)
+                        for line in (
+                            "I built and maintained production data APIs for account reconciliation.",
+                            "I built and maintained production data APIs for cash reconciliation.",
+                        ):
+                            if line in passage_text:
+                                decisions.append({
+                                    "criterion_id": req["criterion_id"],
+                                    "state": "demonstrated",
+                                    "passage_id": pid,
+                                    "quote": line,
+                                    "action": "built",
+                                    "object": "production data APIs",
+                                })
+                                matched = True
+                                break
+                        if matched:
+                            break
+                    if not matched:
+                        decisions.append({
+                            "criterion_id": req["criterion_id"],
+                            "state": "no_evidence",
+                            "passage_id": "",
+                            "quote": "",
+                            "action": "",
+                            "object": "",
+                        })
+                return StructuredResult(
+                    schema.model_validate({"decisions": decisions}),
+                    Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "work_evidence_v2"),
+                    {},
+                )
+
+            all_text = "\n".join(b.text for b in request.blocks)
+            if request.prompt_revision == "extract_v2_evidence_repair":
+                if "ARIA BENNETT" in all_text:
+                    return StructuredResult(
+                        schema.model_validate({
+                            "attributes": [
+                                {
+                                    "kind": "employment",
+                                    "facts": {
+                                        "title": "Data Engineer",
+                                        "employer": "Juniper Ledger",
+                                        "industry": "Financial Services",
+                                        "work_type": "full_time",
+                                        "start_date": {"value": "2020-01", "precision": "month"},
+                                        "end_date": {"value": "2023-12", "precision": "month"},
+                                        "skills": ["Python", "SQL"],
+                                        "role_labels": ["Data Engineer"],
+                                    },
+                                    "evidence": [
+                                        _span("pdf:p1:b1", aria_p1, "Data Engineer | Juniper Ledger | Financial Services"),
+                                        _span("pdf:p1:b1", aria_p1, "Full-time | January 2020 - December 2023"),
+                                        _span("pdf:p1:b1", aria_p1, "I used Python to build and maintain daily ledger ingestion pipelines."),
+                                        _span("pdf:p1:b1", aria_p1, "I performed SQL query optimization for production reconciliation jobs."),
+                                    ],
+                                },
+                                {
+                                    "kind": "employment",
+                                    "facts": {
+                                        "title": "Data Engineer",
+                                        "work_type": "contract",
+                                        "start_date": {"value": "2021-03", "precision": "month"},
+                                        "end_date": {"value": "2022-02", "precision": "month"},
+                                        "skills": ["Python"],
+                                    },
+                                    "evidence": [
+                                        _span("pdf:p1:b1", aria_p1, "Contract Data Engineer | March 2021 - February 2022"),
+                                        _span("pdf:p1:b1", aria_p1, "I used Python for parallel batch-processing work during that period."),
+                                    ],
+                                },
+                                {
+                                    "kind": "education",
+                                    "facts": {
+                                        "degree": "Bachelor of Science",
+                                        "field_of_study": "Computer Science",
+                                        "institution": "North Harbor College",
+                                        "end_date": {"value": "2018", "precision": "year"},
+                                    },
+                                    "evidence": [_span("pdf:p2:b1", aria_p2, "Bachelor of Science in Computer Science, North Harbor College, 2018")],
+                                },
+                                {
+                                    "kind": "certification",
+                                    "facts": {
+                                        "name": "AWS Certified Data Engineer - Associate",
+                                        "issue_date": {"value": "2024", "precision": "year"},
+                                    },
+                                    "evidence": [_span("pdf:p2:b1", aria_p2, "AWS Certified Data Engineer - Associate, 2024")],
+                                },
+                                {
+                                    "kind": "skill",
+                                    "facts": {"name": "Python"},
+                                    "evidence": [_span("pdf:p1:b1", aria_p1, "I used Python to build and maintain daily ledger ingestion pipelines.")],
+                                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                                },
+                            ]
+                        }),
+                        Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2_evidence_repair"),
+                        {},
+                    )
+                return StructuredResult(
+                    schema.model_validate({"attributes": []}),
+                    Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2_evidence_repair"),
+                    {},
+                )
+
+            if "ARIA BENNETT" in all_text:
+                return StructuredResult(
+                    schema.model_validate({
+                        "suggested_display_name": "ARIA BENNETT",
+                        "attributes": [
+                            {
+                                "kind": "employment",
+                                "facts": {
+                                    "title": "Data Engineer",
+                                    "employer": "Juniper Ledger",
+                                    "industry": "Financial Services",
+                                    "work_type": "full_time",
+                                    "start_date": {"value": "2020-01", "precision": "month"},
+                                    "end_date": {"value": "2023-12", "precision": "month"},
+                                    "skills": ["Python", "SQL"],
+                                    "role_labels": ["Data Engineer"],
+                                },
+                                "evidence": [_span("pdf:p1:b1", aria_p1, "I used Python to build and maintain daily ledger ingestion pipelines.")],
+                            },
+                            {
+                                "kind": "employment",
+                                "facts": {
+                                    "title": "Data Engineer",
+                                    "work_type": "contract",
+                                    "start_date": {"value": "2021-03", "precision": "month"},
+                                    "end_date": {"value": "2022-02", "precision": "month"},
+                                    "skills": ["Python"],
+                                },
+                                "evidence": [_span("pdf:p1:b1", aria_p1, "I used Python for parallel batch-processing work during that period.")],
+                            },
+                            {
+                                "kind": "education",
+                                "facts": {"degree": "Bachelor of Science", "field_of_study": "Computer Science", "institution": "North Harbor College", "end_date": {"value": "2018", "precision": "year"}},
+                                "evidence": [],
+                            },
+                            {
+                                "kind": "certification",
+                                "facts": {"name": "AWS Certified Data Engineer - Associate", "issue_date": {"value": "2024", "precision": "year"}},
+                                "evidence": [],
+                            },
+                            {
+                                "kind": "skill",
+                                "facts": {"name": "Python"},
+                                "evidence": [
+                                    {"block_id": "pdf:p1:b1", "start": 36, "end": 42, "excerpt": "Python"},
+                                    {"block_id": "pdf:p1:b1", "start": 167, "end": 173, "excerpt": "Python"},
+                                ],
+                                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                            },
+                            {
+                                "kind": "skill",
+                                "facts": {"name": "Kubernetes"},
+                                "evidence": [_span("pdf:p2:b1", aria_p2, "Kubernetes is listed in my skills inventory.")],
+                            },
+                            {
+                                "kind": "skill",
+                                "facts": {"name": "SQL"},
+                                "evidence": [_span("pdf:p1:b1", aria_p1, "I performed SQL query optimization for production reconciliation jobs.")],
+                                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                            },
+                        ],
+                    }),
+                    Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2"),
+                    {},
+                )
+            if "OSCAR VALE" in all_text:
+                joined = (
+                    "Data Engineer | Birch Trading | Financial Services\n"
+                    "Full-time | January 2021 - June 2023\n"
+                    "I used Python for reconciliation and SQL query optimization in production.\n"
+                    "I built and maintained production data APIs for cash reconciliation."
+                )
+                return StructuredResult(
+                    schema.model_validate({
+                        "suggested_display_name": "OSCAR VALE",
+                        "attributes": [
+                            {
+                                "kind": "employment",
+                                "facts": {
+                                    "title": "Data Engineer",
+                                    "employer": "Birch Trading",
+                                    "industry": "Financial Services",
+                                    "work_type": "full_time",
+                                    "start_date": {"value": "2021-01", "precision": "month"},
+                                    "end_date": {"value": "2023-06", "precision": "month"},
+                                    "skills": [],
+                                },
+                                "evidence": [{"block_id": "pdf:p1:b1", "start": 28, "end": 207, "excerpt": joined}],
+                            },
+                            {
+                                "kind": "skill",
+                                "facts": {"name": "Python"},
+                                "evidence": [_span("pdf:p1:b1", oscar_p1, "I used Python for reconciliation and SQL query optimization in production.")],
+                                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                            },
+                            {
+                                "kind": "skill",
+                                "facts": {"name": "SQL"},
+                                "evidence": [_span("pdf:p1:b1", oscar_p1, "I used Python for reconciliation and SQL query optimization in production.")],
+                                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                            },
+                            {
+                                "kind": "education",
+                                "facts": {"degree": "Bachelor of Science", "field_of_study": "Computer Science", "institution": "Granite College", "end_date": {"value": "2017", "precision": "year"}},
+                                "evidence": [_span("pdf:p1:b1", oscar_p1, "Bachelor of Science in Computer Science, Granite College, 2017")],
+                            },
+                        ],
+                    }),
+                    Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2"),
+                    {},
+                )
+            return StructuredResult(
+                schema.model_validate({
+                    "suggested_display_name": "UNREPAIRED CANDIDATE",
+                    "attributes": [{
+                        "kind": "employment",
+                        "facts": {
+                            "title": "Data Engineer",
+                            "work_type": "full_time",
+                            "start_date": {"value": "2020-01", "precision": "month"},
+                            "end_date": {"value": "2023-12", "precision": "month"},
+                            "skills": ["Python"],
+                        },
+                        "evidence": [_span("pdf:p1:b1", unrepaired_p1, "I used Python for reporting.")],
+                    }],
+                }),
+                Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2"),
+                {},
+            )
+
+    _approve_criteria(
+        client,
+        vacancy_id,
+        [
+            {"id": str(uuid4()), "name": "Applied Python duration", "priority": "mandatory", "weight": 20, "evaluation_strategy": "skill_specific_experience", "evaluation_config": {"skill": "Python", "minimum_months": 24, "accepted_work_types": ["full_time"], "duration_policy_version": "calendar_month_union_v1"}},
+            {"id": str(uuid4()), "name": "SQL query optimization", "priority": "mandatory", "weight": 25, "evaluation_strategy": "skill_context", "evaluation_config": {"skill": "SQL", "alternative_skills": ["PostgreSQL", "MySQL"], "evidence_terms": [["query optimization", "query tuning"], ["production"]]}},
+            {"id": str(uuid4()), "name": "Computer Science degree", "priority": "mandatory", "weight": 10, "evaluation_strategy": "qualification", "evaluation_config": {"accepted_names": ["Computer Science"]}},
+            {"id": str(uuid4()), "name": "AWS Data Engineer certification", "priority": "preferred", "weight": 10, "evaluation_strategy": "certification", "evaluation_config": {"accepted_names": ["AWS Certified Data Engineer - Associate"]}},
+            {"id": str(uuid4()), "name": "Built production data APIs", "priority": "preferred", "weight": 15, "evaluation_strategy": "work_evidence", "evaluation_config": {"requirement": "Built and maintained production data APIs"}},
+            {"id": str(uuid4()), "name": "Overall professional experience", "priority": "preferred", "weight": 5, "evaluation_strategy": "total_work_experience", "evaluation_config": {"minimum_months": 24, "accepted_work_types": ["full_time", "contract"], "duration_policy_version": "calendar_month_union_v1"}},
+            {"id": str(uuid4()), "name": "Data Engineer role duration", "priority": "preferred", "weight": 5, "evaluation_strategy": "role_relevant_experience", "evaluation_config": {"accepted_roles": ["Data Engineer"], "minimum_months": 24, "accepted_work_types": ["full_time"], "duration_policy_version": "calendar_month_union_v1"}},
+            {"id": str(uuid4()), "name": "Financial Services tenure", "priority": "preferred", "weight": 5, "evaluation_strategy": "industry_specific_experience", "evaluation_config": {"accepted_industries": ["Financial Services"], "minimum_months": 24, "accepted_work_types": ["full_time"], "duration_policy_version": "calendar_month_union_v1"}},
+            {"id": str(uuid4()), "name": "Kubernetes familiarity", "priority": "preferred", "weight": 5, "evaluation_strategy": "skill_presence", "evaluation_config": {"skill": "Kubernetes"}},
+        ],
+    )
+
+    ctx = WorkerContext(factory=db_factory, queue=Queue(db_factory, registry), provider_factory=_Provider())
+    _drain(ctx)
+
+    aria_match = client.get(f"{base}/applications/{aria_receipt['application_id']}/match").json()
+    assert aria_match["score"] == 100
+    assert [c["earned_points"] for c in aria_match["criteria"]] == [20, 25, 10, 10, 15, 5, 5, 5, 5]
+
+    oscar_match = client.get(f"{base}/applications/{oscar_receipt['application_id']}/match").json()
+    assert oscar_match["score"] == 85
+    assert [c["earned_points"] for c in oscar_match["criteria"]] == [20, 25, 10, 0, 15, 5, 5, 5, 0]
+
+    unrepaired_match = client.get(f"{base}/applications/{unrepaired_receipt['application_id']}/match").json()
+    assert unrepaired_match["score"] is None
+    assert unrepaired_match["criteria"][0]["earned_points"] == 0
+    unrepaired_profile = client.get(f"/api/v1/profiles/{unrepaired_receipt['candidate_id']}").json()
+    assert set(unrepaired_profile["attributes"][0]["extraction_gaps"]) >= {"title", "work_type", "start_date", "end_date"}
+
+
+def test_th_r01_workspace_upgrade_and_th_l02_mateo_inventory_with_denial(client, db_factory) -> None:
+    from app.modules.candidates.profile_models import ProfileAttribute
+    from app.modules.evaluation.ranking_models import RankingResult, RankingRun
+
+    _configure_llm(db_factory)
+    vacancy_id = _create_vacancy(client, "Python and SQL Engineer")
+    base = f"/api/v1/vacancies/{vacancy_id}"
+
+    colleague_docx = make_docx([
+        "Colleague Boundary",
+        "I built dashboards, while a colleague used Python to automate production reconciliation.",
+    ])
+    personal_docx = make_docx([
+        "Personal Boundary",
+        "I used Python to automate production reconciliation.",
+    ])
+    mateo_docx = make_docx([
+        "MATEO RIVERS",
+        "Skills inventory: Python, SQL, spreadsheets.",
+        "I have never performed SQL query optimization.",
+    ])
+
+    upload = client.post(
+        f"{base}/uploads",
+        files=[
+            ("files", ("Colleague Boundary.docx", colleague_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
+            ("files", ("Personal Boundary.docx", personal_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
+            ("files", ("Mateo Rivers.docx", mateo_docx, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")),
+        ],
+    )
+    assert upload.status_code == 202
+    col_r, per_r, mat_r = upload.json()["receipts"]
+
+    class _Provider:
+        def generate_structured_output(self, request: Any, schema: Any) -> StructuredResult:
+            text = "\n".join(b.text for b in request.blocks)
+            if "colleague used Python" in text:
+                b = next(blk for blk in request.blocks if "colleague used Python" in blk.text)
+                val = schema.model_validate({
+                    "attributes": [{
+                        "kind": "skill",
+                        "facts": {"name": "Python"},
+                        "evidence": [{"block_id": b.id, "start": 0, "end": len(b.text), "excerpt": b.text}],
+                        "claim_context": {"claim_type": "self_reported_claim", "responsibility": "individual", "negated": False},
+                    }]
+                })
+            elif "I used Python" in text:
+                b = next(blk for blk in request.blocks if "I used Python" in blk.text)
+                val = schema.model_validate({
+                    "attributes": [{
+                        "kind": "skill",
+                        "facts": {"name": "Python"},
+                        "evidence": [{"block_id": b.id, "start": 0, "end": len(b.text), "excerpt": b.text}],
+                        "claim_context": {"claim_type": "self_reported_claim", "responsibility": "individual", "negated": False},
+                    }]
+                })
+            else:
+                inv_b = next(blk for blk in request.blocks if "Skills inventory" in blk.text)
+                den_b = next(blk for blk in request.blocks if "never performed SQL" in blk.text)
+                val = schema.model_validate({
+                    "suggested_display_name": "MATEO RIVERS",
+                    "attributes": [
+                        {
+                            "kind": "skill",
+                            "facts": {"name": "SQL"},
+                            "evidence": [{"block_id": inv_b.id, "start": 0, "end": len(inv_b.text), "excerpt": inv_b.text}],
+                            "claim_context": {"claim_type": "self_reported_claim", "responsibility": "individual", "negated": False},
+                        },
+                        {
+                            "kind": "skill",
+                            "facts": {"name": "SQL query optimization"},
+                            "evidence": [{"block_id": den_b.id, "start": 0, "end": len(den_b.text), "excerpt": den_b.text}],
+                            "claim_context": {"claim_type": "self_reported_claim", "responsibility": "individual", "negated": True},
+                        },
+                    ],
+                })
+            return StructuredResult(val, Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2"), {})
+
+    ctx = WorkerContext(factory=db_factory, queue=Queue(db_factory, registry), provider_factory=_Provider())
+    _drain(ctx)
+
+    _approve_criteria(
+        client,
+        vacancy_id,
+        [
+            {"id": str(uuid4()), "name": "Python in production", "priority": "mandatory", "weight": 50, "evaluation_strategy": "skill_context", "evaluation_config": {"skill": "Python", "evidence_terms": [["production"]]}},
+            {"id": str(uuid4()), "name": "SQL query optimization", "priority": "preferred", "weight": 30, "evaluation_strategy": "skill_context", "evaluation_config": {"skill": "SQL", "alternative_skills": ["PostgreSQL", "MySQL"], "evidence_terms": [["query optimization", "query tuning"], ["production"]]}},
+            {"id": str(uuid4()), "name": "SQL presence", "priority": "preferred", "weight": 20, "evaluation_strategy": "skill_presence", "evaluation_config": {"skill": "SQL"}},
+        ],
+    )
+
+    # Simulate an existing pre-upgrade workspace:
+    # 1. Colleague profile attribute was previously stored as contextual_evidence/individual
+    # 2. Colleague is shortlisted with a note and approved profile
+    # 3. Stored RankingRun exists at rules_v5:automatic_v2 giving Colleague 50 points
+    col_profile = client.get(f"/api/v1/profiles/{col_r['candidate_id']}").json()
+    col_pv_id = uuid.UUID(col_profile["id"])
+    with db_factory.begin() as session:
+        col_attr = session.query(ProfileAttribute).filter_by(profile_version_id=col_pv_id).one()
+        col_attr.claim_context = {"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False}
+    assert client.post(
+        f"/api/v1/profiles/{col_profile['id']}/approve",
+        json={"expected_revision": col_profile["revision"]},
+    ).status_code == 200
+    assert client.post(
+        f"/api/v1/applications/{col_r['application_id']}/review",
+        json={"shortlisted": True, "reason": "Prior review", "note": "Preserved upgrade note"},
+    ).status_code == 201
+
+    with db_factory.begin() as session:
+        from app.modules.vacancies.models import Vacancy
+        vac = session.get_one(Vacancy, uuid.UUID(vacancy_id))
+        old_run = RankingRun(
+            vacancy_id=vac.id,
+            criteria_version_id=vac.active_criteria_version_id,
+            scoring_version="rules_v5:automatic_v2",
+            as_of_date=datetime.now(UTC).date(),
+            published_at=datetime.now(UTC),
+        )
+        session.add(old_run)
+        session.flush()
+        session.add(
+            RankingResult(
+                run_id=old_run.id,
+                application_id=uuid.UUID(col_r["application_id"]),
+                profile_id=col_pv_id,
+                profile_ordinal=1,
+                score=50,
+                required_gaps=[],
+                breakdown=[],
+                provenance={"scoring_version": "rules_v5:automatic_v2"},
+            )
+        )
+
+    # Trigger workspace upgrade re-ranking
+    _drain(ctx)
+
+    col_match = client.get(f"{base}/applications/{col_r['application_id']}/match").json()
+    assert col_match["scoring_version"] == "rules_v5:automatic_v3"
+    assert col_match["score"] is None
+    assert col_match["criteria"][0]["earned_points"] == 0
+    assert col_match["criteria"][0]["reason_code"] == "ambiguous_responsibility"
+    assert col_match["shortlisted"] is True
+    assert col_match["application_id"] == col_r["application_id"]
+    assert client.get(f"/api/v1/applications/{col_r['application_id']}/reviews").json()[0]["note"] == "Preserved upgrade note"
+    assert client.get(f"/api/v1/profiles/{col_profile['id']}").json()["status"] == "approved"
+
+    per_match = client.get(f"{base}/applications/{per_r['application_id']}/match").json()
+    assert per_match["criteria"][0]["earned_points"] == 50
+
+    mat_match = client.get(f"{base}/applications/{mat_r['application_id']}/match").json()
+    sql_opt, sql_pres = mat_match["criteria"][1], mat_match["criteria"][2]
+    assert sql_opt["earned_points"] == 0
+    assert sql_opt["state"] == "not_demonstrated"
+    assert sql_opt["citations"][0]["excerpt"] == "I have never performed SQL query optimization."
+    assert sql_opt["facts"]["contradicted_skills"] == ["SQL"]
+    assert sql_opt["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
+    assert sql_pres["earned_points"] == 20
+    assert sql_pres["state"] == "supported"
+    assert sql_pres["citations"][0]["excerpt"] == "Skills inventory: Python, SQL, spreadsheets."

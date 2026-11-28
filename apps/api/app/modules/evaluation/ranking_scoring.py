@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import calendar
 import re
 from collections.abc import Sequence
 from datetime import date
@@ -10,13 +9,22 @@ from decimal import Decimal
 from typing import Any
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.documents.evidence import evidence_supports_claim, exact_span
-from app.modules.documents.schema import DateSpec, EvidenceSpan
+from app.modules.documents.evidence import (
+    evidence_supports_claim,
+    exact_span,
+    field_in_source,
+    ground_date_in_source,
+)
+from app.modules.documents.schema import EvidenceSpan
 from app.modules.evaluation.matching import (
     ALIASES_V1,
     canonical_skill,
     has_negation,
+    is_context_specific_denial,
+    is_skills_list_excerpt,
+    is_team_attributed_sentence,
     matches_skill,
+    skill_search_terms,
 )
 from app.modules.evaluation.matching import (
     build_term_pattern as _pattern,
@@ -39,7 +47,7 @@ from app.modules.vacancies.criteria import (
 )
 
 # Bump this when automatic eligibility, scoring, or evidence rules change.
-RANKING_VERSION = f"{RULE_VERSION}:automatic_v2"
+RANKING_VERSION = f"{RULE_VERSION}:automatic_v3"
 
 REASONS = {
     "ambiguous_responsibility": "The CV does not establish the candidate’s individual contribution.",
@@ -85,35 +93,6 @@ def _terms(criterion: Criterion) -> list[str]:
     return []
 
 
-def _ground_date(endpoint: Any, source: str) -> dict[str, Any] | None:
-    if not isinstance(endpoint, dict):
-        return None
-    try:
-        date_spec = DateSpec.model_validate(endpoint)
-    except ValueError:
-        return None
-    if not date_spec.value or date_spec.precision == "unknown":
-        return None
-    year, *parts = date_spec.value.split("-")
-    if not re.search(rf"\b{year}\b", source):
-        return None
-    if not parts:
-        return date_spec.model_dump()
-
-    month = int(parts[0])
-    month_names = [calendar.month_name[month], calendar.month_abbr[month]]
-    month_token = rf"(?:0?{month}|{'|'.join(month_names)})"
-    separator = r"[\s.,/-]+"
-    year_month = rf"(?:{year}{separator}{month_token}|{month_token}{separator}{year})"
-    day = int(parts[1]) if len(parts) > 1 else None
-    full_date = rf"(?:{year}{separator}{month_token}{separator}0?{day}|{month_token}{separator}0?{day}{separator}{year}|0?{day}{separator}{month_token}{separator}{year})"
-    if day and re.search(rf"\b{full_date}\b", source, re.IGNORECASE):
-        return date_spec.model_dump()
-    if re.search(rf"\b{year_month}\b", source, re.IGNORECASE):
-        return {"value": f"{year}-{month:02d}", "precision": "month"}
-    return {"value": year, "precision": "year"}
-
-
 def _explicit_denial_pattern(pattern: re.Pattern[str]) -> re.Pattern[str]:
     return re.compile(
         r"\b(?:no (?:prior )?experience (?:with|in|using)|"
@@ -123,6 +102,20 @@ def _explicit_denial_pattern(pattern: re.Pattern[str]) -> re.Pattern[str]:
         + pattern.pattern,
         re.IGNORECASE,
     )
+
+
+def _employment_skill_grounded(skill_name: str, evidence: Sequence[EvidenceSpan]) -> bool:
+    pat = _pattern(skill_search_terms(skill_name))
+    if pat is None:
+        return False
+    for span in evidence:
+        for line in re.split(r"(?<=[.!?;])\s+|[\r\n]+", span.excerpt):
+            cleaned = line.strip()
+            if not cleaned or not pat.search(cleaned) or is_skills_list_excerpt(cleaned):
+                continue
+            if not has_negation(cleaned, pat) and not is_team_attributed_sentence(cleaned, pat):
+                return True
+    return False
 
 
 def _source_attributes(
@@ -141,11 +134,11 @@ def _source_attributes(
             and evidence_supports_claim(attr)
         )
         if attr.kind == "employment" and criterion.evaluation_strategy.endswith("_experience"):
-            # The scope and dates must be traceable to the same work record.
+            # Every scored field (dates, work type, role, industry, skills) must be traceable to this work record.
             source = " ".join(span.excerpt for span in attr.evidence)
             facts = dict(attr.facts)
             for key in ("start_date", "end_date"):
-                facts[key] = _ground_date(facts.get(key), source)
+                facts[key] = ground_date_in_source(facts.get(key), source)
             if facts.get("ongoing") and not re.search(
                 r"\b(present|current|now|ongoing)\b", source, re.IGNORECASE
             ):
@@ -155,6 +148,30 @@ def _source_attributes(
                 work_type_pattern = _pattern([work_type.replace("_", " ")])
                 if work_type_pattern and not work_type_pattern.search(source):
                     facts["work_type"] = "unknown"
+            title = facts.get("title")
+            if isinstance(title, str) and title.strip() and not field_in_source(title, source):
+                facts["title"] = None
+            role_labels = facts.get("role_labels")
+            if isinstance(role_labels, list):
+                facts["role_labels"] = [
+                    lbl
+                    for lbl in role_labels
+                    if isinstance(lbl, str)
+                    and lbl.strip()
+                    and field_in_source(lbl, source)
+                ]
+            industry = facts.get("industry")
+            if isinstance(industry, str) and industry.strip() and not field_in_source(industry, source):
+                facts["industry"] = None
+            raw_skills = facts.get("skills")
+            if isinstance(raw_skills, list):
+                facts["skills"] = [
+                    s
+                    for s in raw_skills
+                    if isinstance(s, str)
+                    and s.strip()
+                    and _employment_skill_grounded(s, attr.evidence)
+                ]
         else:
             facts = attr.facts
         context = attr.claim_context
@@ -273,8 +290,13 @@ def _assess_grounded_criterion(
     assessment = assess_fact(criterion, scoped, as_of, require_confirmation=False)
     if isinstance(criterion, SkillSpecificExperienceCriterion) and assessment.state == "not_demonstrated":
         # Explicit lack of a skill can establish a zero. A bare skill listing leaves duration unknown.
+        target_skill = criterion.evaluation_config.skill
         related = [
-            a for a in scoped if a.scoreable and matches_skill(criterion.evaluation_config.skill, a)
+            a
+            for a in scoped
+            if a.scoreable
+            and matches_skill(target_skill, a)
+            and not (a.claim_context.negated and is_context_specific_denial(target_skill, a))
         ]
         contrary = [str(a.id) for a in related if a.claim_context.negated]
         if contrary and len(contrary) == len(related):

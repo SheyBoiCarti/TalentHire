@@ -173,3 +173,111 @@ test('warns on duplicate CV in the same vacancy and allows explicit separate app
   await upload.getByRole('button', { name: 'Cancel' }).click();
   await expect(counts).toContainText('2 awaiting criteria', { timeout: 20_000 });
 });
+
+test('reuses one batch ID across duplicate override retries, blocks overlapping clicks, and keeps fresh overrides distinct (TH-R02)', async ({ page }) => {
+  test.setTimeout(90_000);
+  await clearSettings(page);
+  await activateLanguageModel(page);
+  await createVacancy(page, 'Duplicate override retry role', 'Looking for SQL skills.');
+  const { readFileSync } = await import('node:fs');
+  const maraBytes = readFileSync('tests/fixtures/synthetic-sql.pdf');
+  const distinctBytes = readFileSync('tests/fixtures/synthetic-sql-two-pages.pdf');
+
+  const uploadTrigger = page.getByRole('button', { name: 'Upload CVs', exact: true });
+  const upload = page.getByRole('dialog', { name: 'Upload CVs' });
+  const counts = page.getByRole('status', { name: 'CV processing counts' });
+
+  // 1. Initial upload
+  await uploadTrigger.click();
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'Mara Velas.pdf', mimeType: 'application/pdf', buffer: maraBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload).toHaveCount(0);
+  await expect(counts).toContainText('1 awaiting criteria', { timeout: 20_000 });
+
+  // 2. Default repeat upload returns existing applicant duplicate receipt
+  await uploadTrigger.click();
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'Mara Renamed.pdf', mimeType: 'application/pdf', buffer: maraBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload.getByText('Already uploaded in this vacancy')).toBeVisible();
+
+  // 3. Committed 202 response lost in transit -> retry reuses same batch_id and returns same receipt IDs
+  const committedPayloads: Array<{ batchId: string | null; receipt: { application_id: string; document_id: string; job_id: string } }> = [];
+  const retryPayloads: Array<{ batchId: string | null; receipt: { application_id: string; document_id: string; job_id: string } }> = [];
+  let interceptMode: 'lost_after_commit' | 'never_reached' | 'none' = 'lost_after_commit';
+
+  await page.route('**/api/v1/vacancies/*/uploads?batch_id=*&allow_duplicates=true', async (route) => {
+    const batchId = new URL(route.request().url()).searchParams.get('batch_id');
+    if (interceptMode === 'lost_after_commit') {
+      interceptMode = 'none';
+      const completed = await route.fetch();
+      expect(completed.status()).toBe(202);
+      const json = await completed.json();
+      committedPayloads.push({ batchId, receipt: json.receipts[0] });
+      await route.abort();
+      return;
+    }
+    if (interceptMode === 'never_reached') {
+      interceptMode = 'none';
+      retryPayloads.push({ batchId, receipt: { application_id: '', document_id: '', job_id: '' } });
+      await route.abort();
+      return;
+    }
+    const completed = await route.fetch();
+    expect(completed.status()).toBe(202);
+    const json = await completed.json();
+    retryPayloads.push({ batchId, receipt: json.receipts[0] });
+    await route.fulfill({ response: completed });
+  });
+
+  const overrideBtn = upload.getByRole('button', { name: 'Upload as separate applicant' });
+  await overrideBtn.click();
+  await expect(upload.getByText(/upload response was lost/i)).toBeVisible();
+  await expect(overrideBtn).toBeEnabled();
+
+  // Overlapping clicks on retry should send only one request
+  await overrideBtn.evaluate((btn: HTMLButtonElement) => {
+    btn.click();
+    btn.click();
+  });
+  await expect(upload.getByText('Accepted')).toBeVisible();
+  expect(committedPayloads).toHaveLength(1);
+  expect(retryPayloads).toHaveLength(1);
+  expect(retryPayloads[0].batchId).toBe(committedPayloads[0].batchId);
+  expect(retryPayloads[0].receipt.application_id).toBe(committedPayloads[0].receipt.application_id);
+  expect(retryPayloads[0].receipt.document_id).toBe(committedPayloads[0].receipt.document_id);
+  expect(retryPayloads[0].receipt.job_id).toBe(committedPayloads[0].receipt.job_id);
+
+  await upload.getByRole('button', { name: 'Cancel' }).click();
+  await expect(counts).toContainText('2 awaiting criteria', { timeout: 20_000 });
+
+  // 4. Request that never reached server + fresh deliberate override gets a new batch_id
+  await uploadTrigger.click();
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'Mara Third.pdf', mimeType: 'application/pdf', buffer: maraBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload.getByText('Already uploaded in this vacancy')).toBeVisible();
+
+  interceptMode = 'never_reached';
+  await upload.getByRole('button', { name: 'Upload as separate applicant' }).click();
+  await expect(upload.getByText(/upload response was lost/i)).toBeVisible();
+  await upload.getByRole('button', { name: 'Upload as separate applicant' }).click();
+  await expect(upload.getByText('Accepted')).toBeVisible();
+  expect(retryPayloads).toHaveLength(3);
+  expect(retryPayloads[1].batchId).toBe(retryPayloads[2].batchId);
+  expect(retryPayloads[2].batchId).not.toBe(committedPayloads[0].batchId);
+  expect(retryPayloads[2].receipt.application_id).not.toBe(committedPayloads[0].receipt.application_id);
+  await page.unroute('**/api/v1/vacancies/*/uploads?batch_id=*&allow_duplicates=true');
+
+  // 5. Distinct bytes sharing a filename remain distinct (accepted, not duplicate)
+  await upload.getByLabel('CV files').setInputFiles([
+    { name: 'Mara Velas.pdf', mimeType: 'application/pdf', buffer: distinctBytes },
+  ]);
+  await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
+  await expect(upload).toHaveCount(0);
+  await expect(counts).toContainText('4 awaiting criteria', { timeout: 20_000 });
+});

@@ -678,3 +678,938 @@ def test_th11_mateo_team_work_passage_surfaces_as_related_with_zero_points() -> 
     assert aria_outcome.state == "supported"
     assert aria_outcome.points == 100
     assert aria_citations[0].excerpt == aria_blocks["pdf:p1:b1"]
+
+
+def _nine_criteria() -> list[Any]:
+    return CriterionSet.model_validate({
+        "criteria": [
+            {
+                "id": str(uuid4()),
+                "name": "Applied Python duration",
+                "priority": "mandatory",
+                "weight": 20,
+                "evaluation_strategy": "skill_specific_experience",
+                "evaluation_config": {
+                    "skill": "Python",
+                    "minimum_months": 24,
+                    "accepted_work_types": ["full_time"],
+                    "duration_policy_version": "calendar_month_union_v1",
+                },
+            },
+            {
+                "id": str(uuid4()),
+                "name": "SQL query optimization",
+                "priority": "mandatory",
+                "weight": 25,
+                "evaluation_strategy": "skill_context",
+                "evaluation_config": {
+                    "skill": "SQL",
+                    "alternative_skills": ["PostgreSQL", "MySQL"],
+                    "evidence_terms": [["query optimization", "query tuning"], ["production"]],
+                },
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Computer Science degree",
+                "priority": "mandatory",
+                "weight": 10,
+                "evaluation_strategy": "qualification",
+                "evaluation_config": {"accepted_names": ["Computer Science"]},
+            },
+            {
+                "id": str(uuid4()),
+                "name": "AWS Data Engineer certification",
+                "priority": "preferred",
+                "weight": 10,
+                "evaluation_strategy": "certification",
+                "evaluation_config": {"accepted_names": ["AWS Certified Data Engineer - Associate"]},
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Built production data APIs",
+                "priority": "preferred",
+                "weight": 15,
+                "evaluation_strategy": "work_evidence",
+                "evaluation_config": {"requirement": "Built and maintained production data APIs"},
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Overall professional experience",
+                "priority": "preferred",
+                "weight": 5,
+                "evaluation_strategy": "total_work_experience",
+                "evaluation_config": {
+                    "minimum_months": 24,
+                    "accepted_work_types": ["full_time", "contract"],
+                    "duration_policy_version": "calendar_month_union_v1",
+                },
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Data Engineer role duration",
+                "priority": "preferred",
+                "weight": 5,
+                "evaluation_strategy": "role_relevant_experience",
+                "evaluation_config": {
+                    "accepted_roles": ["Data Engineer"],
+                    "minimum_months": 24,
+                    "accepted_work_types": ["full_time"],
+                    "duration_policy_version": "calendar_month_union_v1",
+                },
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Financial Services tenure",
+                "priority": "preferred",
+                "weight": 5,
+                "evaluation_strategy": "industry_specific_experience",
+                "evaluation_config": {
+                    "accepted_industries": ["Financial Services"],
+                    "minimum_months": 24,
+                    "accepted_work_types": ["full_time"],
+                    "duration_policy_version": "calendar_month_union_v1",
+                },
+            },
+            {
+                "id": str(uuid4()),
+                "name": "Kubernetes familiarity",
+                "priority": "preferred",
+                "weight": 5,
+                "evaluation_strategy": "skill_presence",
+                "evaluation_config": {"skill": "Kubernetes"},
+            },
+        ]
+    }).criteria
+
+
+class _SequenceLLM:
+    def __init__(self, payloads: list[Any]) -> None:
+        self.payloads = list(payloads)
+        self.calls: list[LLMRequest] = []
+
+    def generate_structured_output(self, request: LLMRequest, schema: type[Any]) -> StructuredResult:
+        self.calls.append(request)
+        payload = self.payloads.pop(0)
+        return StructuredResult(
+            value=schema.model_validate(payload),
+            provenance=Provenance("openrouter", "https://openrouter.ai/api/v1", "gemini", "1", request.prompt_revision),
+            usage={},
+        )
+
+
+def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span() -> None:
+    from app.modules.documents.evidence import ungrounded_fact_fields
+    from app.modules.evaluation.work_evidence import SourceLocation, WorkEvidenceResult
+
+    aria_p1 = (
+        "ARIA BENNETT\n"
+        "Data Engineer | Juniper Ledger | Financial Services\n"
+        "Full-time | January 2020 - December 2023\n"
+        "I used Python to build and maintain daily ledger ingestion pipelines.\n"
+        "I performed SQL query optimization for production reconciliation jobs.\n"
+        "I built and maintained production data APIs for account reconciliation.\n"
+        "Contract Data Engineer | March 2021 - February 2022\n"
+        "I used Python for parallel batch-processing work during that period."
+    )
+    aria_p2 = (
+        "ARIA BENNETT | EDUCATION AND CERTIFICATIONS\n"
+        "Bachelor of Science in Computer Science, North Harbor College, 2018\n"
+        "AWS Certified Data Engineer - Associate, 2024\n"
+        "Kubernetes is listed in my skills inventory."
+    )
+    aria_blocks = [
+        SourceBlockDTO(anchor="pdf:p1:b1", text=aria_p1, ordinal=0),
+        SourceBlockDTO(anchor="pdf:p2:b1", text=aria_p2, ordinal=1),
+    ]
+    aria_block_map = {"pdf:p1:b1": aria_p1, "pdf:p2:b1": aria_p2}
+
+    def _span(block_id: str, text: str) -> dict[str, Any]:
+        src = aria_block_map[block_id]
+        s = src.index(text)
+        return {"block_id": block_id, "start": s, "end": s + len(text), "excerpt": text}
+
+    py_line = "I used Python to build and maintain daily ledger ingestion pipelines."
+    contract_py_line = "I used Python for parallel batch-processing work during that period."
+    sql_line = "I performed SQL query optimization for production reconciliation jobs."
+    deg_line = "Bachelor of Science in Computer Science, North Harbor College, 2018"
+    cert_line = "AWS Certified Data Engineer - Associate, 2024"
+    k8s_line = "Kubernetes is listed in my skills inventory."
+
+    # Shape 1: Aria imperfect extraction (short employment spans, empty credential evidence, invalid repeated Python offsets)
+    aria_imperfect = {
+        "suggested_display_name": "ARIA BENNETT",
+        "attributes": [
+            {
+                "kind": "employment",
+                "facts": {
+                    "title": "Data Engineer",
+                    "employer": "Juniper Ledger",
+                    "industry": "Financial Services",
+                    "work_type": "full_time",
+                    "start_date": {"value": "2020-01", "precision": "month"},
+                    "end_date": {"value": "2023-12", "precision": "month"},
+                    "skills": ["Python", "SQL"],
+                    "role_labels": ["Data Engineer"],
+                },
+                "evidence": [_span("pdf:p1:b1", py_line)],
+            },
+            {
+                "kind": "employment",
+                "facts": {
+                    "title": "Data Engineer",
+                    "work_type": "contract",
+                    "start_date": {"value": "2021-03", "precision": "month"},
+                    "end_date": {"value": "2022-02", "precision": "month"},
+                    "skills": ["Python"],
+                },
+                "evidence": [_span("pdf:p1:b1", contract_py_line)],
+            },
+            {
+                "kind": "education",
+                "facts": {
+                    "degree": "Bachelor of Science",
+                    "field_of_study": "Computer Science",
+                    "institution": "North Harbor College",
+                    "end_date": {"value": "2018", "precision": "year"},
+                },
+                "evidence": [],
+            },
+            {
+                "kind": "certification",
+                "facts": {
+                    "name": "AWS Certified Data Engineer - Associate",
+                    "issue_date": {"value": "2024", "precision": "year"},
+                },
+                "evidence": [],
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "Python"},
+                "evidence": [
+                    {"block_id": "pdf:p1:b1", "start": 36, "end": 42, "excerpt": "Python"},
+                    {"block_id": "pdf:p1:b1", "start": 167, "end": 173, "excerpt": "Python"},
+                ],
+                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "Kubernetes"},
+                "evidence": [_span("pdf:p2:b1", k8s_line)],
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "SQL"},
+                "evidence": [_span("pdf:p1:b1", sql_line)],
+                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+            },
+        ],
+    }
+
+    aria_repaired = {
+        "attributes": [
+            {
+                "kind": "employment",
+                "facts": aria_imperfect["attributes"][0]["facts"],
+                "evidence": [
+                    _span("pdf:p1:b1", "Data Engineer | Juniper Ledger | Financial Services"),
+                    _span("pdf:p1:b1", "Full-time | January 2020 - December 2023"),
+                    _span("pdf:p1:b1", py_line),
+                    _span("pdf:p1:b1", sql_line),
+                ],
+            },
+            {
+                "kind": "employment",
+                "facts": aria_imperfect["attributes"][1]["facts"],
+                "evidence": [
+                    _span("pdf:p1:b1", "Contract Data Engineer | March 2021 - February 2022"),
+                    _span("pdf:p1:b1", contract_py_line),
+                ],
+            },
+            {
+                "kind": "education",
+                "facts": aria_imperfect["attributes"][2]["facts"],
+                "evidence": [_span("pdf:p2:b1", deg_line)],
+            },
+            {
+                "kind": "certification",
+                "facts": aria_imperfect["attributes"][3]["facts"],
+                "evidence": [_span("pdf:p2:b1", cert_line)],
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "Python"},
+                "evidence": [_span("pdf:p1:b1", py_line)],
+                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+            },
+        ]
+    }
+
+    llm1 = _SequenceLLM([aria_imperfect, aria_repaired])
+    profile1 = extract_profile(aria_blocks, llm1)
+    assert len(llm1.calls) == 2
+    assert llm1.calls[1].prompt_revision == "extract_v2_evidence_repair"
+    assert all(a.scoreable for a in profile1.attributes)
+
+    criteria = _nine_criteria()
+    we_crit = next(c for c in criteria if c.evaluation_strategy == "work_evidence")
+    api_line = "I built and maintained production data APIs for account reconciliation."
+    aria_we = {
+        str(we_crit.id): WorkEvidenceResult(
+            state="demonstrated",
+            source=SourceLocation(
+                block_id="pdf:p1:b1",
+                start=aria_p1.index(api_line),
+                end=aria_p1.index(api_line) + len(api_line),
+            ),
+        )
+    }
+
+    reviewed1 = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile1.attributes]
+    bd1, gaps1, total1 = evaluate_cv(criteria, reviewed1, aria_block_map, date(2026, 11, 28), aria_we)
+    assert total1 == Decimal(100)
+    assert gaps1 == []
+    assert [row["earned_points"] for row in bd1] == [20, 25, 10, 10, 15, 5, 5, 5, 5]
+    # Overlapping contract adds 0 months to Aria's 48-month total
+    assert bd1[0]["facts"]["confirmed_months"] == 48
+    assert bd1[5]["facts"]["confirmed_months"] == 48
+    assert deg_line in bd1[2]["citations"][0]["excerpt"]
+    assert cert_line in bd1[3]["citations"][0]["excerpt"]
+
+    # Shape 2: Aria complete extraction -> 100/100 in 1 pass (no repair call needed)
+    emp1_end = aria_p1.index("\nContract Data Engineer")
+    aria_complete = {
+        "suggested_display_name": "ARIA BENNETT",
+        "attributes": [
+            {
+                "kind": "employment",
+                "facts": aria_imperfect["attributes"][0]["facts"],
+                "evidence": [{"block_id": "pdf:p1:b1", "start": aria_p1.index("Data Engineer"), "end": emp1_end, "excerpt": aria_p1[aria_p1.index("Data Engineer"):emp1_end]}],
+            },
+            {
+                "kind": "employment",
+                "facts": aria_imperfect["attributes"][1]["facts"],
+                "evidence": [_span("pdf:p1:b1", "Contract Data Engineer | March 2021 - February 2022\n" + contract_py_line)],
+            },
+            aria_repaired["attributes"][2],
+            aria_repaired["attributes"][3],
+            aria_repaired["attributes"][4],
+            aria_imperfect["attributes"][5],
+            aria_imperfect["attributes"][6],
+        ],
+    }
+    llm2 = _SequenceLLM([aria_complete])
+    profile2 = extract_profile(aria_blocks, llm2)
+    assert len(llm2.calls) == 1
+    reviewed2 = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile2.attributes]
+    bd2, gaps2, total2 = evaluate_cv(criteria, reviewed2, aria_block_map, date(2026, 11, 28), aria_we)
+    assert total2 == Decimal(100)
+    assert gaps2 == []
+    assert [row["earned_points"] for row in bd2] == [20, 25, 10, 10, 15, 5, 5, 5, 5]
+
+    # Shape 3: Oscar noncontiguous joined span skipping intervening degree line -> 85/100 without repair call
+    oscar_p1 = (
+        "OSCAR VALE\n"
+        "Data Engineer | Birch Trading | Financial Services\n"
+        "Full-time | January 2021 - June 2023\n"
+        "I used Python for reconciliation and SQL query optimization in production.\n"
+        "Bachelor of Science in Computer Science, Granite College, 2017\n"
+        "I built and maintained production data APIs for cash reconciliation."
+    )
+    oscar_blocks = [SourceBlockDTO(anchor="pdf:p1:b1", text=oscar_p1, ordinal=0)]
+    oscar_joined = (
+        "Data Engineer | Birch Trading | Financial Services\n"
+        "Full-time | January 2021 - June 2023\n"
+        "I used Python for reconciliation and SQL query optimization in production.\n"
+        "I built and maintained production data APIs for cash reconciliation."
+    )
+    oscar_py_line = "I used Python for reconciliation and SQL query optimization in production."
+    oscar_deg_line = "Bachelor of Science in Computer Science, Granite College, 2017"
+    oscar_api_line = "I built and maintained production data APIs for cash reconciliation."
+    oscar_payload = {
+        "suggested_display_name": "OSCAR VALE",
+        "attributes": [
+            {
+                "kind": "employment",
+                "facts": {
+                    "title": "Data Engineer",
+                    "employer": "Birch Trading",
+                    "industry": "Financial Services",
+                    "work_type": "full_time",
+                    "start_date": {"value": "2021-01", "precision": "month"},
+                    "end_date": {"value": "2023-06", "precision": "month"},
+                    "skills": [],
+                },
+                # Wrong offsets AND noncontiguous joined excerpt skipping degree line
+                "evidence": [{"block_id": "pdf:p1:b1", "start": 28, "end": 207, "excerpt": oscar_joined}],
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "Python"},
+                "evidence": [{"block_id": "pdf:p1:b1", "start": oscar_p1.index(oscar_py_line), "end": oscar_p1.index(oscar_py_line) + len(oscar_py_line), "excerpt": oscar_py_line}],
+                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+            },
+            {
+                "kind": "skill",
+                "facts": {"name": "SQL"},
+                "evidence": [{"block_id": "pdf:p1:b1", "start": oscar_p1.index(oscar_py_line), "end": oscar_p1.index(oscar_py_line) + len(oscar_py_line), "excerpt": oscar_py_line}],
+                "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+            },
+            {
+                "kind": "education",
+                "facts": {
+                    "degree": "Bachelor of Science",
+                    "field_of_study": "Computer Science",
+                    "institution": "Granite College",
+                    "end_date": {"value": "2017", "precision": "year"},
+                },
+                "evidence": [{"block_id": "pdf:p1:b1", "start": oscar_p1.index(oscar_deg_line), "end": oscar_p1.index(oscar_deg_line) + len(oscar_deg_line), "excerpt": oscar_deg_line}],
+            },
+        ],
+    }
+    llm3 = _SequenceLLM([oscar_payload])
+    oscar_profile = extract_profile(oscar_blocks, llm3)
+    assert len(llm3.calls) == 1
+    oscar_emp = next(a for a in oscar_profile.attributes if a.kind == "employment")
+    assert oscar_emp.scoreable is True
+    assert len(oscar_emp.evidence) == 2
+    assert all(oscar_p1[s.start:s.end] == s.excerpt for s in oscar_emp.evidence)
+    assert "Python" in oscar_emp.facts.skills
+
+    oscar_we = {
+        str(we_crit.id): WorkEvidenceResult(
+            state="demonstrated",
+            source=SourceLocation(
+                block_id="pdf:p1:b1",
+                start=oscar_p1.index(oscar_api_line),
+                end=oscar_p1.index(oscar_api_line) + len(oscar_api_line),
+            ),
+        )
+    }
+    oscar_reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in oscar_profile.attributes]
+    oscar_bd, oscar_gaps, oscar_total = evaluate_cv(
+        criteria, oscar_reviewed, {"pdf:p1:b1": oscar_p1}, date(2026, 11, 28), oscar_we
+    )
+    assert oscar_total == Decimal(85)
+    assert oscar_gaps == []
+    assert [row["earned_points"] for row in oscar_bd] == [20, 25, 10, 0, 15, 5, 5, 5, 0]
+    assert oscar_bd[0]["facts"]["confirmed_months"] == 30
+
+    # Unsupported short work sentence without tied dates/work_type earns 0 duration & surfaces extraction gaps
+    short_emp = ReviewedAttributeRead(
+        id=uuid4(),
+        kind="employment",
+        facts={
+            "title": "Data Engineer",
+            "work_type": "full_time",
+            "start_date": {"value": "2020-01", "precision": "month"},
+            "end_date": {"value": "2023-12", "precision": "month"},
+            "skills": ["Python"],
+        },
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=len("I used Python for reporting."), excerpt="I used Python for reporting.")],
+        scoreable=True,
+    )
+    assert set(ungrounded_fact_fields(short_emp)) >= {"title", "work_type", "start_date", "end_date"}
+    short_bd, _, short_total = evaluate_cv(
+        [criteria[0].model_copy(update={"weight": 100})],
+        [short_emp],
+        {"b1": "I used Python for reporting."},
+        date(2026, 11, 28),
+    )
+    assert short_total is None
+    assert short_bd[0]["earned_points"] == 0
+
+
+def test_th_l01_two_adjacent_jobs_keep_distinct_dates_and_skills() -> None:
+    cv_text = (
+        "Data Engineer | Acme Corp | Financial Services\n"
+        "Full-time | January 2020 - December 2021\n"
+        "I used SQL for reporting.\n"
+        "Analyst | Beta Corp | Retail\n"
+        "Part-time | January 2022 - December 2023\n"
+        "I used Python for automation."
+    )
+    def _span(text: str) -> dict[str, Any]:
+        s = cv_text.index(text)
+        return {"block_id": "b1", "start": s, "end": s + len(text), "excerpt": text}
+
+    profile = extract_profile(
+        [SourceBlockDTO(anchor="b1", text=cv_text, ordinal=0)],
+        _StubLLM({
+            "attributes": [
+                {
+                    "kind": "employment",
+                    "facts": {
+                        "title": "Data Engineer",
+                        "employer": "Acme Corp",
+                        "industry": "Financial Services",
+                        "work_type": "full_time",
+                        "start_date": {"value": "2020-01", "precision": "month"},
+                        "end_date": {"value": "2021-12", "precision": "month"},
+                        "skills": [],
+                    },
+                    "evidence": [_span("Data Engineer | Acme Corp | Financial Services\nFull-time | January 2020 - December 2021\nI used SQL for reporting.")],
+                },
+                {
+                    "kind": "employment",
+                    "facts": {
+                        "title": "Analyst",
+                        "employer": "Beta Corp",
+                        "industry": "Retail",
+                        "work_type": "part_time",
+                        "start_date": {"value": "2022-01", "precision": "month"},
+                        "end_date": {"value": "2023-12", "precision": "month"},
+                        "skills": [],
+                    },
+                    "evidence": [_span("Analyst | Beta Corp | Retail\nPart-time | January 2022 - December 2023\nI used Python for automation.")],
+                },
+                {
+                    "kind": "skill",
+                    "facts": {"name": "SQL"},
+                    "evidence": [_span("I used SQL for reporting.")],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                },
+                {
+                    "kind": "skill",
+                    "facts": {"name": "Python"},
+                    "evidence": [_span("I used Python for automation.")],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual"},
+                },
+            ]
+        }),
+    )
+    emps = [a for a in profile.attributes if a.kind == "employment"]
+    assert emps[0].facts.skills == ["SQL"]
+    assert emps[1].facts.skills == ["Python"]
+
+    criteria = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "Full-time Python",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_specific_experience",
+            "evaluation_config": {
+                "skill": "Python",
+                "minimum_months": 12,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+            },
+        }]
+    }).criteria
+    reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile.attributes]
+    bd, gaps, total = evaluate_cv(criteria, reviewed, {"b1": cv_text}, date(2026, 11, 28))
+    assert total is None
+    assert bd[0]["earned_points"] == 0
+    assert gaps == ["Full-time Python"]
+
+
+def test_th_r01_clause_actor_attribution_controls_and_stored_profiles() -> None:
+    criteria = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "Python in production",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_context",
+            "evaluation_config": {"skill": "Python", "evidence_terms": [["production"]]},
+        }]
+    }).criteria
+
+    personal_sent = "I used Python to automate production reconciliation."
+    colleague_sent = "I built dashboards, while a colleague used Python to automate production reconciliation."
+
+    # 1. Extraction + ranking on personal control vs colleague boundary (with self_reported_claim + individual)
+    for sent, expected_points, expected_claim in [
+        (personal_sent, 100, "contextual_evidence"),
+        (colleague_sent, 0, "self_reported_claim"),
+    ]:
+        profile = extract_profile(
+            [SourceBlockDTO(anchor="docx:p2", text=sent, ordinal=0)],
+            _StubLLM({
+                "attributes": [{
+                    "kind": "skill",
+                    "facts": {"name": "Python"},
+                    "evidence": [{"block_id": "docx:p2", "start": 0, "end": len(sent), "excerpt": sent}],
+                    "claim_context": {"claim_type": "self_reported_claim", "responsibility": "individual", "negated": False},
+                }]
+            }),
+        )
+        assert profile.attributes[0].claim_context.claim_type == expected_claim
+        reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile.attributes]
+        bd, gaps, total = evaluate_cv(criteria, reviewed, {"docx:p2": sent}, date(2026, 11, 28))
+        assert bd[0]["earned_points"] == expected_points
+        if expected_points == 100:
+            assert total == Decimal(100)
+            assert gaps == []
+        else:
+            assert total is None
+            assert gaps == ["Python in production"]
+
+    # 2. Already-extracted/stored profile with claim_type="contextual_evidence", responsibility="individual"
+    stored_colleague = ReviewedAttributeRead(
+        id=uuid4(),
+        kind="skill",
+        facts={"name": "Python"},
+        evidence=[EvidenceSpan(block_id="docx:p2", start=0, end=len(colleague_sent), excerpt=colleague_sent)],
+        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
+        scoreable=True,
+    )
+    bd_stored, gaps_stored, total_stored = evaluate_cv(
+        criteria, [stored_colleague], {"docx:p2": colleague_sent}, date(2026, 11, 28)
+    )
+    assert total_stored is None
+    assert bd_stored[0]["earned_points"] == 0
+    assert bd_stored[0]["reason_code"] == "ambiguous_responsibility"
+    assert gaps_stored == ["Python in production"]
+
+    # 3. Third-party, team, skills-list, denial vs individual-within-team clauses
+    for rejected in (
+        "I built dashboards and my teammate wrote Python scripts for production.",
+        "I worked with a colleague who used Python in production.",
+        "Python was used by a colleague in production.",
+        "My team used Python in production.",
+        "We used Python in production.",
+        "Skills: Python, production.",
+        "I never used Python in production.",
+    ):
+        attr = ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "Python"},
+            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(rejected), excerpt=rejected)],
+            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
+            scoreable=True,
+        )
+        bd_r, _, _ = evaluate_cv(criteria, [attr], {"b1": rejected}, date(2026, 11, 28))
+        assert bd_r[0]["earned_points"] == 0, f"Expected 0 for: {rejected}"
+
+    for accepted in (
+        "Our team maintained the platform, and I used Python to automate production reconciliation.",
+        "Working with my team, I used Python in production.",
+        "My team built dashboards; I personally wrote Python scripts to automate production reconciliation.",
+    ):
+        attr = ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "Python"},
+            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(accepted), excerpt=accepted)],
+            claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual"),
+            scoreable=True,
+        )
+        bd_a, _, tot_a = evaluate_cv(criteria, [attr], {"b1": accepted}, date(2026, 11, 28))
+        assert bd_a[0]["earned_points"] == 100, f"Expected 100 for: {accepted}"
+        assert tot_a == Decimal(100)
+
+
+def test_th_l02_preserves_context_specific_denials_and_alternatives_with_inventory() -> None:
+    inv_line = "Skills inventory: Python, SQL, spreadsheets."
+    denial_line = "I have never performed SQL query optimization."
+    blocks = {"docx:p4": inv_line, "docx:p5": denial_line}
+
+    sql_context_with_alts = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "SQL query optimization",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_context",
+            "evaluation_config": {
+                "skill": "SQL",
+                "alternative_skills": ["PostgreSQL", "MySQL"],
+                "evidence_terms": [["query optimization", "query tuning"], ["production"]],
+            },
+        }]
+    }).criteria
+    sql_context_no_alts = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "SQL query optimization",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_context",
+            "evaluation_config": {
+                "skill": "SQL",
+                "alternative_skills": [],
+                "evidence_terms": [["query optimization", "query tuning"], ["production"]],
+            },
+        }]
+    }).criteria
+    sql_presence = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "SQL familiarity",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {"skill": "SQL"},
+        }]
+    }).criteria
+
+    inventory_attr = ReviewedAttributeRead(
+        id=uuid4(),
+        kind="skill",
+        facts={"name": "SQL"},
+        evidence=[EvidenceSpan(block_id="docx:p4", start=0, end=len(inv_line), excerpt=inv_line)],
+        claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual", negated=False),
+        scoreable=True,
+    )
+
+    for negated_name in ("SQL query optimization", "SQL"):
+        denial_attr = ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": negated_name},
+            evidence=[EvidenceSpan(block_id="docx:p5", start=0, end=len(denial_line), excerpt=denial_line)],
+            claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual", negated=True),
+            scoreable=True,
+        )
+        attrs = [inventory_attr, denial_attr]
+
+        # 1. With alternatives -> 0 points, unresolved overall, denial linked, PostgreSQL/MySQL unresolved
+        bd_alts, gaps_alts, total_alts = evaluate_cv(sql_context_with_alts, attrs, blocks, date(2026, 11, 28))
+        assert total_alts is None
+        assert gaps_alts == ["SQL query optimization"]
+        assert bd_alts[0]["earned_points"] == 0
+        assert bd_alts[0]["state"] == "not_demonstrated"
+        assert [c["excerpt"] for c in bd_alts[0]["citations"]] == [denial_line]
+        assert bd_alts[0]["citations"][0]["block_id"] == "docx:p5"
+        assert bd_alts[0]["facts"]["contradicted_skills"] == ["SQL"]
+        assert bd_alts[0]["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
+
+        # 2. Without alternatives -> verified contextual contradiction
+        bd_no_alts, _, total_no_alts = evaluate_cv(sql_context_no_alts, attrs, blocks, date(2026, 11, 28))
+        assert total_no_alts == Decimal(0)
+        assert bd_no_alts[0]["state"] == "contradicted"
+        assert bd_no_alts[0]["reason_code"] == "explicit_contrary"
+        assert bd_no_alts[0]["citations"][0]["excerpt"] == denial_line
+
+        # 3. Separate SQL presence check still accepts the skills-list entry
+        bd_pres, gaps_pres, total_pres = evaluate_cv(sql_presence, attrs, blocks, date(2026, 11, 28))
+        assert total_pres == Decimal(100)
+        assert gaps_pres == []
+        assert bd_pres[0]["state"] == "supported"
+        assert bd_pres[0]["citations"][0]["excerpt"] == inv_line
+
+        # 4. Verified PostgreSQL passage satisfying both context groups earns full points
+        pg_line = "I performed PostgreSQL query optimization for production reconciliation jobs."
+        pg_attr = ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "PostgreSQL"},
+            evidence=[EvidenceSpan(block_id="docx:p6", start=0, end=len(pg_line), excerpt=pg_line)],
+            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
+            scoreable=True,
+        )
+        bd_pg, gaps_pg, total_pg = evaluate_cv(
+            sql_context_with_alts, [*attrs, pg_attr], {**blocks, "docx:p6": pg_line}, date(2026, 11, 28)
+        )
+        assert total_pg == Decimal(100)
+        assert gaps_pg == []
+        assert bd_pg[0]["earned_points"] == 100
+        assert bd_pg[0]["citations"][0]["excerpt"] == pg_line
+
+        # 5. Conflicting claims about the same use preserve conflicting-evidence handling
+        pos_sql = "I performed SQL query optimization in production."
+        pos_attr = ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "SQL"},
+            evidence=[EvidenceSpan(block_id="docx:p7", start=0, end=len(pos_sql), excerpt=pos_sql)],
+            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
+            scoreable=True,
+        )
+        bd_conf, _, total_conf = evaluate_cv(
+            sql_context_no_alts, [*attrs, pos_attr], {**blocks, "docx:p7": pos_sql}, date(2026, 11, 28)
+        )
+        assert total_conf is None
+        assert bd_conf[0]["state"] == "conflicting_evidence"
+        assert bd_conf[0]["reason_code"] == "conflicting_claims"
+
+
+def test_th_r01_work_evidence_downgrades_colleague_clause_even_when_llm_says_demonstrated() -> None:
+    from app.modules.evaluation.work_evidence import search_work_evidence
+
+    colleague_blocks = {
+        "docx:p2": "I built dashboards, while a colleague built production data APIs."
+    }
+    criterion = WorkEvidenceCriterion(
+        id=uuid4(),
+        name="Built production data APIs",
+        priority="mandatory",
+        weight=100,
+        evaluation_strategy="work_evidence",
+        evaluation_config=WorkEvidenceConfig(requirement="Built and maintained production data APIs"),
+    )
+
+    class _Emb:
+        def embed_documents(self, texts: list[str]) -> list[list[float]]:
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_query(self, text: str) -> list[float]:
+            return [1.0, 0.0]
+
+    class _LLMMisclassifiedColleague:
+        def generate_structured_output(self, request: LLMRequest, schema: type[Any]) -> StructuredResult:
+            reqs = json.loads(request.blocks[0].text)
+            cid = reqs[0]["criterion_id"]
+            pid = reqs[0]["allowed_passages"][0]
+            val = schema.model_validate({
+                "decisions": [{
+                    "criterion_id": cid,
+                    "state": "demonstrated",
+                    "passage_id": pid,
+                    "quote": colleague_blocks["docx:p2"],
+                    "action": "built",
+                    "object": "production data APIs",
+                }]
+            })
+            return StructuredResult(val, Provenance("test", "local", "m", "1", "test"), {})
+
+    res = search_work_evidence([criterion], colleague_blocks, _Emb(), _LLMMisclassifiedColleague(), 2)
+    outcome, citations = assess_work_evidence(res[str(criterion.id)], colleague_blocks)
+    assert outcome.state == "needs_review"
+    assert outcome.points is None
+    assert outcome.reasons == ("work_evidence_related",)
+    assert citations[0].excerpt == colleague_blocks["docx:p2"]
+
+
+@pytest.mark.parametrize(
+    "denial_text",
+    [
+        "I have no experience with SQL or Python.",
+        "I have never used SQL in my career.",
+        "I do not know SQL well.",
+    ],
+)
+def test_th_l02_general_denials_with_trailing_words_remain_contradicted(denial_text: str) -> None:
+    from app.modules.evaluation.matching import is_context_specific_denial
+
+    attr = ReviewedAttributeRead(
+        id=uuid4(),
+        kind="skill",
+        facts={"name": "SQL"},
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=len(denial_text), excerpt=denial_text)],
+        claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual", negated=True),
+        scoreable=True,
+    )
+    assert is_context_specific_denial("SQL", attr) is False
+
+    criteria = CriterionSet.model_validate({
+        "criteria": [
+            {
+                "id": str(uuid4()),
+                "name": "SQL presence",
+                "priority": "mandatory",
+                "weight": 50,
+                "evaluation_strategy": "skill_presence",
+                "evaluation_config": {"skill": "SQL"},
+            },
+            {
+                "id": str(uuid4()),
+                "name": "SQL duration",
+                "priority": "mandatory",
+                "weight": 50,
+                "evaluation_strategy": "skill_specific_experience",
+                "evaluation_config": {
+                    "skill": "SQL",
+                    "minimum_months": 12,
+                    "accepted_work_types": ["full_time"],
+                    "duration_policy_version": "calendar_month_union_v1",
+                },
+            },
+        ]
+    }).criteria
+
+    bd, _, total = evaluate_cv(criteria, [attr], {"b1": denial_text}, date(2026, 11, 28))
+    assert total == Decimal(0)
+    assert [row["state"] for row in bd] == ["contradicted", "contradicted"]
+
+
+@pytest.mark.parametrize("denial_name", ["SQL", "SQL query optimization"])
+def test_th_l02_context_specific_denial_does_not_conflict_with_unrelated_skill_context(
+    denial_name: str,
+) -> None:
+    reporting_text = "I used SQL for reporting."
+    denial_text = "I have never performed SQL query optimization."
+    blocks = {"b1": reporting_text, "b2": denial_text}
+
+    criteria = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "SQL reporting",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_context",
+            "evaluation_config": {"skill": "SQL", "evidence_terms": [["reporting"]]},
+        }]
+    }).criteria
+
+    attrs = [
+        ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "SQL"},
+            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(reporting_text), excerpt=reporting_text)],
+            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
+            scoreable=True,
+        ),
+        ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": denial_name},
+            evidence=[EvidenceSpan(block_id="b2", start=0, end=len(denial_text), excerpt=denial_text)],
+            claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual", negated=True),
+            scoreable=True,
+        ),
+    ]
+
+    bd, gaps, total = evaluate_cv(criteria, attrs, blocks, date(2026, 11, 28))
+    assert total == Decimal(100)
+    assert gaps == []
+    assert bd[0]["state"] == "supported"
+    assert bd[0]["earned_points"] == 100
+    assert bd[0]["citations"][0]["excerpt"] == reporting_text
+
+
+def test_th_l01_field_in_source_agreement_between_extraction_gaps_and_ranking_scoring() -> None:
+    from app.modules.documents.evidence import field_in_source, ungrounded_fact_fields
+
+    # Multi-whitespace matches via boundary-aware pattern, while substring "IT" in "written" is rejected
+    assert field_in_source("Data  Engineer", "Senior Data\nEngineer at Acme") is True
+    assert field_in_source("IT", "Written reports in Python") is False
+
+    excerpt = "Senior Data\nEngineer | Financial Services\nFull-time | Jan 2020 - Dec 2023"
+    emp = ReviewedAttributeRead(
+        id=uuid4(),
+        kind="employment",
+        facts={
+            "title": "Data  Engineer",
+            "industry": "Financial Services",
+            "work_type": "full_time",
+            "start_date": {"value": "2020-01", "precision": "month"},
+            "end_date": {"value": "2023-12", "precision": "month"},
+        },
+        evidence=[EvidenceSpan(block_id="b1", start=0, end=len(excerpt), excerpt=excerpt)],
+        scoreable=True,
+    )
+    assert ungrounded_fact_fields(emp) == []
+
+    role_criterion = CriterionSet.model_validate({
+        "criteria": [{
+            "id": str(uuid4()),
+            "name": "Data Engineer role",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "role_relevant_experience",
+            "evaluation_config": {
+                "accepted_roles": ["Data  Engineer"],
+                "minimum_months": 24,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+            },
+        }]
+    }).criteria
+    bd, gaps, total = evaluate_cv(role_criterion, [emp], {"b1": excerpt}, date(2026, 11, 28))
+    assert total == Decimal(100)
+    assert gaps == []
+    assert bd[0]["earned_points"] == 100

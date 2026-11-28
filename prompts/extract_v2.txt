@@ -4,17 +4,29 @@ Preserve jobs, date precision, negation and individual or team responsibility.
 Use a display name only when it appears in the source.
 
 Keep employment and projects as work records, and populate their skills list with
-every skill explicitly named in that role or project passage (excluding separate
-skills-list sections). Also emit one named skill claim for each clearly cited skill
-use or separate skill listing. Use the skill name itself (for example, Python or
+every skill explicitly named as used by the candidate in that role or project passage
+(excluding separate skills-list sections, team-only work, colleague work, and denials).
+Also emit one named skill claim for each clearly cited skill use, denial, or separate
+skill listing. Use the base skill name itself (for example, Python, SQL, or
 automated testing). Concrete first-person or individual work by the candidate is
 contextual_evidence with individual responsibility. A skills-list entry is a
 self_reported_claim even when it follows a job. Preserve team and unknown
-responsibility. Never turn these claims into individual contributions.
+responsibility: if a clause describes work done by a team, colleague, or someone
+else, never mark it as individual contribution or contextual_evidence.
 
-For each claim, quote an exact, unique full sentence or line from its block_id
+Every extracted attribute (including education, certifications, employment, projects,
+and skills) must include verbatim evidence spans from its block_id; never omit
+evidence for a stated fact. For employment and projects, include evidence spans
+covering every extracted scored field (title/role, employer, industry, dates,
+work_type, and skill sentences belonging to that same job or project). When details
+for one record span separate or noncontiguous lines (such as a header line, a date
+and work-type line, and action sentences, or when an unrelated line intervenes),
+return multiple separate verbatim EvidenceSpan entries in evidence; never join
+noncontiguous lines or skip intervening lines inside one excerpt.
+
+For each span, quote an exact, unique full sentence or line from its block_id
 that directly supports that specific claim (never a bare repeated token and never
-an excerpt about a different skill or credential). Do not emit duplicate claims
-for the same fact and passage. Use zero-based character offsets. If unsure of an
-exact offset for a unique quote, send 0 for both offsets. Do not infer missing
+an excerpt about a different job, skill, or credential). Do not emit duplicate
+claims for the same fact and passage. Use zero-based character offsets. If unsure of
+an exact offset for a unique quote, send 0 for both offsets. Do not infer missing
 facts or dates. Do not use tools or URLs.
