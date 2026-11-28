@@ -20,7 +20,7 @@ test-e2e: check-compose
 	$(COMPOSE_TEST) --profile test run --build --rm e2e npm run test:e2e -- $(ARGS)
 lint:
 	docker compose run --rm --no-deps api uv run --frozen ruff check .
-	docker compose run --rm --no-deps api uv run --frozen mypy app
+	docker compose run --rm --no-deps api uv run --frozen mypy --show-traceback --no-incremental app
 	docker compose run --rm --no-deps -v "$(CURDIR)/scripts:/workspace/scripts:ro" api python /workspace/scripts/check_boundaries.py
 	docker compose run --rm --no-deps web npm run lint
 	docker compose run --rm --no-deps web npm run typecheck
