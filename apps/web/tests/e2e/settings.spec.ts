@@ -30,7 +30,7 @@ test.describe('settings', () => {
     // The synthetic demo profile is configured explicitly per capability.
     const llm = page.getByRole('form', { name: 'Language model settings' });
     await llm.locator('#llm-provider').selectOption('mock');
-    await llm.locator('#llm-model').fill('synthetic-v1');
+    await llm.getByLabel('Model').fill('synthetic-v1');
     await llm.locator('#llm-hosted').uncheck();
     await llm.getByRole('button', { name: 'Test connection' }).click();
     await expect(llm.getByText('Connection check passed.')).toBeVisible();
@@ -40,7 +40,7 @@ test.describe('settings', () => {
 
     const embedding = page.getByRole('form', { name: 'Embedding model settings' });
     await embedding.locator('#embedding-provider').selectOption('mock');
-    await embedding.locator('#embedding-model').fill('synthetic-v1');
+    await embedding.getByLabel('Model').fill('synthetic-v1');
     await embedding.locator('#embedding-hosted').uncheck();
     await embedding.getByRole('button', { name: 'Save and activate' }).click();
     await expect(embedding.getByText('Settings saved and active.')).toBeVisible();
@@ -64,7 +64,7 @@ test.describe('settings', () => {
     await page.goto('/settings');
     const llm = page.getByRole('form', { name: 'Language model settings' });
     await llm.locator('#llm-provider').selectOption('custom');
-    await llm.locator('#llm-model').fill('synthetic-model');
+    await llm.getByLabel('Model').fill('synthetic-model');
     await llm.locator('#llm-base-url').fill('http://localhost:9/v1');
     await llm.locator('#llm-hosted').uncheck();
     await llm.getByRole('button', { name: 'Test connection' }).click();
@@ -145,7 +145,8 @@ test.describe('settings', () => {
     await page.setViewportSize({ width: 1280, height: 560 });
     await page.goto('/settings#system-health');
     const systemHealth = page.getByRole('region', { name: 'System health', exact: true });
-    const status = systemHealth.getByRole('status');
+    const status = systemHealth.getByRole('status', { name: 'Database status' });
+    const workerStatus = systemHealth.getByRole('status', { name: 'Background worker status' });
     await expect(status).toContainText('Checking connection…');
     await expect(status).not.toHaveClass(/text-danger/);
     releaseFirstHealth();
@@ -159,6 +160,7 @@ test.describe('settings', () => {
     await expect(systemHealth.getByRole('alert')).toHaveCount(0);
     releaseSecondHealth();
     await expect(status).toContainText('Database connected');
+    await expect(workerStatus).toContainText(/Worker active|Worker unavailable/);
     await page.unroute('**/api/v1/health');
 
     // Cold hash scroll brings #system-health into the viewport even after settings mount
@@ -170,6 +172,23 @@ test.describe('settings', () => {
     expect(healthMetrics.top).toBeGreaterThanOrEqual(0);
     expect(healthMetrics.bottom).toBeLessThanOrEqual(560);
 
+    // Worker outage notice renders cleanly alongside database status without colliding
+    await page.route('**/api/v1/health/worker', (route) => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        worker: 'unavailable',
+        last_seen_at: '2026-11-27T12:00:00Z',
+        queued_jobs: 2,
+        oldest_queued_at: '2026-11-27T11:55:00Z',
+        oldest_queued_age_seconds: 300,
+      }),
+    }));
+    await systemHealth.getByRole('button', { name: 'Check connection' }).click();
+    await expect(workerStatus).toContainText('Worker unavailable');
+    await expect(systemHealth.getByRole('status', { name: 'Background worker notice' })).toContainText('2 queued jobs waiting');
+    await page.unroute('**/api/v1/health/worker');
+
     // Cold hash scroll to #embedding-model lands near the top under the sticky bar
     await page.goto('/settings#embedding-model');
     await expect(page.getByRole('region', { name: 'Embedding model', exact: true })).toBeVisible();
@@ -180,7 +199,7 @@ test.describe('settings', () => {
     // 2. Reindex confirmation modal when switching embedding model with an approved profile
     const embedding = page.getByRole('form', { name: 'Embedding model settings' });
     await embedding.locator('#embedding-provider').selectOption('mock');
-    await embedding.locator('#embedding-model').fill('synthetic-v1');
+    await embedding.getByLabel('Model').fill('synthetic-v1');
     await embedding.locator('#embedding-hosted').uncheck();
     await embedding.getByRole('button', { name: 'Save and activate' }).click();
     await expect(embedding.getByText('Settings saved and active.')).toBeVisible();

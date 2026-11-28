@@ -74,6 +74,7 @@ class ProbeResult(BaseModel):
     dimension: int | None = None
     identity: str | None = None
     safe_error: str | None = None
+    scope: Literal["basic_connection", "embeddings"] | None = None
 
 
 def _validate_destination(provider: str, base_url: str | None) -> str | None:
@@ -118,11 +119,20 @@ class ProviderWrite(BaseModel):
             # Consent is bound to one normalized destination; a changed
             # destination always requires explicit consent for it again.
             if not self.destination_consent:
-                raise ValueError("Hosted provider requires destination consent")
+                target = destination or "the hosted destination"
+                raise ValueError(
+                    'Check "I consent to sending this capability\'s prompts to that destination" '
+                    f"to allow requests to {target}."
+                )
             if supplied is None or destination is None:
-                raise ValueError("Hosted destination requires explicit consent")
+                target = destination or "the hosted destination"
+                raise ValueError(
+                    f"Confirm destination consent for {target} before continuing."
+                )
             if supplied.strip().rstrip("/") != destination:
-                raise ValueError("Hosted destination consent must match the destination")
+                raise ValueError(
+                    f"Destination changed to {destination}. Confirm destination consent again."
+                )
         elif self.hosted_consent_destination is not None:
             raise ValueError("Local providers do not accept a hosted consent destination")
         return self

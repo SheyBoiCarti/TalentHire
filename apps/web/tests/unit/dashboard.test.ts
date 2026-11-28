@@ -64,6 +64,7 @@ function makeRankingPage(overrides: Partial<RankingPage> = {}): RankingPage {
       insufficient: 0,
       processing: 0,
       needs_file: 0,
+      extraction_failed: 0,
       awaiting_criteria: 0,
       no_cv: 0,
     },
@@ -110,7 +111,7 @@ describe('projectDashboard', () => {
         {
           vacancyId: 'v1',
           top: makeRankingPage({
-            counts: { ranked: 2, insufficient: 0, processing: 1, needs_file: 1, awaiting_criteria: 0, no_cv: 0 },
+            counts: { ranked: 2, insufficient: 0, processing: 1, needs_file: 1, extraction_failed: 0, awaiting_criteria: 0, no_cv: 0 },
           }),
           shortlistCount: 1,
         },
@@ -128,6 +129,34 @@ describe('projectDashboard', () => {
     ]);
   });
 
+  it('distinguishes extraction_failed attention from needs_file attention (TH-01)', () => {
+    const v1 = makeVacancy({ id: 'v1', active_criteria: makeCriteria('v1', 1, '2026-11-20T12:00:00Z') });
+    const result = projectDashboard(
+      [v1],
+      [
+        {
+          vacancyId: 'v1',
+          top: makeRankingPage({
+            counts: {
+              ranked: 0,
+              insufficient: 0,
+              processing: 0,
+              needs_file: 1,
+              extraction_failed: 2,
+              awaiting_criteria: 0,
+              no_cv: 0,
+            },
+          }),
+          shortlistCount: 0,
+        },
+      ],
+    );
+    expect(result.attention).toEqual([
+      { vacancy: v1, kind: 'needs_file', count: 1 },
+      { vacancy: v1, kind: 'extraction_failed', count: 2 },
+    ]);
+  });
+
   it('scopes totals and attention to open vacancies and excludes closed vacancies', () => {
     const openVac = makeVacancy({ id: 'v1', status: 'open', active_criteria: makeCriteria('v1', 1, '2026-11-20T11:00:00Z') });
     const closedVac = makeVacancy({ id: 'v2', status: 'closed', created_at: '2026-11-22T10:00:00Z' });
@@ -137,14 +166,14 @@ describe('projectDashboard', () => {
         {
           vacancyId: 'v1',
           top: makeRankingPage({
-            counts: { ranked: 1, insufficient: 0, processing: 2, needs_file: 0, awaiting_criteria: 0, no_cv: 0 },
+            counts: { ranked: 1, insufficient: 0, processing: 2, needs_file: 0, extraction_failed: 0, awaiting_criteria: 0, no_cv: 0 },
           }),
           shortlistCount: 3,
         },
         {
           vacancyId: 'v2',
           top: makeRankingPage({
-            counts: { ranked: 9, insufficient: 0, processing: 4, needs_file: 2, awaiting_criteria: 0, no_cv: 0 },
+            counts: { ranked: 9, insufficient: 0, processing: 4, needs_file: 2, extraction_failed: 0, awaiting_criteria: 0, no_cv: 0 },
             applicants: [makeApplicant({ application_id: 'closed-app', score: 99, rank: 1, shortlisted: false })],
           }),
           shortlistCount: 5,

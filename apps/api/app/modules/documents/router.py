@@ -230,6 +230,7 @@ async def upload_documents(
     request: Request,
     upload_service: Annotated[UploadService, Depends(get_upload_service)],
     batch_id: uuid.UUID | None = None,
+    allow_duplicates: bool = False,
 ) -> JSONResponse:
     store = upload_service.store
     if batch_id is not None:
@@ -255,7 +256,14 @@ async def upload_documents(
     if not uploaded_files:
         raise AppError("invalid_request", 422, "No files uploaded")
 
-    batch = await run_in_threadpool(_stage_and_upload, upload_service, vacancy_id, uploaded_files, batch_id)
+    batch = await run_in_threadpool(
+        _stage_and_upload,
+        upload_service,
+        vacancy_id,
+        uploaded_files,
+        batch_id,
+        allow_duplicates,
+    )
     return JSONResponse(status_code=202, content=batch.model_dump(mode="json"))
 
 
@@ -322,6 +330,7 @@ def _stage_and_upload(
     vacancy_id: uuid.UUID,
     uploaded_files: list[SpooledUpload],
     batch_id: uuid.UUID | None = None,
+    allow_duplicates: bool = False,
 ) -> UploadBatch:
     store = upload_service.store
     staged_files: list[StagedFile] = []
@@ -352,7 +361,9 @@ def _stage_and_upload(
                     continue
                 raise
 
-        return upload_service.upload(vacancy_id, staged_files, batch_id)
+        return upload_service.upload(
+            vacancy_id, staged_files, batch_id, allow_duplicates=allow_duplicates
+        )
     finally:
         for uf in uploaded_files:
             try:

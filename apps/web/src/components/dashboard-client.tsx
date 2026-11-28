@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowRight,
   ChevronRight,
   Clock,
@@ -23,6 +24,7 @@ import { vacancyHref } from '@/lib/vacancy-location';
 type SettingsRead = components['schemas']['SettingsRead'];
 type VacancyRead = components['schemas']['VacancyRead'];
 type DemoRead = components['schemas']['DemoRead'];
+type WorkerHealthRead = components['schemas']['WorkerHealthRead'];
 
 export interface DashboardClientProps {
   isDemo?: boolean;
@@ -78,6 +80,12 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
     if (!vacancies.data) return null;
     return projectDashboard(vacancies.data, rankingQuery.data ?? []);
   }, [vacancies.data, rankingQuery.data]);
+  const workerHealth = useQuery({
+    queryKey: ['worker-health'],
+    queryFn: ({ signal }) => request<WorkerHealthRead>('/health/worker', { signal }),
+    enabled: Boolean(projection && (projection.processing ?? 0) > 0),
+    refetchInterval: projection && (projection.processing ?? 0) > 0 ? 5000 : false,
+  });
 
   function renderMetricValue(value: number | null | undefined, loading: boolean) {
     if (loading) {
@@ -142,6 +150,16 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
       {incompleteData && (
         <p role="status" className="feedback feedback-warning mb-4">
           Some ranking metrics are unavailable right now. Showing known items below.
+        </p>
+      )}
+
+      {projection && (projection.processing ?? 0) > 0 && workerHealth.data?.worker === 'unavailable' && (
+        <p role="status" className="feedback feedback-warning mb-4">
+          Background worker is unavailable
+          {workerHealth.data.oldest_queued_age_seconds != null
+            ? ` (oldest queued job waiting ${workerHealth.data.oldest_queued_age_seconds}s)`
+            : ''}
+          . Queued CVs and rankings are retained and will finish automatically once the worker restarts.
         </p>
       )}
 
@@ -221,9 +239,13 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                   <ul className="divide-y divide-border">
                     {projection.attention.map((item) => {
                       const isCriteria = item.kind === 'criteria';
+                      const isExtractionFailed = item.kind === 'extraction_failed';
                       const href = isCriteria
                         ? vacancyHref(item.vacancy.id, { tab: 'criteria' })
-                        : vacancyHref(item.vacancy.id, { tab: 'applicants', filter: 'needs_file' });
+                        : vacancyHref(item.vacancy.id, {
+                            tab: 'applicants',
+                            filter: isExtractionFailed ? 'extraction_failed' : 'needs_file',
+                          });
                       return (
                         <li key={`${item.vacancy.id}:${item.kind}`}>
                           <Link
@@ -233,6 +255,8 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                             <div className="flex min-w-0 items-start gap-3">
                               {isCriteria ? (
                                 <ListChecks className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                              ) : isExtractionFailed ? (
+                                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
                               ) : (
                                 <FileWarning className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
                               )}
@@ -240,9 +264,15 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                                 <p className="text-[13px] font-semibold text-foreground">
                                   {isCriteria
                                     ? 'Criteria not configured'
-                                    : `CVs need attention (${item.count})`}
+                                    : isExtractionFailed
+                                      ? `CV extraction failed (${item.count})`
+                                      : `CVs need attention (${item.count})`}
                                 </p>
-                                <p className="metadata mt-0.5">{item.vacancy.title}</p>
+                                <p className="metadata mt-0.5">
+                                  {isExtractionFailed
+                                    ? `${item.vacancy.title} · Check AI settings or retry`
+                                    : item.vacancy.title}
+                                </p>
                               </div>
                             </div>
                             <ChevronRight className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />

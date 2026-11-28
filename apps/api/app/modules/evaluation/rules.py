@@ -15,6 +15,7 @@ from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.matching import (
     canonical_skill,
     has_work_context,
+    is_first_person_work_citation,
     matched_context_terms,
     matches_certification,
     matches_qualification,
@@ -195,6 +196,11 @@ def _assess_fact(
                 or (
                     a.kind in ("employment", "project")
                     and a.claim_context.claim_type == "self_reported_claim"
+                )
+                or (
+                    a.kind == "skill"
+                    and a.claim_context.claim_type == "self_reported_claim"
+                    and is_first_person_work_citation(skill, a)
                 )
             )
             and has_work_context(skill, a)

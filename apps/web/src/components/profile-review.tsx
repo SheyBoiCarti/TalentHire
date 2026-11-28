@@ -6,6 +6,7 @@ import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
+import { notifyWorkspaceSync } from '@/lib/polling';
 
 type CandidateRead = components['schemas']['CandidateRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
@@ -22,6 +23,7 @@ const EXCLUDED_REASONS: Record<string, string> = {
   ambiguous_claim: 'the claim is ambiguous',
   invalid_source_citation: 'the citation could not be matched to the source',
   missing_evidence: 'no source excerpt was cited',
+  unrelated_evidence: 'the cited excerpt does not support this claim',
   unsupported_facts: 'the claim is missing required facts',
 };
 
@@ -152,6 +154,7 @@ export function ProfileReview({
       setAttributesState(approved.attributes ?? []);
       setAnnouncement('');
       setStatusMessage('Profile approved and made immutable.');
+      notifyWorkspaceSync('profile-approved');
       onProfileUpdated?.(approved);
     } catch (err: unknown) {
       setAnnouncement('');
@@ -174,6 +177,13 @@ export function ProfileReview({
 
   const hasUnsavedName = displayName.trim() !== (profile?.pending_display_name ?? candidate.display_name);
   const hasUnsavedChanges = hasUnsavedConfirmations || hasUnsavedName;
+  const spanUsage = new Map<string, number>();
+  for (const attr of attributesState) {
+    for (const span of attr.evidence ?? []) {
+      const key = `${span.block_id}:${span.start}:${span.end}`;
+      spanUsage.set(key, (spanUsage.get(key) ?? 0) + 1);
+    }
+  }
 
   const previousApprovedId = profile?.base_approved_profile_id ??
     (candidate.approved_profile_version_id !== profile?.id ? candidate.approved_profile_version_id : null);
@@ -322,19 +332,26 @@ export function ProfileReview({
                               Original CV excerpts
                             </span>
                             <ul className="mt-1 grid gap-1">
-                              {attr.evidence.map((span, idx) => (
-                                <li
-                                  key={idx}
-                                  className="border-l-2 border-control px-2 py-1"
-                                >
-                                  <span className="metadata font-mono">
-                                    [{span.block_id} {span.start}:{span.end}]
-                                  </span>{' '}
-                                  <span className="text-foreground">
-                                    &ldquo;{span.excerpt}&rdquo;
-                                  </span>
-                                </li>
-                              ))}
+                              {attr.evidence.map((span, idx) => {
+                                const spanKey = `${span.block_id}:${span.start}:${span.end}`;
+                                const shared = (spanUsage.get(spanKey) ?? 0) > 1;
+                                return (
+                                  <li
+                                    key={idx}
+                                    className="border-l-2 border-control px-2 py-1"
+                                  >
+                                    <span className="metadata font-mono">
+                                      [{span.block_id} {span.start}:{span.end}]
+                                    </span>{' '}
+                                    <span className="text-foreground">
+                                      &ldquo;{span.excerpt}&rdquo;
+                                    </span>
+                                    {shared && (
+                                      <span className="metadata ml-2">(shared excerpt)</span>
+                                    )}
+                                  </li>
+                                );
+                              })}
                             </ul>
                           </div>
                         )}

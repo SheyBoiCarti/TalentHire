@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Shield } from 'lucide-react';
 import type { components } from '@api-types';
@@ -36,7 +36,9 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [consent, setConsent] = useState(state.config?.destination_consent ?? false);
   const [apiKey, setApiKey] = useState('');
   const [messages, setMessages] = useState<{ kind: 'ok' | 'error' | 'conflict'; text: string } | null>(null);
+  const [consentError, setConsentError] = useState<string | null>(null);
   const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
+  const consentInputRef = useRef<HTMLInputElement>(null);
   const [prevRevision, setPrevRevision] = useState(state.revision);
   if (state.revision !== prevRevision) {
     setPrevRevision(state.revision);
@@ -46,6 +48,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     setHosted(state.config?.hosted ?? true);
     setConsent(state.config?.destination_consent ?? false);
     setApiKey('');
+    setConsentError(null);
     setConfirmModalCount(null);
   }
   const destination = providerDestination(provider, baseUrl);
@@ -57,7 +60,30 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     setConsent(false);
     setApiKey('');
     setConfirmModalCount(null);
+    setConsentError(null);
     setMessages(null);
+  }
+
+  function validateHostedConsent(): boolean {
+    if (!hosted) {
+      setConsentError(null);
+      return true;
+    }
+    if (destination === '') {
+      const text = 'Enter a Base URL for this hosted provider before testing or saving.';
+      setConsentError(text);
+      setMessages({ kind: 'error', text });
+      return false;
+    }
+    if (!consent) {
+      const text = `Check "I consent to sending this capability's prompts to that destination" to allow requests to ${destination}.`;
+      setConsentError(text);
+      setMessages({ kind: 'error', text });
+      consentInputRef.current?.focus();
+      return false;
+    }
+    setConsentError(null);
+    return true;
   }
 
   const body = (confirmReindex?: boolean) => ({
@@ -115,7 +141,13 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
     onSuccess: (result) =>
       setMessages(
         result.ok
-          ? { kind: 'ok', text: `Connection check passed${result.dimension ? ` (dimension ${result.dimension})` : ''}.` }
+          ? {
+              kind: 'ok',
+              text:
+                capability === 'llm'
+                  ? 'Connection check passed. Basic connectivity and minimal JSON verified; full CV extraction is verified when processing CVs.'
+                  : `Connection check passed${result.dimension ? ` (dimension ${result.dimension})` : ''}.`,
+            }
           : { kind: 'error', text: `Connection check failed: ${result.safe_error ?? 'unavailable'}.` },
       ),
     onError: (error) =>
@@ -159,12 +191,15 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const busy = save.isPending || test.isPending || clearConfiguration.isPending;
   const label = capability === 'llm' ? 'Language model' : 'Embedding model';
 
+  const modelInputId = `${capability}-model-input`;
+  const consentErrorId = `${capability}-consent-error`;
+
   return (
     <form
       className="grid min-w-0 gap-3"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) save.mutate(false);
+        if (!busy && validateHostedConsent()) save.mutate(false);
       }}
       aria-label={`${label} settings`}
     >
@@ -181,8 +216,8 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         }}>
           {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock' : name}</option>)}
         </select>
-        <label className="field-label" htmlFor={`${capability}-model`}>Model</label>
-        <input id={`${capability}-model`} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
+        <label className="field-label" htmlFor={modelInputId}>Model</label>
+        <input id={modelInputId} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
         {['custom', 'ollama'].includes(provider) && (
           <>
             <label className="field-label" htmlFor={`${capability}-base-url`}>Base URL</label>
@@ -208,8 +243,29 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
               </span>
             </p>
             <label className="check-label" htmlFor={`${capability}-consent`}>
-              <input id={`${capability}-consent`} type="checkbox" disabled={busy} checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I consent to sending this capability&apos;s prompts to that destination
+              <input
+                ref={consentInputRef}
+                id={`${capability}-consent`}
+                type="checkbox"
+                disabled={busy}
+                checked={consent}
+                aria-invalid={consentError ? 'true' : undefined}
+                aria-describedby={consentError ? consentErrorId : undefined}
+                onChange={(e) => {
+                  setConsent(e.target.checked);
+                  if (e.target.checked) {
+                    setConsentError(null);
+                    setMessages(null);
+                  }
+                }}
+              />{' '}
+              I consent to sending this capability&apos;s prompts to that destination
             </label>
+            {consentError && (
+              <p id={consentErrorId} className="text-xs font-medium text-danger">
+                {consentError}
+              </p>
+            )}
           </div>
         )}
         <label className="field-label" htmlFor={`${capability}-api-key`}>API key</label>
@@ -217,7 +273,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         <p className="metadata">Keys are stored on this machine only.</p>
       </div>
       <div className="action-row">
-        <Button type="button" variant="outline" disabled={busy} onClick={() => test.mutate()}>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => { if (validateHostedConsent()) test.mutate(); }}>
           <CheckCircle2 className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
           {test.isPending ? 'Testing…' : 'Test connection'}
         </Button>

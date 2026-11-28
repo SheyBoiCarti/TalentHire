@@ -102,9 +102,10 @@ def probe_llm(
         return ProbeResult(
             ok=isinstance(reply, ProbeReply) and bool(reply.ok),
             identity=result.provenance.endpoint_identity,
+            scope="basic_connection",
         )
     except ProviderError as error:
-        return ProbeResult(ok=False, safe_error=error.code)
+        return ProbeResult(ok=False, safe_error=error.code, scope="basic_connection")
 
 
 def probe_embeddings(
@@ -117,10 +118,13 @@ def probe_embeddings(
         if len(document) != len(query):
             raise ProviderError("invalid_output")
         return ProbeResult(
-            ok=True, dimension=len(document), identity=_embedding_identity(provider_config)
+            ok=True,
+            dimension=len(document),
+            identity=_embedding_identity(provider_config),
+            scope="embeddings",
         )
     except ProviderError as error:
-        return ProbeResult(ok=False, safe_error=error.code)
+        return ProbeResult(ok=False, safe_error=error.code, scope="embeddings")
 
 
 # Module-level so tests can substitute safe fake probes per capability.
@@ -293,13 +297,11 @@ class SettingsService:
         import uuid
         from datetime import UTC, datetime
 
-        from sqlalchemy import func
-
         from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
         from app.jobs.models import Job
-        from app.modules.candidates.profile_models import ProfileVersion
         from app.modules.retrieval.index import compute_embedding_identity
         from app.modules.retrieval.models import EmbeddingGeneration
+        from app.modules.retrieval.reindex import count_eligible_approved_profiles
 
         with self.factory() as session:
             row = session.execute(
@@ -347,15 +349,8 @@ class SettingsService:
                     )
 
                     if is_new_identity:
-                        # Count approved profiles that will be affected by identity switch
-                        approved_count = (
-                            session.scalar(
-                                select(func.count(ProfileVersion.id)).where(
-                                    ProfileVersion.status == "approved"
-                                )
-                            )
-                            or 0
-                        )
+                        # Count eligible current approved profiles affected by identity switch
+                        approved_count = count_eligible_approved_profiles(session)
                         if approved_count > 0 and not confirm_reindex:
                             raise AppError(
                                 "reindex_confirmation_required",
@@ -459,8 +454,8 @@ class SettingsService:
 
         from app.jobs.handlers.reindex import KIND_GENERATION_RECONCILE
         from app.jobs.models import Job
-        from app.modules.candidates.profile_models import ProfileVersion
         from app.modules.retrieval.models import EmbeddingGeneration
+        from app.modules.retrieval.reindex import count_eligible_approved_profiles
 
         with self.factory() as session:
             row = session.execute(
@@ -475,12 +470,7 @@ class SettingsService:
             if current_gen is None:
                 raise AppError("generation_not_found", 404, "Active embedding generation not found")
 
-            approved_count = (
-                session.scalar(
-                    select(func.count(ProfileVersion.id)).where(ProfileVersion.status == "approved")
-                )
-                or 0
-            )
+            approved_count = count_eligible_approved_profiles(session)
             if approved_count > 0 and not confirm_reindex:
                 raise AppError(
                     "reindex_confirmation_required",

@@ -17,7 +17,7 @@ export async function activateLanguageModel(page: Page) {
   await page.goto('/settings');
   const model = page.getByRole('form', { name: 'Language model settings' });
   await model.locator('#llm-provider').selectOption('mock');
-  await model.locator('#llm-model').fill('synthetic-v1');
+  await model.getByLabel('Model').fill('synthetic-v1');
   await model.locator('#llm-hosted').uncheck();
   await model.getByRole('button', { name: 'Save and activate' }).click();
   await expect(model.getByText('Settings saved and active.')).toBeVisible();

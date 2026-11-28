@@ -27,6 +27,7 @@ from app.modules.evaluation.ranking_models import RankingResult, RankingRun
 from app.modules.evaluation.ranking_schemas import (
     MatchDetail,
     MatchDocument,
+    MatchStatus,
     RankedApplicant,
     RankedCriterion,
     RankingCounts,
@@ -41,6 +42,16 @@ from app.modules.vacancies.criteria import Criterion, CriterionSet, WorkEvidence
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 RANKING_BATCH_SIZE = 32
+FILE_ERROR_CODES = frozenset({
+    "encrypted_pdf",
+    "page_limit_exceeded",
+    "empty_document",
+    "character_limit_exceeded",
+    "corrupted_document",
+    "parser_timeout",
+    "parser_failed",
+    "input_too_large",
+})
 
 
 @dataclass
@@ -63,6 +74,8 @@ class RankingInputs:
         if self.job_status in {"queued", "running"}:
             return "processing"
         if self.profile_id is None:
+            if self.error and self.error not in FILE_ERROR_CODES:
+                return "extraction_failed"
             return "needs_file"
         if not active:
             return "awaiting_criteria"
@@ -464,6 +477,7 @@ def get_ranking(
         if (mode != "shortlist" or app.shortlisted)
         and (mode != "top" or app.rank is not None)
         and (mode != "needs_file" or app.state == "needs_file")
+        and (mode != "extraction_failed" or app.state == "extraction_failed")
         and (mode != "insufficient" or app.state == "insufficient")
         and (
             not search or search in app.name.casefold() or search in (app.filename or "").casefold()
@@ -554,4 +568,78 @@ def get_match(session: Session, vacancy_id: UUID, application_id: UUID) -> Match
         )
         if document
         else None,
+    )
+
+
+def get_match_status(session: Session, vacancy_id: UUID, application_id: UUID) -> MatchStatus:
+    """Return lightweight revision and pending-state metadata for MatchDialog conditional refresh."""
+    session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
+    vacancy = _vacancy(session, vacancy_id)
+    row = session.execute(_inputs(vacancy.id).where(Application.id == application_id)).one_or_none()
+    if row is None:
+        raise AppError("not_found", 404, "Application not found")
+    item = RankingInputs(*row)
+    displayed = _published(session, vacancy)
+    _, _, scoring_version = _ranking_configuration(session, vacancy)
+    target = _target(session, vacancy, scoring_version)
+    eval_row = (
+        session.execute(
+            select(RankingResult.profile_id)
+            .where(
+                RankingResult.run_id == displayed.id,
+                RankingResult.application_id == application_id,
+            )
+            .order_by(RankingResult.profile_ordinal.desc())
+            .limit(1)
+        ).one_or_none()
+        if displayed
+        else None
+    )
+    eval_profile_id = eval_row[0] if eval_row else None
+    eval_doc_id = (
+        session.scalar(select(ProfileVersion.document_id).where(ProfileVersion.id == eval_profile_id))
+        if eval_profile_id
+        else item.document_id
+    )
+    target_scored_profile = (
+        session.scalar(
+            select(RankingResult.profile_id)
+            .where(
+                RankingResult.run_id == target.id,
+                RankingResult.application_id == application_id,
+                RankingResult.profile_id == item.profile_id,
+            )
+            .limit(1)
+        )
+        if target and item.profile_id
+        else None
+    )
+    review_count = (
+        session.scalar(
+            select(func.count(ReviewAction.id)).where(ReviewAction.application_id == application_id)
+        )
+        or 0
+    )
+    pending = vacancy.status == "open" and (
+        item.job_status in {"queued", "running"}
+        or (
+            item.profile_id is not None
+            and vacancy.active_criteria_version_id is not None
+            and (
+                target is None
+                or target.published_at is None
+                or target_scored_profile != item.profile_id
+            )
+        )
+    )
+    return MatchStatus(
+        profile_id=eval_profile_id,
+        correction_profile_id=item.profile_id if eval_doc_id == item.document_id else None,
+        criteria_version=_ordinal(session, displayed.criteria_version_id)
+        if eval_profile_id and displayed
+        else None,
+        scoring_version=displayed.scoring_version if eval_profile_id and displayed else None,
+        shortlisted=item.shortlisted,
+        review_count=int(review_count),
+        pending=pending,
     )

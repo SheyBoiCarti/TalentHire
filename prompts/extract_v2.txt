@@ -3,15 +3,18 @@ blocks. Return compact JSON matching the schema. Omit absent optional fields.
 Preserve jobs, date precision, negation and individual or team responsibility.
 Use a display name only when it appears in the source.
 
-Keep employment and projects as work records. Also emit one named skill claim for
-each clearly cited skill use or separate skill listing. Use the skill name itself
-(for example, Python or automated testing). Concrete work by the candidate is
+Keep employment and projects as work records, and populate their skills list with
+every skill explicitly named in that role or project passage (excluding separate
+skills-list sections). Also emit one named skill claim for each clearly cited skill
+use or separate skill listing. Use the skill name itself (for example, Python or
+automated testing). Concrete first-person or individual work by the candidate is
 contextual_evidence with individual responsibility. A skills-list entry is a
 self_reported_claim even when it follows a job. Preserve team and unknown
 responsibility. Never turn these claims into individual contributions.
 
-For each claim, quote an exact, unique source excerpt with its block_id. For skill
-use, quote the work sentence or bullet that shows how the candidate used it.
-Use zero-based character offsets. If unsure of an exact offset for a unique quote,
-send 0 for both offsets. Do not infer missing facts or dates. Do not use tools
-or URLs.
+For each claim, quote an exact, unique full sentence or line from its block_id
+that directly supports that specific claim (never a bare repeated token and never
+an excerpt about a different skill or credential). Do not emit duplicate claims
+for the same fact and passage. Use zero-based character offsets. If unsure of an
+exact offset for a unique quote, send 0 for both offsets. Do not infer missing
+facts or dates. Do not use tools or URLs.

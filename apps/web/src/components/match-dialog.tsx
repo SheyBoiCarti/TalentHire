@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bookmark, Check, ChevronRight, FileText, Info, MessageSquare, X } from 'lucide-react';
@@ -10,8 +10,15 @@ import { citationPage, OriginalCV, type Citation } from '@/components/original-c
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
 import { ApiError, request } from '@/lib/api';
+import {
+  hasMatchStatusChanged,
+  matchStatusRefetchInterval,
+  notifyWorkspaceSync,
+  subscribeWorkspaceSync,
+} from '@/lib/polling';
 
 type MatchDetail = components['schemas']['MatchDetail'];
+type MatchStatus = components['schemas']['MatchStatus'];
 type ReviewRead = components['schemas']['ReviewRead'];
 
 export function scoreText(score: number) {
@@ -72,11 +79,12 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
   const [correcting, setCorrecting] = useState(false);
   const [correctionId, setCorrectionId] = useState<string>();
   const [announcement, setAnnouncement] = useState('');
-  const matchKey = ['match', vacancyId, applicationId];
+  const matchKey = useMemo(() => ['match', vacancyId, applicationId] as const, [vacancyId, applicationId]);
+  const statusKey = useMemo(() => ['match-status', vacancyId, applicationId] as const, [vacancyId, applicationId]);
   const query = useQuery({
     queryKey: matchKey,
     queryFn: ({ signal }) => request<MatchDetail>(`/vacancies/${vacancyId}/applications/${applicationId}/match`, { signal }),
-    refetchInterval: (q) => (q.state.error instanceof ApiError ? false : 2000),
+    refetchInterval: false,
   });
   const reviews = useQuery({
     queryKey: ['reviews', applicationId],
@@ -84,6 +92,33 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
     enabled: query.isSuccess,
   });
   const match = query.data;
+  const hasPendingCorrection = Boolean(correctionId && match?.profile_id !== correctionId);
+  const statusQuery = useQuery({
+    queryKey: statusKey,
+    queryFn: ({ signal }) => request<MatchStatus>(`/vacancies/${vacancyId}/applications/${applicationId}/match/status`, { signal }),
+    enabled: query.isSuccess,
+    refetchIntervalInBackground: false,
+    refetchInterval: (q) =>
+      matchStatusRefetchInterval(
+        q.state.data,
+        hasPendingCorrection,
+        q.state.error instanceof ApiError || query.error instanceof ApiError,
+      ),
+  });
+  const statusData = statusQuery.data;
+  const reviewCount = reviews.data?.length;
+  useEffect(() => {
+    if (hasMatchStatusChanged(match, reviewCount, statusData)) {
+      void client.invalidateQueries({ queryKey: matchKey });
+      void client.invalidateQueries({ queryKey: ['reviews', applicationId] });
+      void client.invalidateQueries({ queryKey: ['ranking', vacancyId] });
+    }
+  }, [applicationId, client, match, matchKey, reviewCount, statusData, vacancyId]);
+  useEffect(() => {
+    return subscribeWorkspaceSync(() => {
+      void client.invalidateQueries({ queryKey: statusKey });
+    });
+  }, [client, statusKey]);
   const breakdownId = `${id}-breakdown`;
   const cvId = `${id}-cv`;
   const cvTab = `${id}-cv-tab`;
@@ -108,8 +143,10 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
 
   function refresh() {
     void client.invalidateQueries({ queryKey: matchKey });
+    void client.invalidateQueries({ queryKey: statusKey });
     void client.invalidateQueries({ queryKey: ['ranking', vacancyId] });
     void client.invalidateQueries({ queryKey: ['reviews', applicationId] });
+    notifyWorkspaceSync('match-updated');
   }
 
   return (
@@ -197,6 +234,11 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
                       </div>
                       <p className="text-secondary">{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {assessmentStates[criterion.state]}</p>
                       <p>{criterion.reason}</p>
+                      {Array.isArray(criterion.facts?.unresolved_alternatives) && criterion.facts.unresolved_alternatives.length > 0 && (
+                        <p className="metadata">
+                          Unresolved alternatives: {(criterion.facts.unresolved_alternatives as string[]).join(', ')}
+                        </p>
+                      )}
                       {criterion.reason_code === 'semantic_only' && (
                         <p className="feedback feedback-warning inline-flex items-center gap-2">
                           <Info className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />

@@ -133,6 +133,5 @@ class SuggestionService:
             run.draft = draft.model_dump(mode="json")
             run.review_edited = True
             run.updated_at = utcnow()
-            result = self._read(run)
             session.commit()
-            return result
+            return self._read(run)

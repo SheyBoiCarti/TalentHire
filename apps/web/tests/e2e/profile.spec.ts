@@ -29,7 +29,7 @@ test.describe('profile review and approval flow', () => {
     await page.goto('/settings');
     const llm = page.getByRole('form', { name: 'Language model settings' });
     await llm.locator('#llm-provider').selectOption('mock');
-    await llm.locator('#llm-model').fill('synthetic-v1');
+    await llm.getByLabel('Model').fill('synthetic-v1');
     await llm.locator('#llm-hosted').uncheck();
     await llm.getByRole('button', { name: 'Save and activate' }).click();
     await expect(llm.getByText('Settings saved and active.')).toBeVisible();

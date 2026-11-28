@@ -92,6 +92,7 @@ class ProposedCriterion(BaseModel):
             cfg = data.get("evaluation_config")
             target_cls = STRATEGY_CONFIG_MAP.get(strategy)
             if target_cls and isinstance(cfg, dict):
+                data = dict(data)
                 cfg_copy = dict(cfg)
                 if issubclass(target_cls, DurationConfig):
                     if "duration_policy_version" not in cfg_copy:

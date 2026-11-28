@@ -128,9 +128,10 @@ def _vacancy(client, title="Software engineer"):
     return client.post("/api/v1/vacancies", json={"title": title}).json()["id"]
 
 
-def _upload(client, vacancy, files):
+def _upload(client, vacancy, files, *, allow_duplicates: bool = False):
     response = client.post(
         f"/api/v1/vacancies/{vacancy}/uploads",
+        params={"allow_duplicates": "true"} if allow_duplicates else None,
         files=[("files", (name, content, "application/pdf")) for name, content in files],
     )
     assert response.status_code == 202, response.text
@@ -221,6 +222,7 @@ def test_full_pool_1000_cvs_with_best_matches_in_final_batch(client, db_factory)
                 )
                 for index in range(50)
             ],
+            allow_duplicates=True,
         )
         assert len(receipts) == 50 and all(r["status"] == "accepted" for r in receipts)
     # The production loop pairs extraction claims with periodic bounded ranking work.
@@ -285,6 +287,7 @@ def test_ranking_breakdowns_recovery_and_history(client, db_factory):
         "insufficient": 1,
         "processing": 0,
         "needs_file": 2,
+        "extraction_failed": 0,
         "awaiting_criteria": 0,
         "no_cv": 0,
     }
