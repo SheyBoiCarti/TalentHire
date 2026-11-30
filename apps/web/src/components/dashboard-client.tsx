@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,12 +22,14 @@ import { WorkspacePage } from '@/components/workspace-page';
 import { WorkspaceScore, WorkspaceStatus } from '@/components/workspace-ui';
 import { ApiError, request, requestAll } from '@/lib/api';
 import { loadDashboardRanking, loadVacancyApplicantCounts, projectDashboard } from '@/lib/dashboard';
+import { formatDisplayDate, formatShortDisplayDate } from '@/lib/format';
 import { vacancyHref } from '@/lib/vacancy-location';
 
 type SettingsRead = components['schemas']['SettingsRead'];
 type VacancyRead = components['schemas']['VacancyRead'];
 type DemoRead = components['schemas']['DemoRead'];
 type WorkerHealthRead = components['schemas']['WorkerHealthRead'];
+type RankingPage = components['schemas']['RankingPage'];
 
 export interface DashboardClientProps {
   isDemo?: boolean;
@@ -69,12 +71,22 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
   });
 
   const showDemo = settings.data?.llm.supported_providers.includes('mock') ?? isDemo;
+  const demoFixture = useQuery({
+    queryKey: ['software-engineer-demo'],
+    queryFn: () => request<DemoRead>('/demo/software-engineer'),
+    enabled: showDemo,
+    retry: false,
+  });
+  const demoVacancyExists = Boolean(
+    demoFixture.data && vacancies.data?.some((vacancy) => vacancy.id === demoFixture.data.vacancy_id),
+  );
+
   const demo = useMutation({
     mutationFn: () => request<DemoRead>('/demo/software-engineer', { method: 'POST' }),
     onSuccess: (fixture) => {
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
       void queryClient.invalidateQueries({ queryKey: ['settings'] });
-      router.push(`/vacancies/${fixture.vacancy_id}`);
+      router.push(vacancyHref(fixture.vacancy_id, { tab: 'overview' }));
     },
   });
 
@@ -91,6 +103,31 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
     if (!vacancies.data) return null;
     return projectDashboard(vacancies.data, rankingQuery.data ?? []);
   }, [vacancies.data, rankingQuery.data]);
+
+  const singleNoCvVacancyIds = useMemo(
+    () =>
+      (projection?.attention ?? [])
+        .filter((item) => item.kind === 'no_cv' && item.count === 1)
+        .map((item) => item.vacancy.id),
+    [projection?.attention],
+  );
+  const noCvNamesQueries = useQueries({
+    queries: singleNoCvVacancyIds.map((vacancyId) => ({
+      queryKey: ['dashboard-no-cv-name', vacancyId],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        request<RankingPage>(`/vacancies/${vacancyId}/ranking?mode=all&limit=50`, { signal }),
+      select: (page: RankingPage) => page.applicants.find((applicant) => applicant.state === 'no_cv')?.name ?? null,
+    })),
+  });
+  const noCvNameByVacancy = useMemo(() => {
+    const map = new Map<string, string>();
+    singleNoCvVacancyIds.forEach((id, idx) => {
+      const candidateName = noCvNamesQueries[idx]?.data;
+      if (candidateName) map.set(id, candidateName);
+    });
+    return map;
+  }, [noCvNamesQueries, singleNoCvVacancyIds]);
+
   const workerHealth = useQuery({
     queryKey: ['worker-health'],
     queryFn: ({ signal }) => request<WorkerHealthRead>('/health/worker', { signal }),
@@ -110,6 +147,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
     { label: 'Shortlisted', value: projection?.shortlisted, loading: rankingLoading, detail: 'Across open vacancies' },
   ];
 
+  const attentionCount = projection ? projection.attention.length + projection.ready.length : 0;
   const refreshing = vacancies.isFetching || rankingQuery.isFetching || applicantCounts.isFetching;
   const incompleteData =
     Boolean(projection) &&
@@ -206,7 +244,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
               <section aria-labelledby="needs-attention-heading">
                 <div className="section-header">
                   <h2 id="needs-attention-heading">Needs attention</h2>
-                  {projection && <span className="metadata">{projection.attention.length + projection.ready.length} items</span>}
+                  {projection && <span className="metadata">{attentionCount} {attentionCount === 1 ? 'item' : 'items'}</span>}
                 </div>
                 {vacancies.isPending ? (
                   <p role="status" className="metadata">Loading attention items…</p>
@@ -218,16 +256,22 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                       const needsCv = item.kind === 'no_cv';
                       const href = isCriteria
                         ? vacancyHref(item.vacancy.id, { tab: 'criteria' })
-                        : vacancyHref(item.vacancy.id, { tab: 'applicants', filter: needsCv ? 'all' : isExtractionFailed ? 'extraction_failed' : 'needs_file' });
+                        : vacancyHref(item.vacancy.id, { tab: 'applicants', filter: needsCv ? 'no_cv' : isExtractionFailed ? 'extraction_failed' : 'needs_file' });
                       const Icon = isCriteria ? ListChecks : isExtractionFailed ? AlertTriangle : FileWarning;
+                      const noCvCandidate = needsCv ? noCvNameByVacancy.get(item.vacancy.id) : undefined;
+                      const subtitle = isExtractionFailed
+                        ? `${item.vacancy.title} · Check AI settings or retry`
+                        : noCvCandidate
+                          ? `${noCvCandidate} · ${item.vacancy.title}`
+                          : item.vacancy.title;
                       return (
                         <Link key={`${item.vacancy.id}:${item.kind}`} href={href} className="workspace-task hover:bg-hover">
                           <span className="workspace-task-icon"><Icon className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></span>
                           <span>
                             <strong>{isCriteria ? 'Criteria not configured' : isExtractionFailed ? `CV extraction failed (${item.count})` : needsCv ? item.count === 1 ? 'Candidate needs a CV' : `${item.count} candidates need CVs` : `CVs need attention (${item.count})`}</strong>
-                            <span className="metadata block">{isExtractionFailed ? `${item.vacancy.title} · Check AI settings or retry` : item.vacancy.title}</span>
+                            <span className="metadata block">{subtitle}</span>
                           </span>
-                          <span className="inline-flex items-center gap-1.5">Review <ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></span>
+                          <span className="inline-flex items-center justify-end gap-2">Review <ChevronRight className="size-[17px] shrink-0" strokeWidth={1.6} aria-hidden="true" /></span>
                         </Link>
                       );
                     })}
@@ -241,15 +285,15 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                             className="workspace-task hover:bg-hover">
                             <span className="workspace-task-icon"><Users className="size-[17px] text-primary" strokeWidth={1.6} aria-hidden="true" /></span>
                             <span><strong>{applicant.name}</strong><span className="metadata block">{vacancy.title} · Ready for review</span></span>
-                            <span className="flex items-center gap-2">
+                            <span className="inline-flex items-center justify-end gap-2">
                               <WorkspaceScore score={applicant.score ?? 0}>{applicant.score}/100</WorkspaceScore>
                               <ChevronRight className="size-[17px] shrink-0" strokeWidth={1.6} aria-hidden="true" />
                             </span>
                           </Link>
                         ))
-                      ) : (
+                      ) : projection && projection.attention.length === 0 ? (
                         <p className="metadata py-3">No unshortlisted top matches are ready for review.</p>
-                      )}
+                      ) : null}
                     </section>
                   </div>
                 )}
@@ -269,9 +313,17 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                       {vacancies.data?.filter((vacancy) => vacancy.status === 'open').map((vacancy) => {
                         const href = vacancyHref(vacancy.id, { tab: 'overview' });
                         return (
-                          <tr key={vacancy.id}>
-                            <td><Link href={href} className="font-semibold hover:text-primary">{vacancy.title}</Link><p className="metadata mt-1">Opened {new Date(vacancy.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p></td>
-                            <td className="tabular-nums"><span className="cell-label">Applicants</span>{applicantCounts.data?.[vacancy.id] ?? (applicantCounts.isPending ? '…' : '—')}</td>
+                          <tr
+                            key={vacancy.id}
+                            className="cursor-pointer"
+                            onClick={(event) => {
+                              const target = event.target as HTMLElement;
+                              if (target.closest('a, button')) return;
+                              router.push(href);
+                            }}
+                          >
+                            <td><Link href={href} className="font-semibold hover:text-primary">{vacancy.title}</Link><p className="metadata mt-1">Opened {formatDisplayDate(vacancy.created_at)}</p></td>
+                            <td className="tabular-nums"><span className="cell-label">Applicants </span>{applicantCounts.data?.[vacancy.id] ?? (applicantCounts.isPending ? '…' : '—')}</td>
                             <td><WorkspaceStatus tone={vacancy.active_criteria ? 'good' : 'warning'}>{vacancy.active_criteria ? `Version ${vacancy.active_criteria.ordinal} active` : 'Criteria needed'}</WorkspaceStatus></td>
                             <td><Link href={href} aria-label={`Open ${vacancy.title}`}><ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></Link></td>
                           </tr>
@@ -306,7 +358,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
                             <span className="metadata block">{vacancy.title}</span>
                           </span>
                           <time className="shrink-0 text-[11px] text-secondary" dateTime={at}>
-                            {new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                            {formatShortDisplayDate(at)}
                           </time>
                         </Link>
                       );
@@ -341,10 +393,13 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="synthetic-demo-heading">Synthetic demo</h2>
-              <p className="metadata mt-0.5">Load the bundled Software Engineer role and sample CVs for local testing.</p>
+              <p className="metadata mt-0.5">
+                {demoVacancyExists
+                  ? 'The Software Engineer demo role is in this workspace. Open it to activate criteria or upload bundled sample CVs from Applicants.'
+                  : 'Create the bundled Software Engineer role and criteria draft, then download or upload bundled sample CVs from Applicants.'}
+              </p>
             </div>
             <div className="action-row">
-              <span data-testid="demo-mode-badge" className="text-xs font-medium text-secondary">Synthetic demo</span>
               <Button variant="outline" disabled={demo.isPending} onClick={() => demo.mutate()}>
                 {demo.isPending ? 'Opening demo…' : 'Open Software Engineer demo'}
               </Button>

@@ -49,11 +49,11 @@ function passageRects(excerpt: string, layer: TextLayer, container: HTMLElement)
   return rects;
 }
 
-function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
+function PdfPreview({ url, page, excerpt, onLoadedPages, onUnavailable }: {
   url: string;
   page: number;
   excerpt: string | undefined;
-  onPage: (page: number) => void;
+  onLoadedPages: (numPages: number) => void;
   onUnavailable: () => void;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
@@ -86,7 +86,10 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
         task = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
         task.onPassword = () => onUnavailable();
         const source = await task.promise;
-        if (!controller.signal.aborted) setPdf(source);
+        if (!controller.signal.aborted) {
+          setPdf(source);
+          onLoadedPages(source.numPages);
+        }
       } catch {
         if (!controller.signal.aborted) onUnavailable();
       }
@@ -95,7 +98,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
       controller.abort();
       void task?.destroy().catch(() => undefined);
     };
-  }, [url, onUnavailable]);
+  }, [url, onLoadedPages, onUnavailable]);
 
   useEffect(() => {
     const container = stage.current;
@@ -143,19 +146,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
 
   return (
     <div ref={panel} className="grid min-w-0 gap-3">
-      {pdf ? (
-        <nav aria-label="CV pages" className="flex flex-wrap items-center gap-2 text-sm">
-          <Button type="button" variant="outline" size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-            <ChevronLeft className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            Previous page
-          </Button>
-          <span aria-live="polite" className="tabular-nums">Page {page} of {pdf.numPages}</span>
-          <Button type="button" variant="outline" size="sm" disabled={page >= pdf.numPages} onClick={() => onPage(page + 1)}>
-            Next page
-            <ChevronRight className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-          </Button>
-        </nav>
-      ) : <p role="status" className="text-sm">Loading original PDF…</p>}
+      {!pdf && <p role="status" className="text-sm">Loading original PDF…</p>}
       <div ref={stage} className="cv-pdf-page relative mx-auto max-w-full overflow-hidden rounded-sm" aria-label={`Original PDF page ${page}`}>
         <canvas ref={canvas} aria-hidden="true" className="block h-full w-full" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
@@ -197,6 +188,7 @@ export function OriginalCV({ document, page, citation, onPage }: {
   onPage: (page: number) => void;
 }) {
   const [unavailable, setUnavailable] = useState(false);
+  const [numPages, setNumPages] = useState<number>();
   const fallback = useCallback(() => setUnavailable(true), []);
   const url = `/api/v1/documents/${document.id}/content`;
   const pdf = document.media_type === 'application/pdf';
@@ -207,15 +199,44 @@ export function OriginalCV({ document, page, citation, onPage }: {
           <FileText className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
           <span>{document.filename}</span>
         </span>
-        <a className="row-action text-link inline-flex items-center gap-1.5 font-medium" href={url} download>
-          <Download className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-          Download CV
-        </a>
+        <div className="flex flex-wrap items-center gap-3">
+          {pdf && !unavailable && numPages && (
+            <nav aria-label="CV pages" className="flex items-center gap-1 text-xs text-secondary">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Previous page"
+                title="Previous page"
+                disabled={page <= 1}
+                onClick={() => onPage(page - 1)}
+              >
+                <ChevronLeft className="size-3.5 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              </Button>
+              <span aria-live="polite" className="tabular-nums">Page {page} of {numPages}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Next page"
+                title="Next page"
+                disabled={page >= numPages}
+                onClick={() => onPage(page + 1)}
+              >
+                <ChevronRight className="size-3.5 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              </Button>
+            </nav>
+          )}
+          <a className="row-action text-link inline-flex items-center gap-1.5 font-medium" href={url} download>
+            <Download className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            Download CV
+          </a>
+        </div>
       </div>
       <div className="document-body grid gap-3">
         {pdf && !unavailable ? (
           <PdfPreview
-            url={url} page={page} onPage={onPage} onUnavailable={fallback}
+            url={url} page={page} onLoadedPages={setNumPages} onUnavailable={fallback}
             excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
           />
         ) : (

@@ -8,6 +8,7 @@ import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { WorkspaceStatus } from '@/components/workspace-ui';
 import { ApiError, request } from '@/lib/api';
+import { formatDisplayDateTime, formatSourceSpan } from '@/lib/format';
 import { notifyWorkspaceSync } from '@/lib/polling';
 
 type CandidateRead = components['schemas']['CandidateRead'];
@@ -39,6 +40,36 @@ const KINDS: Array<ReviewedAttributeRead['kind']> = [
   'project',
   'achievement',
 ];
+
+function formatFactLabel(key: string): string {
+  const spaced = key.replaceAll('_', ' ').trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key;
+}
+
+function formatFactValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  }
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => formatFactValue(item))
+      .filter((item): item is string => item !== null);
+    return items.length > 0 ? items.join(', ') : null;
+  }
+  if (typeof value === 'object') {
+    if ('value' in value && (typeof value.value === 'string' || typeof value.value === 'number')) {
+      const text = String(value.value).trim();
+      return text === '' ? null : text;
+    }
+    const serialized = JSON.stringify(value);
+    return serialized && serialized !== '{}' ? serialized : null;
+  }
+  return String(value);
+}
 
 export function ProfileReview({
   candidate,
@@ -219,7 +250,7 @@ export function ProfileReview({
             {[profile, previousApproved.data].flatMap((version) => version ? [version] : []).map((version) => (
               <li className="border-b border-border pb-2 last:border-b-0" key={version.id}>
                 <p><strong>Version {version.ordinal}</strong> · {version.status === 'approved' ? 'Approved' : 'Draft'}</p>
-                <time className="metadata" dateTime={version.created_at}>{new Date(version.created_at).toLocaleString()}</time>
+                <time className="metadata" dateTime={version.created_at}>{formatDisplayDateTime(version.created_at)}</time>
                 {typeof version.provenance.correction_reason === 'string' && (
                   <p className="text-secondary">Correction reason · {version.provenance.correction_reason}</p>
                 )}
@@ -285,6 +316,59 @@ export function ProfileReview({
       </section>
 
       {profile && (
+        <section className="grid gap-2 border-b border-border pb-4">
+          <h3>Save profile review</h3>
+          <p className="metadata">Confirm facts you can verify against the original CV and save your changes as a draft.</p>
+
+          <form aria-label="Save profile review" onSubmit={handleCorrect} className="grid gap-3">
+            <div className="grid gap-1">
+              <label htmlFor="display-name-input" className="field-label">
+                Candidate display name
+              </label>
+              <input
+                id="display-name-input"
+                type="text"
+                maxLength={200}
+                value={displayName}
+                disabled={isCorrecting || isApproving}
+                onChange={(e) => setDisplayName(e.target.value)}
+                className="field"
+                placeholder="Candidate display name"
+              />
+            </div>
+
+            <div className="grid gap-1">
+              <label htmlFor="correction-reason" className="field-label">
+                Reason for correction <span className="text-danger">*</span>
+              </label>
+              <textarea
+                id="correction-reason"
+                required
+                rows={2}
+                minLength={1}
+                maxLength={2000}
+                value={reason}
+                disabled={isCorrecting || isApproving}
+                onChange={(e) => setReason(e.target.value)}
+                className="field"
+                placeholder="Describe the verified updates or confirmations"
+              />
+            </div>
+
+            <div>
+              <Button
+                type="submit"
+                disabled={isCorrecting || isApproving || reason.trim() === ''}
+                data-testid="submit-correction-button"
+              >
+                {isCorrecting ? 'Creating Draft…' : 'Save Review as Draft'}
+              </Button>
+            </div>
+          </form>
+        </section>
+      )}
+
+      {profile && (
         <section className="grid gap-3">
           <h3>Extracted CV facts</h3>
 
@@ -305,6 +389,11 @@ export function ProfileReview({
                       (attr.facts.title as string | undefined) ||
                       (attr.facts.institution as string | undefined) ||
                       JSON.stringify(attr.facts);
+
+                    const factEntries = Object.entries(attr.facts)
+                      .filter(([k]) => k !== 'name' && k !== 'title' && k !== 'institution')
+                      .map(([k, v]) => [formatFactLabel(k), formatFactValue(v)] as const)
+                      .filter((entry): entry is readonly [string, string] => entry[1] !== null);
 
                     return (
                       <div
@@ -349,19 +438,17 @@ export function ProfileReview({
                           </div>
                         </div>
 
-                        {/* Facts details */}
-                        <div className="metadata mt-1">
-                          {Object.entries(attr.facts)
-                            .filter(([k]) => k !== 'name' && k !== 'title' && k !== 'institution')
-                            .map(([k, v]) => (
-                              <span key={k} className="mr-3">
-                                <span className="font-medium text-secondary">{k}:</span>{' '}
-                                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+                        {factEntries.length > 0 && (
+                          <div className="metadata mt-1">
+                            {factEntries.map(([label, val]) => (
+                              <span key={label} className="mr-3">
+                                <span className="font-medium text-secondary">{label}:</span>{' '}
+                                {val}
                               </span>
                             ))}
-                        </div>
+                          </div>
+                        )}
 
-                        {/* Source Evidence Citations (Rendered as text nodes, never innerHTML) */}
                         {attr.evidence && attr.evidence.length > 0 && (
                           <div className="mt-2 border-t border-border pt-2">
                             <span className="text-xs font-medium text-secondary">
@@ -376,8 +463,8 @@ export function ProfileReview({
                                     key={idx}
                                     className="border-l-2 border-control px-2 py-1"
                                   >
-                                    <span className="metadata font-mono">
-                                      [{span.block_id} {span.start}:{span.end}]
+                                    <span className="metadata font-medium text-secondary">
+                                      {formatSourceSpan(span.block_id)}
                                     </span>{' '}
                                     <span className="text-foreground">
                                       &ldquo;{span.excerpt}&rdquo;
@@ -398,58 +485,6 @@ export function ProfileReview({
               </div>
             );
           })}
-        </section>
-      )}
-
-      {profile && (
-        <section className="grid gap-2 border-t border-border pt-3">
-          <h3>Save profile review</h3>
-          <p className="metadata">Confirm facts you can verify against the original CV and save your changes as a draft.</p>
-
-          <form aria-label="Save profile review" onSubmit={handleCorrect} className="grid gap-3">
-            <div className="grid gap-1">
-              <label htmlFor="display-name-input" className="field-label">
-                Candidate display name
-              </label>
-              <input
-                id="display-name-input"
-                type="text"
-                maxLength={200}
-                value={displayName}
-                disabled={isCorrecting || isApproving}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="field"
-                placeholder="Candidate display name"
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <label htmlFor="correction-reason" className="field-label">
-                Reason for correction <span className="text-danger">*</span>
-              </label>
-              <textarea
-                id="correction-reason"
-                required
-                rows={3}
-                minLength={1}
-                maxLength={2000}
-                value={reason}
-                disabled={isCorrecting || isApproving}
-                onChange={(e) => setReason(e.target.value)}
-                className="field"
-              />
-            </div>
-
-            <div>
-              <Button
-                type="submit"
-                disabled={isCorrecting || isApproving || reason.trim() === ''}
-                data-testid="submit-correction-button"
-              >
-                {isCorrecting ? 'Creating Draft…' : 'Save Review as Draft'}
-              </Button>
-            </div>
-          </form>
         </section>
       )}
       {historyContainer ? createPortal(history, historyContainer) : history}

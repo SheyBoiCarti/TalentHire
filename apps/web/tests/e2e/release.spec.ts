@@ -88,6 +88,7 @@ test.describe('local release boundary and manual recruiting', () => {
   test('pure manual recruiting operates end-to-end without any AI configuration', async ({ page }) => {
     const title = `Manual Release Role ${Date.now()}`;
     await createVacancy(page, title, 'Manual review role with no AI.');
+    await page.getByRole('tab', { name: 'Applicants' }).click();
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
     const upload = page.getByRole('dialog', { name: 'Upload CVs' });
     await expect(upload.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();

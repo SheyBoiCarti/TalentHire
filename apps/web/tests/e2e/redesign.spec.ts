@@ -159,6 +159,7 @@ test('vacancy creation opens on demand, searches, filters, and restores focus to
 
 test('vacancy editing keeps overview and criteria in their own regions', async ({ page }) => {
   await createVacancy(page, `Vacancy setup ${Date.now()}`, 'Original description');
+  await page.getByRole('tab', { name: 'Applicants' }).click();
   await expect(page.getByRole('button', { name: 'Upload CVs', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add a candidate manually', exact: true })).toBeVisible();
   await expect(page.getByRole('dialog', { name: 'Upload CVs' })).toHaveCount(0);
@@ -180,9 +181,11 @@ test('vacancy editing keeps overview and criteria in their own regions', async (
   await expect(form.getByLabel('Description', { exact: true })).toHaveValue('Revised description');
   await form.getByRole('button', { name: 'Save description' }).click();
   await expect(form.getByText('Vacancy saved.')).toBeVisible();
-  page.once('dialog', (dialog) => dialog.accept());
   await form.getByRole('button', { name: 'Close vacancy' }).click();
-  await expect(form.getByText('Vacancy closed.')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Close vacancy?' }).getByRole('button', { name: 'Confirm close vacancy' }).click();
+  await expect(page.getByText('Vacancy closed.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Edit vacancy' })).toHaveCount(0);
+  await edit.click();
   await form.getByRole('button', { name: 'Reopen vacancy' }).click();
   await expect(form.getByText('Vacancy reopened.')).toBeVisible();
 });
@@ -201,7 +204,7 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   await clearSettings(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open Software Engineer demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true, level: 1 })).toBeVisible();
   const vacancy = new URL(page.url()).pathname;
 
   await page.getByRole('tab', { name: 'Criteria' }).click();
@@ -214,7 +217,7 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
 
   await page.getByRole('tab', { name: 'Applicants' }).click();
   const table = page.getByRole('table', { name: 'Applicant matches' });
-  const mira = table.getByRole('button', { name: 'Mira Chen', exact: true });
+  const mira = table.getByRole('button', { name: 'Review Mira Chen', exact: true });
   await expect(page.getByRole('status', { name: 'CV processing counts' })).toBeVisible();
   if (!(await mira.isVisible())) {
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
@@ -233,21 +236,51 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
     await expect(upload).toHaveCount(0);
   }
   await expect(mira).toBeVisible({ timeout: 30_000 });
-  await expect(table.getByRole('button', { name: 'Noah Patel', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(table.getByRole('button', { name: 'Review Noah Patel', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(table.getByRole('link', { name: 'Mira Chen', exact: true })).toBeVisible();
+  await expect(table.getByRole('columnheader', { name: 'Criteria met' })).toBeVisible();
+  await expect(table.locator('tbody tr').first()).toContainText('3 / 3');
+
+  // Manual intake filters out already-attached candidates and Needs a CV segment shows Add CV
+  await page.getByRole('button', { name: 'Add a candidate manually', exact: true }).click();
+  const intake = page.getByRole('dialog', { name: 'Add a candidate manually' });
+  await expect(intake.getByRole('option', { name: 'Mira Chen', exact: true })).toHaveCount(0);
+  await intake.getByLabel('New candidate name').fill('Jordan Blake');
+  await intake.getByRole('button', { name: 'Create and attach' }).click();
+  await expect(intake.getByText('Candidate created and attached to this vacancy.')).toBeVisible();
+  await intake.getByRole('button', { name: 'Close', exact: true }).click();
+  await page.getByRole('button', { name: 'Needs a CV', exact: true }).click();
+  const jordanRow = table.getByRole('row').filter({ hasText: 'Jordan Blake' });
+  await expect(jordanRow.getByRole('button', { name: 'Add CV for Jordan Blake' })).toBeVisible();
+  await page.getByRole('button', { name: 'Top matches', exact: true }).click();
+
+  // Unshortlisted Match Review shows Ready for review, pre-selects first criterion, and humanizes details
+  await table.getByRole('button', { name: 'Review Noah Patel', exact: true }).click();
+  const noahMatch = page.getByRole('dialog', { name: 'Noah Patel' });
+  await expect(noahMatch.getByText('Ready for review', { exact: true })).toBeVisible();
+  await expect(noahMatch.locator('.match-evidence-item[data-selected="true"]')).toHaveCount(1);
+  await noahMatch.getByText('Evaluation details', { exact: true }).first().click();
+  await expect(noahMatch.getByText('rules_v5')).toHaveCount(0);
+  await noahMatch.getByRole('button', { name: 'Close' }).click();
 
   await mira.click();
+  await expect(page).toHaveURL(/tab=applicants&application=/);
   const match = page.getByRole('dialog', { name: 'Mira Chen' });
   await expect(match.getByRole('heading', { name: 'Match breakdown' })).toBeVisible();
   const shortlist = match.getByRole('button', { name: 'Shortlist', exact: true });
   if (await shortlist.isVisible()) {
     await shortlist.click();
-    await match.getByLabel('Reason for changing the shortlist').fill('Relevant backend work.');
-    await match.getByRole('button', { name: 'Confirm shortlist' }).click();
+    const shortlistDialog = page.getByRole('dialog', { name: 'Shortlist candidate' });
+    await shortlistDialog.getByLabel('Reason for changing the shortlist').fill('Relevant backend work.');
+    await shortlistDialog.getByRole('button', { name: 'Confirm shortlist' }).click();
     await expect(match.getByRole('button', { name: 'Shortlisted', exact: true })).toBeVisible();
   }
   await match.getByRole('button', { name: 'Close' }).click();
-  const row = table.getByRole('row').filter({ has: page.getByRole('button', { name: 'Mira Chen', exact: true }) });
+  const row = table.getByRole('row').filter({ has: page.getByRole('link', { name: 'Mira Chen', exact: true }) });
+  const rowHeightBefore = (await row.boundingBox())?.height ?? 0;
   await row.getByLabel('Applicant actions', { exact: true }).click();
+  const rowHeightAfter = (await row.boundingBox())?.height ?? 0;
+  expect(rowHeightAfter).toBeLessThanOrEqual(rowHeightBefore + 4);
   const profile = (await row.getByRole('link', { name: 'Candidate profile' }).getAttribute('href'))!;
   await row.getByLabel('Applicant actions', { exact: true }).click();
 
@@ -266,12 +299,20 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
       await expect(page.getByRole('region', { name: 'Recent activity' })).toBeVisible();
     }
     if (name === 'vacancies') await expect(page.getByRole('table', { name: 'Vacancy list' })).toBeVisible();
-    if (name === 'settings') await expect(page.getByRole('region', { name: 'Embedding model' })).toBeVisible();
-    if (name === 'candidate-profile') await expect(page.getByRole('region', { name: 'Profile review' }).getByText('Extracted CV facts')).toBeVisible();
+    if (name === 'settings') {
+      await expect(page.getByRole('region', { name: 'Embedding model' })).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'System health' })).toHaveAttribute('aria-current', 'location');
+      await page.evaluate(() => window.scrollTo(0, 0));
+    }
+    if (name === 'candidate-profile') {
+      await expect(page.getByRole('region', { name: 'Profile review' }).getByText('Extracted CV facts')).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Linked vacancies', exact: true })).toContainText('Shortlisted');
+    }
     await captureAtBreakpoints(page, name);
   }
 
-  await page.goto(vacancy);
+  await page.goto(`${vacancy}?tab=applicants`);
   await expect(mira).toBeVisible();
   await captureAtBreakpoints(page, 'vacancy-applicants');
   await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
@@ -284,9 +325,10 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   await captureAtBreakpoints(page, 'vacancy-overview');
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(active.getByText('Python backend development', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Draft weight total 100 \/ 100/)).toBeVisible();
   await captureAtBreakpoints(page, 'vacancy-criteria');
   await page.getByRole('tab', { name: 'Shortlist' }).click();
-  await expect(page.getByRole('table', { name: 'Shortlisted applicants' }).getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Shortlisted applicants' }).getByRole('button', { name: 'Review Mira Chen', exact: true })).toBeVisible();
   await captureAtBreakpoints(page, 'vacancy-shortlist');
   await page.getByRole('tab', { name: 'Applicants' }).click();
 
@@ -320,28 +362,32 @@ test('supports compact criteria validation, strategy guide, and vacancy deep lin
   await createVacancy(page, `Deep link role ${Date.now()}`, 'Experience with SQL required.');
   const vacancyPath = new URL(page.url()).pathname;
 
-  // Compact criteria setup, all-optional priority focus, collapsed invalid-years validation focus, and Strategy guide
+  // Compact criteria setup, all-optional priority focus, invalid-years modal validation focus, and Strategy guide
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Add a criterion' }).click();
-  await page.getByLabel('Criterion 1 name').fill('Total experience');
-  await page.getByLabel('Criterion 1 priority').selectOption('optional');
+  const criterionDialog = page.getByRole('dialog', { name: 'Add criterion' });
+  await criterionDialog.getByLabel('Criterion 1 name').fill('Total experience');
+  await criterionDialog.getByLabel('Criterion 1 priority').selectOption('optional');
+  await criterionDialog.getByRole('button', { name: 'Done' }).click();
   const saveDraft = page.getByRole('button', { name: 'Save criteria draft' });
   await saveDraft.click();
-  await expect(page.getByLabel('Criterion 1 priority')).toBeFocused();
-  await expect(page.getByLabel('Criterion 1 priority')).toHaveAttribute('aria-invalid', 'true');
-  await page.getByLabel('Criterion 1 priority').selectOption('mandatory');
-  await page.getByLabel('Weight').fill('100');
+  const editCriterionDialog = page.getByRole('dialog', { name: 'Edit criterion' });
+  await expect(editCriterionDialog.getByLabel('Criterion 1 priority')).toBeFocused();
+  await expect(editCriterionDialog.getByLabel('Criterion 1 priority')).toHaveAttribute('aria-invalid', 'true');
+  await editCriterionDialog.getByLabel('Criterion 1 priority').selectOption('mandatory');
+  await editCriterionDialog.getByLabel('Weight').fill('100');
 
-  await page.getByLabel('Criterion 1 strategy').selectOption('total_work_experience');
-  await page.getByLabel('Criterion 1 years (optional)').fill('2.3');
-  await page.getByRole('button', { name: 'Collapse Total experience' }).click();
+  await editCriterionDialog.getByLabel('Criterion 1 strategy').selectOption('total_work_experience');
+  await editCriterionDialog.getByLabel('Criterion 1 years (optional)').fill('2.3');
+  await editCriterionDialog.getByRole('button', { name: 'Done' }).click();
 
   await expect(saveDraft).toBeEnabled();
   await saveDraft.click();
-  await expect(page.getByLabel('Criterion 1 years (optional)')).toBeFocused();
-  await expect(page.getByLabel('Criterion 1 years (optional)')).toHaveAttribute('aria-invalid', 'true');
+  await expect(editCriterionDialog.getByLabel('Criterion 1 years (optional)')).toBeFocused();
+  await expect(editCriterionDialog.getByLabel('Criterion 1 years (optional)')).toHaveAttribute('aria-invalid', 'true');
 
-  await page.getByLabel('Criterion 1 years (optional)').fill('2');
+  await editCriterionDialog.getByLabel('Criterion 1 years (optional)').fill('2');
+  await editCriterionDialog.getByRole('button', { name: 'Done' }).click();
   await saveDraft.click();
   await expect(page.getByText('Criteria draft saved.')).toBeVisible();
 
@@ -351,6 +397,7 @@ test('supports compact criteria validation, strategy guide, and vacancy deep lin
   await expect(page.getByLabel('Criterion 1 name')).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit Total experience' }).click();
   await expect(page.getByLabel('Criterion 1 minimum months')).toHaveValue('24');
+  await page.getByRole('dialog', { name: 'Edit criterion' }).getByRole('button', { name: 'Done' }).click();
 
   await page.getByRole('button', { name: 'Strategy guide' }).click();
   const guide = page.getByRole('dialog', { name: 'Strategy guide' });
@@ -458,10 +505,10 @@ test('projects real dashboard attention, review links, and partial read states',
     { name: 'Corrupt.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') },
   ]);
   await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
-  await expect(upload.getByText('1 uploaded · 1 need a readable file')).toBeVisible();
+  await expect(upload.getByText('1 uploaded · 1 not allowed in demo mode')).toBeVisible();
   await upload.getByRole('button', { name: 'Close upload dialog' }).click();
 
-  await expect(page.getByRole('table', { name: 'Applicant matches' }).getByRole('button', { name: 'Synthetic Candidate', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('table', { name: 'Applicant matches' }).getByRole('button', { name: 'Review Synthetic Candidate', exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByRole('status', { name: 'CV processing counts' })).toContainText('1 ranked', { timeout: 30_000 });
   await expect(page.getByRole('status', { name: 'CV processing counts' })).toContainText('1 need a readable file');
 

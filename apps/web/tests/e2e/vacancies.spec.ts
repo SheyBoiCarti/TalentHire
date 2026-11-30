@@ -34,8 +34,11 @@ test('keeps active criteria and manual applicants when the last draft criterion 
 test('saves alternative skills on a single criterion', async ({ page }) => {
   await createVacancy(page, `Frontend alternatives ${Date.now()}`);
   await addSkillCriterion(page, 'Frontend development', 'React');
-  const alternatives = page.getByLabel('Alternative skills (optional)');
+  await page.getByRole('button', { name: 'Edit Frontend development' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit criterion' });
+  const alternatives = dialog.getByLabel('Alternative skills (optional)');
   await alternatives.fill('Angular\nVue.js');
+  await dialog.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
   await expect(active.getByText('React or Angular or Vue.js', { exact: true })).toBeVisible();
@@ -44,14 +47,17 @@ test('saves alternative skills on a single criterion', async ({ page }) => {
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(active.getByText('React or Angular or Vue.js', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Edit Frontend development' }).click();
-  await expect(alternatives).toHaveValue('Angular\nVue.js');
+  await expect(dialog.getByLabel('Alternative skills (optional)')).toHaveValue('Angular\nVue.js');
 });
 
 test('activates a demonstrated experience criterion', async ({ page }) => {
   await createVacancy(page, `Backend experience ${Date.now()}`);
   await addSkillCriterion(page, 'Backend API experience');
-  await page.getByLabel('Criterion 1 strategy').selectOption('work_evidence');
-  await page.getByLabel('Work to look for').fill('Built or maintained backend APIs');
+  await page.getByRole('button', { name: 'Edit Backend API experience' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit criterion' });
+  await dialog.getByLabel('Criterion 1 strategy').selectOption('work_evidence');
+  await dialog.getByLabel('Work to look for').fill('Built or maintained backend APIs');
+  await dialog.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
   await expect(active.getByText('Built or maintained backend APIs', { exact: true })).toBeVisible();
@@ -59,8 +65,8 @@ test('activates a demonstrated experience criterion', async ({ page }) => {
   await page.reload();
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Edit Backend API experience' }).click();
-  await expect(page.getByLabel('Criterion 1 strategy')).toHaveValue('work_evidence');
-  await expect(page.getByLabel('Work to look for')).toHaveValue('Built or maintained backend APIs');
+  await expect(dialog.getByLabel('Criterion 1 strategy')).toHaveValue('work_evidence');
+  await expect(dialog.getByLabel('Work to look for')).toHaveValue('Built or maintained backend APIs');
 });
 
 test('adds suggestions once, dismisses individual suggestions, and preserves the draft when clearing', async ({ page }) => {
@@ -68,24 +74,28 @@ test('adds suggestions once, dismisses individual suggestions, and preserves the
   await createVacancy(page, 'Suggested role', 'SQL development experience required.');
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Suggest criteria' }).click();
-  const suggestions = page.getByRole('list', { name: 'Suggested criteria list' });
+  const modal = page.getByRole('dialog', { name: 'Suggestions from job description' });
+  const suggestions = modal.getByRole('list', { name: 'Suggested criteria list' });
   const add = suggestions.getByRole('button', { name: 'Add SQL' });
   await expect(add).toBeVisible({ timeout: 20_000 });
   await expect(suggestions.getByText('“SQL development experience required.”')).toBeVisible();
   await add.click();
   await add.click();
   await suggestions.getByRole('checkbox', { name: 'SQL' }).check();
-  await page.getByRole('button', { name: 'Add selected' }).click();
-  await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
-  await expect(page.getByLabel('Criterion 2 name')).toHaveCount(0);
+  await modal.getByRole('button', { name: 'Add selected' }).click();
 
   await suggestions.getByRole('button', { name: 'Dismiss SQL' }).click();
   await expect(add).toHaveCount(0);
+  await modal.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('list', { name: 'Criteria draft list' }).getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('list', { name: 'Criteria draft list' })).toContainText('SQL');
+
   await page.getByRole('button', { name: 'Suggest criteria' }).click();
   await expect(add).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Clear suggestions' }).click();
+  await modal.getByRole('button', { name: 'Clear suggestions' }).click();
   await expect(add).toHaveCount(0);
-  await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
+  await modal.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('list', { name: 'Criteria draft list' })).toContainText('SQL');
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeEnabled();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
@@ -96,10 +106,12 @@ test('blocks suggestions copied before a description revision', async ({ page })
   await createVacancy(page, `Revised suggested role ${Date.now()}`, 'SQL development experience required.');
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Suggest criteria' }).click();
-  const add = page.getByRole('button', { name: 'Add SQL', exact: true });
+  const modal = page.getByRole('dialog', { name: 'Suggestions from job description' });
+  const add = modal.getByRole('button', { name: 'Add SQL', exact: true });
   await expect(add).toBeVisible({ timeout: 20_000 });
   await add.click();
-  await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
+  await modal.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('list', { name: 'Criteria draft list' })).toContainText('SQL');
 
   await page.getByRole('tab', { name: 'Overview' }).click();
   await page.getByRole('button', { name: 'Edit vacancy', exact: true }).click();
@@ -108,11 +120,13 @@ test('blocks suggestions copied before a description revision', async ({ page })
   await expect(page.getByText('Vacancy saved.')).toBeVisible();
   await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Criteria' }).click();
+  await page.getByRole('button', { name: 'Review suggestions' }).click();
   await expect(add).toBeDisabled();
+  await modal.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: 'Save criteria draft' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Use these criteria' })).toBeDisabled();
   await page.getByRole('button', { name: 'Remove outdated suggestions' }).click();
-  await expect(page.getByLabel('Criterion 1 name')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'Criteria draft list' })).toHaveCount(0);
 });
 
 test('deletes a vacancy from the overview tab while preserving candidate profiles', async ({ page }) => {
@@ -138,8 +152,9 @@ test('deletes a vacancy from the overview tab while preserving candidate profile
   await expect(removal).toBeVisible();
   await removal.getByRole('button', { name: 'Delete vacancy' }).click();
 
-  const dialog = page.getByRole('dialog', { name: `Delete ${title}?` });
+  const dialog = page.getByRole('dialog', { name: 'Delete vacancy' });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(title);
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${vacancyPath}\\?tab=overview$`));
@@ -176,8 +191,9 @@ test('deletes a vacancy from the vacancy list, handles errors, and stays respons
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   await deleteButton.click();
-  const dialog = page.getByRole('dialog', { name: `Delete ${title}?` });
+  const dialog = page.getByRole('dialog', { name: 'Delete vacancy' });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(title);
 
   await page.route('**/api/v1/vacancies/*', (route) => {
     if (route.request().method() !== 'DELETE') return route.fallback();

@@ -9,7 +9,7 @@ import { request } from '@/lib/api';
 import { reindexRefetchInterval } from '@/lib/polling';
 import { Dialog } from '@base-ui/react/dialog';
 import { JobStatus } from '@/components/job-status';
-import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 
 export type ReindexStatusRead = components['schemas']['ReindexStatusRead'];
 type JobRead = components['schemas']['JobRead'];
@@ -110,21 +110,21 @@ export function ReindexConfirmationModal({
 }) {
   return (
     <WorkspaceDialog label="Reindexing required" onClose={onCancel} dismissible={!isPending} size="max-w-md">
-      <div className="workspace-section grid gap-3">
-        <Dialog.Title className="text-base font-semibold">Reindexing required</Dialog.Title>
+      <WorkspaceDialogHeader title="Reindexing required" disabled={isPending} />
+      <div className="px-[22px] py-5">
         <Dialog.Description className="text-secondary">
           Changing the embedding model will require reindexing {affectedCount} approved candidate profile{affectedCount === 1 ? '' : 's'}.
           The workspace will rebuild the profile index for the new model.
         </Dialog.Description>
-        <div className="action-row justify-end">
-          <Dialog.Close render={<Button variant="outline" disabled={isPending} />}>
-            Cancel
-          </Dialog.Close>
-          <Button onClick={onConfirm} disabled={isPending}>
-            {isPending ? 'Reindexing…' : 'Confirm and reindex'}
-          </Button>
-        </div>
       </div>
+      <WorkspaceDialogFooter>
+        <Dialog.Close render={<Button variant="outline" disabled={isPending} />}>
+          Cancel
+        </Dialog.Close>
+        <Button onClick={onConfirm} disabled={isPending}>
+          {isPending ? 'Reindexing…' : 'Confirm and reindex'}
+        </Button>
+      </WorkspaceDialogFooter>
     </WorkspaceDialog>
   );
 }

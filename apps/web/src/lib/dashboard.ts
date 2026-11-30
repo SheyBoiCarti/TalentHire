@@ -85,6 +85,43 @@ export async function loadDashboardRanking(
   return vacancyIds.map((id) => entries.get(id)!);
 }
 
+export async function requestAllRanking(
+  vacancyId: string,
+  search = '',
+  signal?: AbortSignal,
+): Promise<RankingPage> {
+  const limit = 100;
+  let offset = 0;
+  let first: RankingPage | undefined;
+  const applicants: RankedApplicant[] = [];
+  const seen = new Set<string>();
+
+  while (true) {
+    const query = new URLSearchParams({
+      mode: 'all',
+      search,
+      offset: String(offset),
+      limit: String(limit),
+    });
+    const page = await request<RankingPage>(`/vacancies/${vacancyId}/ranking?${query}`, { signal });
+    first ??= page;
+    for (const applicant of page.applicants) {
+      if (!seen.has(applicant.application_id)) {
+        seen.add(applicant.application_id);
+        applicants.push(applicant);
+      }
+    }
+    if (page.applicants.length < limit || offset + limit >= page.total_matching) {
+      return {
+        ...first,
+        applicants,
+        total_matching: applicants.length,
+      };
+    }
+    offset += limit;
+  }
+}
+
 export async function loadVacancyApplicantCounts(
   vacancyIds: readonly string[],
   signal: AbortSignal,

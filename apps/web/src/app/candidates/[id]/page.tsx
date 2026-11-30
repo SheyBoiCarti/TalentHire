@@ -3,11 +3,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Dialog } from '@base-ui/react/dialog';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
 import { ArrowLeft, ArrowRight, Briefcase, Download, Trash2 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { ProfileReview } from '@/components/profile-review';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { WorkspacePage } from '@/components/workspace-page';
 import { ApiError, request } from '@/lib/api';
 import { readVacancyLocation, vacancyHref } from '@/lib/vacancy-location';
@@ -17,17 +19,37 @@ type ProfileRead = components['schemas']['ProfileRead'];
 type JobRead = components['schemas']['JobRead'];
 type CandidateLinks = components['schemas']['CandidateLinks'];
 type VacancyRead = components['schemas']['VacancyRead'];
+type RankingPage = components['schemas']['RankingPage'];
+type RankedApplicant = components['schemas']['RankedApplicant'];
+
+const LINKED_STATUS_LABELS: Record<RankedApplicant['state'], string> = {
+  ranked: 'Ready for review',
+  insufficient: 'Insufficient CV evidence',
+  processing: 'Processing CV',
+  needs_file: 'Needs a readable file',
+  extraction_failed: 'Extraction failed',
+  awaiting_criteria: 'Awaiting criteria',
+  no_cv: 'No CV uploaded',
+};
+
+function linkedStatusText(applicant: RankedApplicant | undefined): string | null {
+  if (!applicant) return null;
+  if (applicant.shortlisted) return 'Shortlisted';
+  return LINKED_STATUS_LABELS[applicant.state];
+}
 
 function CandidateDetailContent() {
   const params = useParams<{ id: string }>();
   const searchParams = useSearchParams();
   const vacancyId = searchParams?.get('vacancy_id');
+  const fromTab = searchParams?.get('from') === 'shortlist' ? 'shortlist' : 'applicants';
   const candidateId = params.id;
   const applicationId = readVacancyLocation(searchParams).applicationId;
   const queryClient = useQueryClient();
   const router = useRouter();
   const [approvalContainer, setApprovalContainer] = useState<HTMLDivElement | null>(null);
   const [historyContainer, setHistoryContainer] = useState<HTMLDivElement | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const candidateQuery = useQuery({
     queryKey: ['candidate', candidateId],
@@ -63,9 +85,28 @@ function CandidateDetailContent() {
     enabled: Boolean(vacancyId),
   });
 
+  const linkedVacancies = links.data?.vacancies ?? [];
+  const linkedRankings = useQueries({
+    queries: linkedVacancies.map((vacancy) => ({
+      queryKey: ['ranking', vacancy.id, 'candidate-status', candidateId, candidate?.display_name ?? ''],
+      queryFn: ({ signal }: { signal: AbortSignal }) => {
+        const search = new URLSearchParams({
+          mode: 'all',
+          search: candidate?.display_name ?? '',
+          limit: '50',
+        });
+        return request<RankingPage>(`/vacancies/${vacancy.id}/ranking?${search}`, { signal });
+      },
+      enabled: Boolean(candidate?.display_name) && links.isSuccess,
+    })),
+  });
+
   const deletion = useMutation({
     mutationFn: () => request<JobRead>(`/candidates/${candidateId}`, { method: 'DELETE' }),
-    onSuccess: (job) => queryClient.setQueryData(['candidate-deletion', job.id], job),
+    onSuccess: (job) => {
+      setConfirmDelete(false);
+      queryClient.setQueryData(['candidate-deletion', job.id], job);
+    },
   });
   const deletionJobId = deletion.data?.id;
   const deletionJob = useQuery({
@@ -89,30 +130,27 @@ function CandidateDetailContent() {
     void queryClient.invalidateQueries({ queryKey: ['applications'] });
     void queryClient.invalidateQueries({ queryKey: ['ranking'] });
     void queryClient.invalidateQueries({ queryKey: ['upload-history'] });
-    router.replace(vacancyId ? `/vacancies/${vacancyId}` : '/vacancies');
+    router.replace(vacancyId ? vacancyHref(vacancyId, { tab: 'overview' }) : '/vacancies');
   }, [deletionStatus, queryClient, router, vacancyId]);
-
-  function removeCandidate() {
-    if (window.confirm('Permanently delete this candidate, including their CVs, profile, and all applications?')) {
-      deletion.mutate();
-    }
-  }
 
   const missing = candidateQuery.error instanceof ApiError && candidateQuery.error.status === 404;
   const canReview = candidate?.status === 'active' && !deleting && !deletionFailed && deletionStatus !== 'succeeded';
   const linkedVacancyTitle = links.data?.vacancies.find((vacancy) => vacancy.id === vacancyId)?.title;
   const vacancyTitle = vacancyQuery.data?.title ?? linkedVacancyTitle ?? 'Vacancy';
 
-  const reviewLink = vacancyId && applicationId && linkedVacancyTitle ? vacancyHref(vacancyId, { tab: 'applicants', applicationId }) : null;
+  const reviewLink = vacancyId && applicationId && linkedVacancyTitle
+    ? vacancyHref(vacancyId, { tab: fromTab, applicationId })
+    : null;
   const breadcrumbs = vacancyId
-    ? [{ label: 'Vacancies', href: '/vacancies' }, { label: vacancyTitle, href: `/vacancies/${vacancyId}` }, { label: 'Candidate profile' }]
+    ? [{ label: 'Vacancies', href: '/vacancies' }, { label: vacancyTitle, href: vacancyHref(vacancyId, { tab: 'overview' }) }, { label: 'Candidate profile' }]
     : [{ label: 'Vacancies', href: '/vacancies' }, { label: 'Candidate profile' }];
 
   return (
     <WorkspacePage breadcrumbs={breadcrumbs}>
       {vacancyId && (
-        <Link href={vacancyHref(vacancyId, { tab: 'applicants' })} className="text-link mb-3 inline-flex items-center gap-[7px]">
-          <ArrowLeft className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Back to applicants
+        <Link href={vacancyHref(vacancyId, { tab: fromTab })} className="text-link mb-3 inline-flex items-center gap-[7px]">
+          <ArrowLeft className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+          {fromTab === 'shortlist' ? 'Back to shortlist' : 'Back to applicants'}
         </Link>
       )}
       <header className="page-header">
@@ -201,14 +239,21 @@ function CandidateDetailContent() {
               {links.data?.vacancies.length === 0 && <p className="text-secondary">No linked vacancies.</p>}
               {!!links.data?.vacancies.length && (
                 <ul className="divide-y divide-border">
-                  {links.data.vacancies.map((vacancy) => (
-                    <li key={vacancy.id} className="py-1">
-                      <Link className="row-action text-link inline-flex items-center gap-1.5" href={`/vacancies/${vacancy.id}`}>
-                        <Briefcase className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                        <span>{vacancy.title}</span>
-                      </Link>
-                    </li>
-                  ))}
+                  {links.data.vacancies.map((vacancy, index) => {
+                    const matchEntry = linkedRankings[index]?.data?.applicants.find(
+                      (applicant) => applicant.candidate_id === candidateId,
+                    );
+                    const statusLabel = linkedStatusText(matchEntry);
+                    return (
+                      <li key={vacancy.id} className="py-1.5 first:pt-0 last:pb-0">
+                        <Link className="row-action text-link inline-flex items-center gap-1.5" href={vacancyHref(vacancy.id, { tab: 'overview' })}>
+                          <Briefcase className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                          <span>{vacancy.title}</span>
+                        </Link>
+                        {statusLabel && <p className="metadata pl-[22px]">{statusLabel}</p>}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
               </div>
@@ -221,7 +266,7 @@ function CandidateDetailContent() {
       {candidate && deletionStatus !== 'succeeded' && (
         <section className="mt-[30px] grid justify-items-start gap-2 border-t border-border pt-4" aria-labelledby="candidate-removal-title">
           <h2 id="candidate-removal-title">Candidate removal</h2>
-          <Button type="button" variant="destructive" disabled={deleting} onClick={removeCandidate}>
+          <Button type="button" variant="destructive" disabled={deleting} onClick={() => setConfirmDelete(true)}>
             <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
             {deleting ? 'Removing candidate…' : deletionFailed || candidate.status === 'deleting'
               ? 'Resume candidate removal'
@@ -242,6 +287,36 @@ function CandidateDetailContent() {
             </div>
           )}
         </section>
+      )}
+
+      {confirmDelete && candidate && (
+        <WorkspaceDialog
+          label="Permanently delete candidate"
+          size="max-w-md"
+          dismissible={!deletion.isPending}
+          onClose={() => setConfirmDelete(false)}
+        >
+          <WorkspaceDialogHeader title="Permanently delete candidate" disabled={deletion.isPending} />
+          <div className="grid gap-3 px-[22px] py-5">
+            <Dialog.Description className="text-sm text-secondary">
+              Permanently delete <strong className="text-foreground">{candidate.display_name}</strong>, including their CVs, profile, and all applications?
+            </Dialog.Description>
+          </div>
+          <WorkspaceDialogFooter>
+            <Dialog.Close render={<Button type="button" variant="outline" disabled={deletion.isPending} />}>
+              Cancel
+            </Dialog.Close>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={deletion.isPending}
+              onClick={() => deletion.mutate()}
+            >
+              <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
+              {deletion.isPending ? 'Deleting…' : 'Permanently delete candidate'}
+            </Button>
+          </WorkspaceDialogFooter>
+        </WorkspaceDialog>
       )}
     </WorkspacePage>
   );

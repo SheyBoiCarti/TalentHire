@@ -30,15 +30,17 @@ export async function createVacancy(page: Page, title: string, description = '')
   await page.getByLabel('Description (optional)').fill(description);
   await page.getByRole('button', { name: 'Create vacancy' }).click();
   await page.getByRole('table', { name: 'Vacancy list' }).getByRole('link', { name: title, exact: true }).click();
-  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Applicants' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: title, exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
 }
 
 export async function addSkillCriterion(page: Page, name: string, skill = name) {
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Add a criterion' }).click();
-  await page.getByLabel('Criterion 1 name').fill(name);
-  await page.getByLabel('Criterion 1 skill').fill(skill);
+  const dialog = page.getByRole('dialog', { name: 'Add criterion' });
+  await dialog.getByLabel('Criterion 1 name').fill(name);
+  await dialog.getByLabel('Criterion 1 skill').fill(skill);
+  await dialog.getByRole('button', { name: 'Done' }).click();
 }
 
 export async function addManualApplicant(page: Page, name: string) {

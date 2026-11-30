@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Dialog } from '@base-ui/react/dialog';
-import { Check, ChevronUp, Pencil, Info, Plus, X } from 'lucide-react';
+import { Check, Info, Pencil, Plus } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaRow } from '@/components/criteria-row';
-import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 
 export type Criterion = components['schemas']['CriteriaRead']['criteria'][number];
 export type ProposedCriterion = components['schemas']['ProposedCriterion'];
@@ -400,7 +400,7 @@ export function CriteriaEditor({
   hasActiveCriteria?: boolean;
 }) {
   const [rows, setRows] = useState<Row[]>(() => initial.map(fromCriterion));
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
+  const [editingState, setEditingState] = useState<{ id: string; isNew: boolean; snapshot: Row | null } | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const pendingFocusIdRef = useRef<string | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -423,11 +423,6 @@ export function CriteriaEditor({
         }));
       if (newRows.length > 0) {
         setRows([...rows, ...newRows]);
-        setExpandedIds((current) => {
-          const next = new Set(current);
-          for (const row of newRows) next.add(row.id);
-          return next;
-        });
       }
     }
   }
@@ -440,13 +435,15 @@ export function CriteriaEditor({
 
   useEffect(() => {
     const focusId = pendingFocusIdRef.current;
-    if (!focusId) return;
-    const target = document.getElementById(focusId);
-    if (target) {
-      target.focus();
-      pendingFocusIdRef.current = null;
-    }
-  }, [expandedIds, fieldError]);
+    if (!focusId || !editingState) return;
+    requestAnimationFrame(() => {
+      const target = document.getElementById(focusId);
+      if (target) {
+        target.focus();
+        pendingFocusIdRef.current = null;
+      }
+    });
+  }, [editingState, fieldError]);
 
   const [localError, setLocalError] = useState<string | null>(null);
   const activeTotal = useMemo(
@@ -459,13 +456,26 @@ export function CriteriaEditor({
   const integerWeights = rows.every((row) => Number.isInteger(row.weight));
   const weightsValid = integerWeights && activeTotal === 100 && rows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
 
-  const toggleExpanded = (id: string) => {
-    setExpandedIds((current) => {
-      const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const openEditModal = (row: Row) => {
+    setFieldError(null);
+    setEditingState({ id: row.id, isNew: false, snapshot: structuredClone(row) });
+  };
+
+  const cancelEditModal = () => {
+    if (!editingState) return;
+    if (editingState.isNew) {
+      setRows((current) => current.filter((row) => row.id !== editingState.id));
+    } else if (editingState.snapshot) {
+      const saved = editingState.snapshot;
+      setRows((current) => current.map((row) => (row.id === editingState.id ? saved : row)));
+    }
+    setFieldError(null);
+    setEditingState(null);
+  };
+
+  const commitEditModal = () => {
+    setFieldError(null);
+    setEditingState(null);
   };
 
   const update = (index: number, patch: Partial<Row>) => {
@@ -485,12 +495,9 @@ export function CriteriaEditor({
     setLocalError(message);
     setFieldError({ fieldId, message });
     pendingFocusIdRef.current = fieldId;
-    setExpandedIds((current) => {
-      if (current.has(row.id)) return current;
-      const next = new Set(current);
-      next.add(row.id);
-      return next;
-    });
+    setEditingState((current) =>
+      current?.id === row.id ? current : { id: row.id, isNew: false, snapshot: structuredClone(row) },
+    );
   };
 
   const submit = async (approving = false) => {
@@ -625,6 +632,9 @@ export function CriteriaEditor({
     </Button>
   );
 
+  const editingIndex = editingState ? rows.findIndex((row) => row.id === editingState.id) : -1;
+  const editingRow = editingIndex >= 0 ? rows[editingIndex] : undefined;
+
   return (
     <div className="grid gap-4">
       <div className="section-header mb-0">
@@ -640,13 +650,11 @@ export function CriteriaEditor({
         {rows.length > 0 && (
         <ul className="divide-y divide-border" aria-label="Criteria draft list">
           {rows.map((row, index) => {
-            const isExpanded = expandedIds.has(row.id);
             const strategyLabel = STRATEGIES.find((item) => item.value === row.strategy)?.label ?? row.strategy;
             const priorityLabel =
               row.priority === 'mandatory' ? 'Required' : row.priority === 'preferred' ? 'Preferred' : 'Optional';
             const displayWeight = row.priority === 'optional' ? 0 : row.weight;
             const displayName = row.name.trim() || `Criterion ${index + 1}`;
-            const panelId = `criterion-${row.id}-panel`;
 
             return (
               <li key={row.id} className="p-[18px]">
@@ -667,42 +675,13 @@ export function CriteriaEditor({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-expanded={isExpanded}
-                    aria-controls={panelId}
-                    aria-label={`${isExpanded ? 'Collapse' : 'Edit'} ${displayName}`}
-                    onClick={() => toggleExpanded(row.id)}
+                    disabled={disabled || saving}
+                    aria-label={`Edit ${displayName}`}
+                    onClick={() => openEditModal(row)}
                   >
-                    {isExpanded ? <ChevronUp className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
-                      : <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />}
+                    <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
                   </Button>
                 </div>
-
-                {isExpanded && (
-                  <div id={panelId} className="mt-3">
-                    <CriteriaRow
-                      row={row}
-                      index={index}
-                      rowCount={rows.length}
-                      disabled={disabled}
-                      saving={saving}
-                      fieldError={fieldError}
-                      onUpdate={update}
-                      onUpdateConfig={updateConfig}
-                      onRemove={(idx) => {
-                        const target = rows[idx];
-                        setRows((current) => current.filter((_, position) => position !== idx));
-                        if (target) {
-                          setExpandedIds((current) => {
-                            const next = new Set(current);
-                            next.delete(target.id);
-                            return next;
-                          });
-                        }
-                        setFieldError(null);
-                      }}
-                    />
-                  </div>
-                )}
               </li>
             );
           })}
@@ -711,8 +690,9 @@ export function CriteriaEditor({
         <div className={`workspace-section ${rows.length ? 'border-t border-border' : ''}`}>
           <Button type="button" variant="link" disabled={disabled || saving} onClick={() => {
             const created = newRow();
+            setFieldError(null);
             setRows((current) => [...current, created]);
-            setExpandedIds((current) => new Set(current).add(created.id));
+            setEditingState({ id: created.id, isNew: true, snapshot: null });
           }}>
             <Plus className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Add a criterion
           </Button>
@@ -739,10 +719,49 @@ export function CriteriaEditor({
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
         {actionsContainer ? createPortal(approveAction, actionsContainer) : approveAction}
-        <span className="metadata tabular-nums">Active weight total <strong>{activeTotal} / 100</strong></span>
+        <span className="metadata tabular-nums">Draft weight total <strong>{activeTotal} / 100</strong></span>
       </div>
       {rows.length > 0 && !weightsValid && (
         <p className="text-sm text-secondary">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
+      )}
+
+      {editingState && editingRow && (
+        <WorkspaceDialog
+          label={editingState.isNew ? 'Add criterion' : 'Edit criterion'}
+          dismissible={!saving}
+          onClose={cancelEditModal}
+        >
+          <WorkspaceDialogHeader
+            title={editingState.isNew ? 'Add criterion' : 'Edit criterion'}
+            description="Define the criterion name, priority, weight, and evaluation strategy."
+            disabled={saving}
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto px-[22px] py-5">
+            <CriteriaRow
+              row={editingRow}
+              index={editingIndex}
+              rowCount={rows.length}
+              disabled={disabled}
+              saving={saving}
+              fieldError={fieldError}
+              onUpdate={update}
+              onUpdateConfig={updateConfig}
+              onRemove={(idx) => {
+                setRows((current) => current.filter((_, position) => position !== idx));
+                setEditingState(null);
+                setFieldError(null);
+              }}
+            />
+          </div>
+          <WorkspaceDialogFooter>
+            <Button type="button" variant="outline" disabled={saving} onClick={cancelEditModal}>
+              Cancel
+            </Button>
+            <Button type="button" disabled={saving} onClick={commitEditModal}>
+              Done
+            </Button>
+          </WorkspaceDialogFooter>
+        </WorkspaceDialog>
       )}
 
       {guideOpen && (
@@ -750,22 +769,12 @@ export function CriteriaEditor({
           label="Strategy guide"
           onClose={() => setGuideOpen(false)}
         >
-          <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">
-            <div className="min-w-0">
-              <Dialog.Title className="text-[18px] leading-6 font-semibold text-foreground">Strategy guide</Dialog.Title>
-              <Dialog.Description className="mt-1 text-xs text-secondary">
-                Choose the strategy that matches the CV evidence you want to assess.
-              </Dialog.Description>
-            </div>
-            <Dialog.Close
-              render={
-                <Button type="button" variant="ghost" size="icon-sm" aria-label="Close strategy guide" title="Close strategy guide" />
-              }
-            >
-              <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            </Dialog.Close>
-          </div>
-          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+          <WorkspaceDialogHeader
+            title="Strategy guide"
+            description="Choose the strategy that matches the CV evidence you want to assess."
+            closeLabel="Close strategy guide"
+          />
+          <div className="flex-1 space-y-5 overflow-y-auto px-[22px] py-5">
             {(['Skills & evidence', 'Credentials', 'Experience duration'] as const).map((group) => (
               <section key={group} className="grid gap-3">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-secondary">{group}</h3>
@@ -785,9 +794,9 @@ export function CriteriaEditor({
               </section>
             ))}
           </div>
-          <div className="flex justify-end border-t border-border bg-muted/40 px-5 py-3">
+          <WorkspaceDialogFooter>
             <Dialog.Close render={<Button type="button" />}>Done</Dialog.Close>
-          </div>
+          </WorkspaceDialogFooter>
         </WorkspaceDialog>
       )}
     </div>
