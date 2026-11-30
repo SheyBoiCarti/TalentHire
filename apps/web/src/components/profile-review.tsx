@@ -1,10 +1,12 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, Check, CheckCircle2 } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { WorkspaceStatus } from '@/components/workspace-ui';
 import { ApiError, request } from '@/lib/api';
 import { notifyWorkspaceSync } from '@/lib/polling';
 
@@ -17,6 +19,8 @@ export interface ProfileReviewProps {
   candidate: CandidateRead;
   initialProfile: ProfileRead | null;
   onProfileUpdated?: (profile: ProfileRead) => void;
+  approvalContainer?: HTMLDivElement | null;
+  historyContainer?: HTMLDivElement | null;
 }
 
 const EXCLUDED_REASONS: Record<string, string> = {
@@ -40,6 +44,8 @@ export function ProfileReview({
   candidate,
   initialProfile,
   onProfileUpdated,
+  approvalContainer,
+  historyContainer,
 }: ProfileReviewProps) {
   const [profile, setProfile] = useState<ProfileRead | null>(initialProfile);
   const [attributesState, setAttributesState] = useState<ReviewedAttributeRead[]>(
@@ -193,30 +199,54 @@ export function ProfileReview({
     enabled: Boolean(previousApprovedId),
   });
 
+  const approval = !isApproved && profile && (
+    <Button
+      type="button"
+      onClick={handleApprove}
+      disabled={isApproving || isCorrecting || hasUnsavedChanges}
+      data-testid="approve-profile-button"
+    >
+      <Check className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+      {isApproving ? 'Approving…' : 'Approve profile'}
+    </Button>
+  );
+
+  const history = profile && (
+    <section aria-labelledby="profile-history-heading">
+      <h2 id="profile-history-heading" className="section-header">Version history</h2>
+      <div className="workspace-card workspace-section grid gap-2">
+          <ul className="grid gap-2">
+            {[profile, previousApproved.data].flatMap((version) => version ? [version] : []).map((version) => (
+              <li className="border-b border-border pb-2 last:border-b-0" key={version.id}>
+                <p><strong>Version {version.ordinal}</strong> · {version.status === 'approved' ? 'Approved' : 'Draft'}</p>
+                <time className="metadata" dateTime={version.created_at}>{new Date(version.created_at).toLocaleString()}</time>
+                {typeof version.provenance.correction_reason === 'string' && (
+                  <p className="text-secondary">Correction reason · {version.provenance.correction_reason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {previousApproved.isError && <div className="action-row">
+            <p role="alert" className="feedback feedback-error">Previous approved version could not be loaded.</p>
+            <Button variant="outline" disabled={previousApproved.isFetching} onClick={() => previousApproved.refetch()}>Retry version</Button>
+          </div>}
+      </div>
+    </section>
+  );
+
   return (
     <div className="grid gap-4">
       <div aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
       <section className="border-b border-border pb-3">
         <div className="action-row">
           {profile ? (
-            <span data-testid="profile-status-badge" className={`inline-flex items-center gap-1.5 text-xs ${isApproved ? 'font-semibold text-foreground' : 'font-medium text-secondary'}`}>
-              {isApproved ? (
-                <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-              ) : null}
-              <span>{isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}</span>
+            <span data-testid="profile-status-badge">
+              <WorkspaceStatus tone={isApproved ? 'good' : 'warning'}>
+                {isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}
+              </WorkspaceStatus>
             </span>
           ) : <p className="text-secondary">No profile available.</p>}
-          {!isApproved && profile && (
-            <Button
-              type="button"
-              onClick={handleApprove}
-              disabled={isApproving || isCorrecting || hasUnsavedChanges}
-              data-testid="approve-profile-button"
-              aria-label="Approve profile"
-            >
-              {isApproving ? 'Approving…' : 'Approve profile'}
-            </Button>
-          )}
+          {approvalContainer ? createPortal(approval, approvalContainer) : approval}
         </div>
         {profile?.pending_display_name && profile.pending_display_name !== candidate.display_name && (
           <p className="metadata mt-2">Pending approval name · {profile.pending_display_name}</p>
@@ -422,26 +452,7 @@ export function ProfileReview({
           </form>
         </section>
       )}
-      {profile && (
-        <section className="grid gap-2 border-t border-border pt-3" aria-label="Version history">
-          <h3>Version history</h3>
-          <ul className="grid gap-2">
-            {[profile, previousApproved.data].flatMap((version) => version ? [version] : []).map((version) => (
-              <li className="border-b border-border pb-2 last:border-b-0" key={version.id}>
-                <p><strong>Version {version.ordinal}</strong> · {version.status === 'approved' ? 'Approved' : 'Draft'}</p>
-                <time className="metadata" dateTime={version.created_at}>{new Date(version.created_at).toLocaleString()}</time>
-                {typeof version.provenance.correction_reason === 'string' && (
-                  <p className="text-secondary">Correction reason · {version.provenance.correction_reason}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-          {previousApproved.isError && <div className="action-row">
-            <p role="alert" className="feedback feedback-error">Previous approved version could not be loaded.</p>
-            <Button variant="outline" disabled={previousApproved.isFetching} onClick={() => previousApproved.refetch()}>Retry version</Button>
-          </div>}
-        </section>
-      )}
+      {historyContainer ? createPortal(history, historyContainer) : history}
     </div>
   );
 }

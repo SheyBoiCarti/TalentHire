@@ -1,14 +1,18 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bookmark, Check, ChevronRight, FileText, Info, MessageSquare, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, FileText, Info, Pencil, Star } from 'lucide-react';
 import type { components } from '@api-types';
 import { CVCorrection } from '@/components/cv-correction';
 import { citationPage, OriginalCV, type Citation } from '@/components/original-cv';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceStatus } from '@/components/workspace-ui';
+import { WorkspaceTop } from '@/components/workspace-page';
+import { vacancyHref } from '@/lib/vacancy-location';
 import { ApiError, request } from '@/lib/api';
 import {
   hasMatchStatusChanged,
@@ -66,7 +70,7 @@ function ReviewEditor({ applicationId, shortlisted, action, onSaved, onCancel }:
   );
 }
 
-export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: string; applicationId: string; onClose: () => void }) {
+export function MatchDialog({ vacancyId, vacancyTitle, applicationId, onClose }: { vacancyId: string; vacancyTitle: string; applicationId: string; onClose: () => void }) {
   const client = useQueryClient();
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
@@ -150,35 +154,48 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
   }
 
   return (
-    <WorkspaceDialog label={match ? `Match for ${match.name}` : 'Applicant match'} size="max-w-[1280px]" className="lg:h-[90dvh]" fullHeightOnPhone onClose={onClose}>
-      <header className="grid shrink-0 gap-2 border-b border-border px-4 py-3">
-        <div className="section-header mb-0">
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <Dialog.Title className="text-lg font-semibold">{match?.name ?? 'Applicant match'}</Dialog.Title>
-            {match?.criteria_version !== null && match?.criteria_version !== undefined && (
-              <p className="metadata">Criteria version {match.criteria_version}</p>
-            )}
-          </div>
-          <Dialog.Close render={<Button variant="outline" />}>
-            <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            Close
+    <WorkspaceDialog label={match ? `Match for ${match.name}` : 'Applicant match'} placement="workspace" onClose={onClose}>
+      <WorkspaceTop className="match-top" trail={[
+        { label: 'Vacancies', href: '/vacancies' },
+        { label: vacancyTitle, href: vacancyHref(vacancyId, { tab: 'overview' }) },
+        { label: 'Match review' },
+      ]} />
+      <header className="match-header">
+        <div className="workspace-toolbar">
+          <Dialog.Close render={<Button variant="link" aria-label="Close" />}>
+            <ArrowLeft className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+            Back to applicants
           </Dialog.Close>
+          <span className="metadata">{vacancyTitle} / Match review</span>
         </div>
-        {match && <div className="flex flex-wrap items-center gap-2">
-          <Button ref={shortlistButton} type="button" variant={match.shortlisted ? 'secondary' : 'default'} aria-expanded={action === 'shortlist'} onClick={() => setAction(action === 'shortlist' ? undefined : 'shortlist')}>
-            {match.shortlisted ? (
-              <Check className="size-4" strokeWidth={1.65} aria-hidden="true" />
-            ) : (
-              <Bookmark className="size-4" strokeWidth={1.65} aria-hidden="true" />
-            )}
-            {match.shortlisted ? 'Shortlisted' : 'Shortlist'}
-          </Button>
-          <Button ref={noteButton} type="button" variant="outline" aria-expanded={action === 'note'} onClick={() => setAction(action === 'note' ? undefined : 'note')}>
-            <MessageSquare className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            Add note
-          </Button>
-        </div>}
-        <p role="status" className={announcement || correctionStatus ? 'metadata' : 'sr-only'}>
+        <div className="page-header">
+          <div>
+            <Dialog.Title className="match-title">{match?.name ?? 'Applicant match'}</Dialog.Title>
+            <p>{vacancyTitle}</p>
+          </div>
+          {match && <div className="action-row">
+            <Link className={buttonVariants({ variant: 'outline' })} href={`/candidates/${match.candidate_id}?vacancy_id=${vacancyId}&application=${applicationId}`}>
+              <FileText className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Candidate profile
+            </Link>
+            <Button ref={noteButton} type="button" variant="outline" aria-expanded={action === 'note'} onClick={() => setAction(action === 'note' ? undefined : 'note')}>
+              <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Add note
+            </Button>
+            <Button ref={shortlistButton} type="button" variant={match.shortlisted ? 'secondary' : 'default'} aria-expanded={action === 'shortlist'} onClick={() => setAction(action === 'shortlist' ? undefined : 'shortlist')}>
+              {match.shortlisted ? <Check className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                : <Star className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />}
+              {match.shortlisted ? 'Shortlisted' : 'Shortlist'}
+            </Button>
+          </div>}
+        </div>
+        {match && (
+          <div className="workspace-summary">
+            {match.score !== null && <span><strong className="tabular-nums" aria-label={scoreText(match.score)}>{match.score} / 100</strong> match score</span>}
+            {match.criteria.length > 0 && <span>{match.criteria.filter(({ state }) => state === 'supported').length} / {match.criteria.length} criteria met</span>}
+            {match.shortlisted && <WorkspaceStatus tone="good">Shortlisted</WorkspaceStatus>}
+            {match.criteria_version != null && <span>Criteria version {match.criteria_version}</span>}
+          </div>
+        )}
+        <p role="status" className={announcement || correctionStatus ? 'metadata mb-2' : 'sr-only'}>
           {[announcement, correctionStatus].filter(Boolean).join(' ')}
         </p>
       </header>
@@ -199,7 +216,7 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
       )}
       {match && (
         <>
-          <div ref={tabs} role="tablist" aria-label="Match views" className="flex shrink-0 flex-wrap gap-1 border-b border-border px-4 lg:hidden"
+          <div ref={tabs} role="tablist" aria-label="Match views" className="match-switch flex shrink-0 flex-wrap gap-4 border-b border-border px-4"
             onKeyDown={(event) => {
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
@@ -210,24 +227,27 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
             <button className="vacancy-tab" type="button" role="tab" id={matchTab} aria-selected={view === 'match'} data-active={view === 'match' || undefined} aria-controls={breakdownId} tabIndex={view === 'match' ? 0 : -1} onClick={() => setView('match')}>Match breakdown</button>
             <button className="vacancy-tab" type="button" role="tab" id={cvTab} aria-selected={view === 'cv'} data-active={view === 'cv' || undefined} aria-controls={cvId} tabIndex={view === 'cv' ? 0 : -1} onClick={() => setView('cv')}>Original CV</button>
           </div>
-          <div className="grid min-h-0 flex-1 overflow-hidden lg:grid-cols-[minmax(0,48fr)_minmax(0,52fr)]">
-            <section id={breakdownId} role="tabpanel" aria-labelledby={matchTab} className={`min-h-0 min-w-0 space-y-4 overflow-y-auto p-4 lg:block [overflow-wrap:anywhere] ${view === 'match' ? 'block' : 'hidden'}`}>
-              <div className="space-y-1">
+          <div className="match-panes">
+            <section id={breakdownId} role="tabpanel" aria-labelledby={matchTab} className="match-pane" data-match-visible={view === 'match'}>
+              <div className="match-pane-heading">
                 <h2>Match breakdown</h2>
-                {match.score !== null ? (
-                  <p className="text-secondary">Match score · <strong className="text-foreground tabular-nums">{scoreText(match.score)}</strong></p>
-                ) : match.criteria.length ? (
-                  <>
-                    <h3>Insufficient CV evidence</h3>
-                    <p className="text-secondary">The CV did not provide enough evidence to assess any weighted criterion.</p>
-                  </>
-                ) : <p className="text-secondary">No match result is available yet.</p>}
+                {match.criteria.length > 0 && <span className="metadata">{match.criteria.length} criteria</span>}
               </div>
+              {match.score === null && (
+                <div className="workspace-section">
+                  {match.criteria.length ? (
+                    <>
+                      <h3>Insufficient CV evidence</h3>
+                      <p className="text-secondary">The CV did not provide enough evidence to assess any weighted criterion.</p>
+                    </>
+                  ) : <p className="text-secondary">No match result is available yet.</p>}
+                </div>
+              )}
               {match.criteria.length > 0 && <section aria-label="Assessment">
-                <h3 className="mb-2">Assessment</h3>
-                <ul className="divide-y divide-border border-t border-border">
+                <h3 className="sr-only">Assessment</h3>
+                <ul className="divide-y divide-border">
                   {match.criteria.map((criterion) => (
-                    <li key={criterion.criterion_id} className={`grid gap-2 px-2 py-3 ${selected?.criterion === criterion.criterion_id ? 'bg-selected' : ''}`}>
+                    <li key={criterion.criterion_id} className="match-evidence-item" data-selected={selected?.criterion === criterion.criterion_id || undefined}>
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                         <h4 className="min-w-0">{criterion.name}</h4>
                         <strong className="tabular-nums">{criterion.earned_points} / {criterion.maximum_points} points</strong>
@@ -250,7 +270,7 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
                           {criterion.citations.map((citation) => {
                             const page = citationPage(citation);
                             return <li key={`${citation.block_id}:${citation.start}:${citation.end}`}>
-                              <button type="button" className="row-action text-link inline-flex items-start gap-1.5 text-left"
+                              <button type="button" className="match-citation row-action inline-flex items-start gap-1.5 text-left"
                                 onClick={() => chooseCitation(criterion.criterion_id, citation)}>
                                 <FileText className="mt-0.5 size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
                                 <span>{page ? `Page ${page}` : 'Open CV passage'} · “{citation.excerpt}”</span>
@@ -269,39 +289,43 @@ export function MatchDialog({ vacancyId, applicationId, onClose }: { vacancyId: 
                   ))}
                 </ul>
               </section>}
-              {match.document && match.correction_profile_id && (
-                correcting ? <CVCorrection key={match.correction_profile_id} profileId={match.correction_profile_id} document={match.document}
-                  onSaved={(profile) => { setCorrecting(false); setCorrectionId(profile.id); refresh(); }} onCancel={() => setCorrecting(false)} />
-                  : <Button type="button" variant="outline" onClick={() => setCorrecting(true)}>Correct extracted detail</Button>
-              )}
-              <section aria-labelledby={`${id}-notes`} className="grid gap-2 border-t border-border pt-3 text-sm">
-                <h3 id={`${id}-notes`} className="font-semibold">Notes and shortlist history</h3>
-                {reviews.isPending && <p role="status" className="metadata">Loading review history…</p>}
-                {reviews.isError && (
-                  <div className="action-row">
-                    <p role="alert" className="feedback feedback-error">Review history could not be loaded.</p>
-                    <Button variant="outline" disabled={reviews.isFetching} onClick={() => reviews.refetch()}>Retry history</Button>
-                  </div>
+              <div className="workspace-section grid gap-4">
+                {match.document && match.correction_profile_id && (
+                  correcting ? <CVCorrection key={match.correction_profile_id} profileId={match.correction_profile_id} document={match.document}
+                    onSaved={(profile) => { setCorrecting(false); setCorrectionId(profile.id); refresh(); }} onCancel={() => setCorrecting(false)} />
+                    : <Button type="button" className="justify-self-start" variant="outline" onClick={() => setCorrecting(true)}>
+                      <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Correct extracted detail
+                    </Button>
                 )}
-                {reviews.data?.length === 0 && <p className="text-secondary">No review actions yet.</p>}
-                <ul className="grid gap-2">
-                  {reviews.data?.map((review) => (
-                    <li key={review.id} className="whitespace-pre-wrap">
-                      {review.shortlisted !== null && <p className="font-medium">{review.shortlisted ? 'Shortlisted' : 'Removed from shortlist'}</p>}
-                      {review.reason && <p>{review.reason}</p>}
-                      {review.note && <p>{review.note}</p>}
-                      <time className="text-xs text-secondary" dateTime={review.created_at}>{new Date(review.created_at).toLocaleString()}</time>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+                <section aria-labelledby={`${id}-notes`} className="grid gap-2 border-t border-border pt-3 text-sm">
+                  <h3 id={`${id}-notes`} className="font-semibold">Notes and shortlist history</h3>
+                  {reviews.isPending && <p role="status" className="metadata">Loading review history…</p>}
+                  {reviews.isError && (
+                    <div className="action-row">
+                      <p role="alert" className="feedback feedback-error">Review history could not be loaded.</p>
+                      <Button variant="outline" disabled={reviews.isFetching} onClick={() => reviews.refetch()}>Retry history</Button>
+                    </div>
+                  )}
+                  {reviews.data?.length === 0 && <p className="text-secondary">No review actions yet.</p>}
+                  <ul className="grid gap-2">
+                    {reviews.data?.map((review) => (
+                      <li key={review.id} className="whitespace-pre-wrap">
+                        {review.shortlisted !== null && <p className="font-medium">{review.shortlisted ? 'Shortlisted' : 'Removed from shortlist'}</p>}
+                        {review.reason && <p>{review.reason}</p>}
+                        {review.note && <p>{review.note}</p>}
+                        <time className="text-xs text-secondary" dateTime={review.created_at}>{new Date(review.created_at).toLocaleString()}</time>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
             </section>
             <section ref={cvPanel} id={cvId} role="tabpanel" aria-labelledby={cvTab} tabIndex={-1}
-              className={`min-h-0 min-w-0 space-y-3 overflow-y-auto bg-background p-4 lg:block lg:border-l lg:border-border ${view === 'cv' ? 'block' : 'hidden'}`}>
-              <h2>Original CV</h2>
+              className="match-pane match-document" data-match-visible={view === 'cv'}>
+              <h2 className={match.document ? 'sr-only' : 'match-pane-heading'}>Original CV</h2>
               {match.document ? <OriginalCV key={match.document.id} document={match.document} page={currentLocation?.page ?? 1}
                 citation={selected?.citation} onPage={(page) => setLocation({ documentId: match.document?.id, page, selected })} />
-                : <p className="text-sm text-secondary">No CV uploaded.</p>}
+                : <p className="workspace-section text-secondary">No CV uploaded.</p>}
             </section>
           </div>
         </>

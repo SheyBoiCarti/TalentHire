@@ -5,12 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dialog } from '@base-ui/react/dialog';
-import { Briefcase, Info, Plus, Search, Trash2, X } from 'lucide-react';
+import { Briefcase, ChevronRight, Info, Plus, Search, Trash2, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
 import { WorkspacePage } from '@/components/workspace-page';
+import { WorkspaceSearch, WorkspaceStatus } from '@/components/workspace-ui';
+import { loadVacancyApplicantCounts } from '@/lib/dashboard';
+import { vacancyHref } from '@/lib/vacancy-location';
 import { ApiError, request, requestAll } from '@/lib/api';
 
 type VacancyRead = components['schemas']['VacancyRead'];
@@ -136,15 +139,13 @@ export default function VacanciesPage() {
     });
   }, [allVacancies, normalizedSearch, statusFilter]);
 
-  const counts = useMemo(() => {
-    let openCount = 0;
-    let closedCount = 0;
-    for (const vacancy of allVacancies) {
-      if (vacancy.status === 'open') openCount += 1;
-      else closedCount += 1;
-    }
-    return { all: allVacancies.length, open: openCount, closed: closedCount };
-  }, [allVacancies]);
+  const visibleIds = useMemo(() => filteredVacancies.map(({ id }) => id), [filteredVacancies]);
+  const applicantCounts = useQuery({
+    queryKey: ['vacancy-applicant-counts', visibleIds],
+    queryFn: ({ signal }) => loadVacancyApplicantCounts(visibleIds, signal),
+    enabled: vacancies.isSuccess,
+    refetchOnWindowFocus: true,
+  });
 
   return (
     <WorkspacePage section="Vacancies">
@@ -162,7 +163,7 @@ export default function VacanciesPage() {
       <header className="page-header">
         <div>
           <h1>Vacancies</h1>
-          <p className="mt-1 text-[13px] text-secondary">Create roles and manage their evaluation workflows.</p>
+          <p className="mt-1 text-[13px] text-secondary">Manage roles and their applicant evaluation workflows.</p>
         </div>
         <Button
           ref={newVacancyButton}
@@ -178,7 +179,6 @@ export default function VacanciesPage() {
       {open && (
         <WorkspaceDialog
           label="New vacancy"
-          placement="end"
           initialFocus={titleInput}
           dismissible={!create.isPending}
           onClose={handleDialogClose}
@@ -215,7 +215,7 @@ export default function VacanciesPage() {
               if (title.trim() && !create.isPending) create.mutate();
             }}
           >
-            <div className="flex-1 space-y-4 overflow-y-auto px-5 py-5">
+            <div className="flex-1 space-y-4 px-[22px] py-[22px]">
               <div className="grid gap-1.5">
                 <label className="field-label" htmlFor="vacancy-title">Vacancy title</label>
                 <input
@@ -223,6 +223,7 @@ export default function VacanciesPage() {
                   id="vacancy-title"
                   className="field"
                   value={title}
+                  placeholder="e.g. Software Engineer"
                   maxLength={200}
                   disabled={create.isPending}
                   onChange={(event) => setTitle(event.target.value)}
@@ -234,9 +235,10 @@ export default function VacanciesPage() {
                 <label className="field-label" htmlFor="vacancy-description">Description (optional)</label>
                 <textarea
                   id="vacancy-description"
-                  className="field min-h-[160px]"
-                  rows={6}
+                  className="field min-h-[90px]"
+                  rows={3}
                   value={description}
+                  placeholder="Describe the role and requirements"
                   maxLength={20000}
                   disabled={create.isPending}
                   onChange={(event) => setDescription(event.target.value)}
@@ -256,7 +258,7 @@ export default function VacanciesPage() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-[22px] py-[15px]">
               <Dialog.Close
                 render={
                   <Button
@@ -281,50 +283,17 @@ export default function VacanciesPage() {
         {created ? `${created.title} created.` : deletedTitle ? `${deletedTitle} deleted.` : ''}
       </p>
 
-      <section className="workspace-card">
+      <section aria-label="Vacancy directory">
         {vacancies.data && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
-            <div role="group" aria-label="Vacancy status filter" className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: 'all', label: 'All', count: counts.all },
-                  { id: 'open', label: 'Open', count: counts.open },
-                  { id: 'closed', label: 'Closed', count: counts.closed },
-                ] as const
-              ).map((item) => {
-                const active = statusFilter === item.id;
-                return (
-                  <Button
-                    key={item.id}
-                    type="button"
-                    size="sm"
-                    variant={active ? 'secondary' : 'ghost'}
-                    aria-pressed={active}
-                    onClick={() => setStatusFilter(item.id)}
-                  >
-                    <span>{item.label}</span>
-                    <span className="tabular-nums text-xs text-secondary">{item.count}</span>
-                  </Button>
-                );
-              })}
+          <div className="workspace-toolbar">
+            <div role="group" aria-label="Vacancy status filter" className="workspace-segment">
+              {([{ id: 'all', label: 'All' }, { id: 'open', label: 'Open' }, { id: 'closed', label: 'Closed' }] as const).map(({ id, label }) => (
+                <Button key={id} type="button" variant="ghost" aria-pressed={statusFilter === id} onClick={() => setStatusFilter(id)}>
+                  {label}
+                </Button>
+              ))}
             </div>
-
-            <div className="relative w-full max-w-[280px] min-w-0">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-icon"
-                strokeWidth={1.65}
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                aria-label="Search vacancies"
-                placeholder="Search vacancies"
-                value={search}
-                maxLength={200}
-                onChange={(event) => setSearch(event.target.value)}
-                className="field field-with-icon"
-              />
-            </div>
+            <WorkspaceSearch label="Search vacancies" value={search} maxLength={200} onChange={(event) => setSearch(event.target.value)} />
           </div>
         )}
 
@@ -340,14 +309,15 @@ export default function VacanciesPage() {
         {vacancies.isPending && <p className="workspace-section" role="status">Loading vacancies…</p>}
 
         {vacancies.data && (
-          <>
+          <div className="workspace-table-wrap">
             <table aria-label="Vacancy list" role="table" className="workspace-table stacked-table vacancy-list">
               <thead role="rowgroup">
                 <tr role="row">
                   <th role="columnheader" scope="col">Vacancy</th>
-                  <th role="columnheader" scope="col" className="w-28">Status</th>
-                  <th role="columnheader" scope="col" className="w-[34%]">Criteria</th>
-                  <th role="columnheader" scope="col" className="w-28">Actions</th>
+                  <th role="columnheader" scope="col" className="w-[16%]">Status</th>
+                  <th role="columnheader" scope="col" className="w-[17%]">Applicants</th>
+                  <th role="columnheader" scope="col" className="w-[25%]">Evaluation criteria</th>
+                  <th role="columnheader" scope="col" className="w-[94px]"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
@@ -357,35 +327,45 @@ export default function VacanciesPage() {
                       <Link
                         ref={created?.id === vacancy.id ? newRow : null}
                         href={`/vacancies/${vacancy.id}`}
-                        className="text-link inline-flex items-center font-medium max-md:min-h-11"
+                        className="inline-flex items-center font-semibold hover:text-primary max-md:min-h-11"
                       >
                         {vacancy.title}
                       </Link>
                     </td>
                     <td role="cell">
                       <span className="cell-label" aria-hidden="true">Status </span>
-                      <span className={vacancy.status === 'open' ? 'text-foreground' : 'text-secondary'}>
+                      <WorkspaceStatus tone={vacancy.status === 'open' ? 'good' : undefined}>
                         {vacancy.status === 'open' ? 'Open' : 'Closed'}
-                      </span>
+                      </WorkspaceStatus>
+                    </td>
+                    <td role="cell" className="tabular-nums">
+                      <span className="cell-label" aria-hidden="true">Applicants </span>
+                      {applicantCounts.data?.[vacancy.id] ?? (applicantCounts.isPending ? '…' : '—')}
                     </td>
                     <td role="cell">
                       <span className="cell-label" aria-hidden="true">Criteria </span>
-                      <span>
+                      <WorkspaceStatus tone={vacancy.active_criteria ? 'good' : 'warning'}>
                         {vacancy.active_criteria ? `Version ${vacancy.active_criteria.ordinal} active` : 'Criteria needed'}
-                      </span>
+                      </WorkspaceStatus>
                       {vacancy.latest_draft && <span className="metadata block">Draft pending</span>}
                     </td>
                     <td role="cell">
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="xs"
-                        aria-label={`Delete ${vacancy.title}`}
-                        onClick={() => setDeleting({ id: vacancy.id, title: vacancy.title })}
-                      >
-                        <Trash2 className="size-3.5" strokeWidth={1.65} aria-hidden="true" />
-                        Delete
-                      </Button>
+                      <div className="flex items-center justify-end gap-1 max-md:justify-start">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          className="text-danger"
+                          aria-label={`Delete ${vacancy.title}`}
+                          title={`Delete ${vacancy.title}`}
+                          onClick={() => setDeleting({ id: vacancy.id, title: vacancy.title })}
+                        >
+                          <Trash2 className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                        </Button>
+                        <Link href={vacancyHref(vacancy.id, { tab: 'overview' })} className="row-action justify-center" aria-label={`View overview for ${vacancy.title}`}>
+                          <ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                        </Link>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -422,7 +402,7 @@ export default function VacanciesPage() {
                 </Button>
               </div>
             )}
-          </>
+          </div>
         )}
       </section>
 

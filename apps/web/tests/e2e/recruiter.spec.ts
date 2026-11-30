@@ -10,7 +10,7 @@ test.describe('automatic recruiter ranking', () => {
     await page.getByRole('button', { name: 'Open Software Engineer demo' }).click();
     await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Overview' }).click();
-    await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(/Alder Harbor/);
+    await expect(page.getByRole('region', { name: 'Job description' })).toContainText('Alder Harbor');
     await page.getByRole('tab', { name: 'Criteria' }).click();
     await page.getByRole('button', { name: 'Use these criteria' }).click();
     await expect(page.getByRole('heading', { name: 'Active criteria · Version 1' })).toBeVisible();
@@ -32,7 +32,7 @@ test.describe('automatic recruiter ranking', () => {
     await expect(upload).toHaveCount(0);
     const ranking = page.getByRole('table', { name: 'Applicant matches' });
     await expect(ranking.locator('tbody').getByRole('row')).toHaveCount(3, { timeout: 30_000 });
-    await expect(ranking.getByRole('columnheader', { name: 'Match score' })).toBeVisible();
+    await expect(ranking.getByRole('columnheader', { name: 'Match / 100' })).toBeVisible();
     await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('Mira Chen');
     await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('100 out of 100');
     await expect(page.getByRole('button', { name: /approve profile|evaluate selected/i })).toHaveCount(0);
@@ -47,7 +47,7 @@ test.describe('automatic recruiter ranking', () => {
     await source.click();
     await expect(dialog.getByText('Page 1 of 1')).toBeVisible({ timeout: 15_000 });
     await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
-    await expect(dialog.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('100 / 100', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(launch).toBeFocused();
@@ -92,10 +92,10 @@ test.describe('automatic recruiter ranking', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
     const miraRow = ranking.locator('tbody').getByRole('row').filter({ hasText: 'Mira Chen' });
-    await miraRow.getByText('Applicant actions', { exact: true }).click();
+    await miraRow.getByLabel('Applicant actions', { exact: true }).click();
     const profileLinkBox = await miraRow.getByRole('link', { name: 'Candidate profile' }).boundingBox();
     expect(profileLinkBox?.width ?? 0).toBeGreaterThan(104);
-    await miraRow.getByText('Applicant actions', { exact: true }).click();
+    await miraRow.getByLabel('Applicant actions', { exact: true }).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await launch.click();
     await source.click();
@@ -104,7 +104,7 @@ test.describe('automatic recruiter ranking', () => {
     await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
     await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
     await dialog.getByRole('tab', { name: 'Match breakdown' }).click();
-    await expect(dialog.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('100 / 100', { exact: true })).toBeVisible();
     await dialog.getByRole('tab', { name: 'Original CV' }).click();
     await expect(dialog.getByText('Page 1 of 1')).toBeVisible();
     await expect(dialog.locator('[data-cited="true"]').first()).toBeVisible();
@@ -205,7 +205,7 @@ test.describe('automatic recruiter ranking', () => {
     await expect(upload).toHaveCount(0);
     await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
     const match = page.getByRole('dialog', { name: 'Synthetic Candidate' });
-    await expect(match.getByText('100 out of 100', { exact: true })).toBeVisible();
+    await expect(match.getByText('100 / 100', { exact: true })).toBeVisible();
     await expect(match.getByText('Page 1 of 2')).toBeVisible({ timeout: 15_000 });
     await match.getByRole('button', { name: /Page 2.*Built SQL reports/ }).click();
     await expect(match.getByText('Page 2 of 2')).toBeVisible();

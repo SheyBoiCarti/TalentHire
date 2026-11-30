@@ -127,9 +127,11 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
 
   // Closed vacancy disables upload submission while preserving stored upload receipts
   await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: 'Edit vacancy', exact: true }).click();
   page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Close vacancy' }).click();
   await expect(page.getByText('Vacancy closed.')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await uploadTrigger.click();
   await expect(upload.getByText('Reopen the vacancy to upload CVs.')).toBeVisible();

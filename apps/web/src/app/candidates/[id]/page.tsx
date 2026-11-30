@@ -1,15 +1,16 @@
 'use client';
 
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { components } from '@api-types';
-import { Briefcase, Download, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { ArrowLeft, ArrowRight, Briefcase, Download, Trash2 } from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { ProfileReview } from '@/components/profile-review';
 import { WorkspacePage } from '@/components/workspace-page';
 import { ApiError, request } from '@/lib/api';
+import { readVacancyLocation, vacancyHref } from '@/lib/vacancy-location';
 
 type CandidateRead = components['schemas']['CandidateRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
@@ -22,8 +23,11 @@ function CandidateDetailContent() {
   const searchParams = useSearchParams();
   const vacancyId = searchParams?.get('vacancy_id');
   const candidateId = params.id;
+  const applicationId = readVacancyLocation(searchParams).applicationId;
   const queryClient = useQueryClient();
   const router = useRouter();
+  const [approvalContainer, setApprovalContainer] = useState<HTMLDivElement | null>(null);
+  const [historyContainer, setHistoryContainer] = useState<HTMLDivElement | null>(null);
 
   const candidateQuery = useQuery({
     queryKey: ['candidate', candidateId],
@@ -99,14 +103,30 @@ function CandidateDetailContent() {
   const linkedVacancyTitle = links.data?.vacancies.find((vacancy) => vacancy.id === vacancyId)?.title;
   const vacancyTitle = vacancyQuery.data?.title ?? linkedVacancyTitle ?? 'Vacancy';
 
+  const reviewLink = vacancyId && applicationId && linkedVacancyTitle ? vacancyHref(vacancyId, { tab: 'applicants', applicationId }) : null;
   const breadcrumbs = vacancyId
-    ? [{ label: 'Vacancies', href: '/vacancies' }, { label: vacancyTitle, href: `/vacancies/${vacancyId}` }, { label: candidate?.display_name ?? 'Candidate' }]
-    : [{ label: 'Vacancies', href: '/vacancies' }, { label: candidate?.display_name ?? 'Candidate' }];
+    ? [{ label: 'Vacancies', href: '/vacancies' }, { label: vacancyTitle, href: `/vacancies/${vacancyId}` }, { label: 'Candidate profile' }]
+    : [{ label: 'Vacancies', href: '/vacancies' }, { label: 'Candidate profile' }];
 
   return (
     <WorkspacePage breadcrumbs={breadcrumbs}>
+      {vacancyId && (
+        <Link href={vacancyHref(vacancyId, { tab: 'applicants' })} className="text-link mb-3 inline-flex items-center gap-[7px]">
+          <ArrowLeft className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Back to applicants
+        </Link>
+      )}
       <header className="page-header">
-        <h1 data-testid="candidate-display-name" className="min-w-0 [overflow-wrap:anywhere]">{candidate?.display_name ?? 'Candidate'}</h1>
+        <div>
+          <h1 data-testid="candidate-display-name" className="min-w-0 [overflow-wrap:anywhere]">{candidate?.display_name ?? 'Candidate'}</h1>
+          <p>Candidate profile · Extracted CV data</p>
+        </div>
+        <div className="action-row" ref={setApprovalContainer}>
+          {reviewLink && (
+            <Link href={reviewLink} className={buttonVariants({ variant: 'outline' })}>
+              <ArrowRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Review match
+            </Link>
+          )}
+        </div>
       </header>
       {!candidate && candidateQuery.isPending && <p role="status" className="feedback">Loading candidate record…</p>}
       {candidateQuery.isError && deletionStatus !== 'succeeded' && (
@@ -120,8 +140,9 @@ function CandidateDetailContent() {
 
       {candidate && canReview && (
         <div className="workspace-split">
-          <section className="workspace-card workspace-section grid gap-3" aria-labelledby="profile-review-title">
-            <h2 id="profile-review-title">Profile review</h2>
+          <section aria-labelledby="profile-review-title">
+            <h2 id="profile-review-title" className="section-header">Profile review</h2>
+            <div className="workspace-card workspace-section">
             {profileQuery.isError && (
               <div className="action-row">
                 <p role="alert" className="feedback feedback-error">Could not load the candidate profile.</p>
@@ -133,23 +154,27 @@ function CandidateDetailContent() {
               <ProfileReview
                 candidate={candidate}
                 initialProfile={profile}
+                approvalContainer={approvalContainer}
+                historyContainer={historyContainer}
                 onProfileUpdated={(updated) => {
                   queryClient.setQueryData(['profile', candidateId], updated);
                   void queryClient.invalidateQueries({ queryKey: ['candidate', candidateId] });
                 }}
               />
             )}
+            </div>
           </section>
 
-          <div className="grid gap-4">
+          <div className="section-stack">
             {links.isError && (
               <div className="action-row">
                 <p role="alert" className="feedback feedback-error">CVs and vacancy links could not be loaded.</p>
                 <Button variant="outline" disabled={links.isFetching} onClick={() => links.refetch()}>Retry links</Button>
               </div>
             )}
-            <section className="workspace-card workspace-section grid gap-2" aria-labelledby="original-cvs-title">
-              <h2 id="original-cvs-title">Original CVs</h2>
+            <section aria-labelledby="original-cvs-title">
+              <h2 id="original-cvs-title" className="section-header">Original CVs</h2>
+              <div className="workspace-card workspace-section grid gap-2">
               {links.isPending && <p role="status" className="text-secondary">Loading original CVs…</p>}
               {links.isError && <p className="text-secondary">Original CVs could not be loaded.</p>}
               {links.data?.documents.length === 0 && <p className="text-secondary">No CV uploaded.</p>}
@@ -165,9 +190,12 @@ function CandidateDetailContent() {
                   ))}
                 </ul>
               )}
+              {reviewLink && <Link href={reviewLink} className="text-link mt-2">View evidence</Link>}
+              </div>
             </section>
-            <section className="workspace-card workspace-section grid gap-2" aria-labelledby="candidate-vacancies-title">
-              <h2 id="candidate-vacancies-title">Vacancies</h2>
+            <section aria-labelledby="candidate-vacancies-title">
+              <h2 id="candidate-vacancies-title" className="section-header">Linked vacancies</h2>
+              <div className="workspace-card workspace-section grid gap-2">
               {links.isPending && <p role="status" className="text-secondary">Loading linked vacancies…</p>}
               {links.isError && <p className="text-secondary">Linked vacancies could not be loaded.</p>}
               {links.data?.vacancies.length === 0 && <p className="text-secondary">No linked vacancies.</p>}
@@ -183,13 +211,15 @@ function CandidateDetailContent() {
                   ))}
                 </ul>
               )}
+              </div>
             </section>
+            {profile && <div ref={setHistoryContainer} />}
           </div>
         </div>
       )}
 
       {candidate && deletionStatus !== 'succeeded' && (
-        <section className="workspace-card workspace-section mt-4 grid justify-items-start gap-2" aria-labelledby="candidate-removal-title">
+        <section className="mt-[30px] grid justify-items-start gap-2 border-t border-border pt-4" aria-labelledby="candidate-removal-title">
           <h2 id="candidate-removal-title">Candidate removal</h2>
           <Button type="button" variant="destructive" disabled={deleting} onClick={removeCandidate}>
             <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />

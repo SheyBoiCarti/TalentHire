@@ -43,10 +43,13 @@ export async function addSkillCriterion(page: Page, name: string, skill = name) 
 
 export async function addManualApplicant(page: Page, name: string) {
   const add = page.getByRole('button', { name: 'Add a candidate manually', exact: true });
-  if (!(await page.getByLabel('New candidate name').isVisible())) await add.click();
-  await page.getByLabel('New candidate name').fill(name);
-  await page.getByRole('button', { name: 'Create and attach' }).click();
-  await expect(page.getByText('Candidate created and attached to this vacancy.')).toBeVisible();
+  await add.click();
+  const intake = page.getByRole('dialog', { name: 'Add a candidate manually' });
+  await intake.getByLabel('New candidate name').fill(name);
+  await intake.getByRole('button', { name: 'Create and attach' }).click();
+  await expect(intake.getByText('Candidate created and attached to this vacancy.')).toBeVisible();
+  await intake.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(add).toBeFocused();
 }
 
 export async function captureWorkspace(page: Page, name: string, width: number) {

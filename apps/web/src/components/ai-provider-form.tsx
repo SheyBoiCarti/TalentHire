@@ -196,14 +196,14 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
 
   return (
     <form
-      className="grid min-w-0 gap-3"
+      className="grid min-w-0 gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         if (!busy && validateHostedConsent()) save.mutate(false);
       }}
       aria-label={`${label} settings`}
     >
-      <div className="grid gap-2">
+      <div className="grid gap-[6px]">
         <label className="field-label" htmlFor={`${capability}-provider`}>Provider</label>
         <select id={`${capability}-provider`} className={inputClass} value={provider} disabled={busy} onChange={(e) => {
           const next = e.target.value;
@@ -214,9 +214,9 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           if (next === 'mock') setModel('synthetic-v1');
           else if (provider === 'mock') setModel('');
         }}>
-          {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock' : name}</option>)}
+          {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock (offline demo)' : name}</option>)}
         </select>
-        <label className="field-label" htmlFor={modelInputId}>Model</label>
+        <label className="field-label mt-2" htmlFor={modelInputId}>Model</label>
         <input id={modelInputId} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
         {['custom', 'ollama'].includes(provider) && (
           <>
@@ -228,8 +228,8 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           </>
         )}
       </div>
-      <div className="grid gap-2 text-sm">
-        <label className="check-label" htmlFor={`${capability}-hosted`}>
+      <div className="grid gap-[6px]">
+        <label hidden={provider === 'mock'} className="check-label" htmlFor={`${capability}-hosted`}>
           <input id={`${capability}-hosted`} type="checkbox" checked={hosted} disabled={busy || provider === 'mock'} onChange={(e) => { setHosted(e.target.checked); resetDestination(); }} /> Hosted provider (data leaves this machine)
         </label>
         {hosted && (
@@ -269,8 +269,8 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           </div>
         )}
         <label className="field-label" htmlFor={`${capability}-api-key`}>API key</label>
-        <input id={`${capability}-api-key`} type="password" className={inputClass} value={apiKey} autoComplete="off" disabled={busy || provider === 'mock'} onChange={(e) => setApiKey(e.target.value)} placeholder={canReuseKey ? 'Stored for this destination' : 'Enter a key if required'} />
-        <p className="metadata">Keys are stored on this machine only.</p>
+        <input id={`${capability}-api-key`} type="password" className={inputClass} value={apiKey} autoComplete="off" disabled={busy || provider === 'mock'} onChange={(e) => setApiKey(e.target.value)} placeholder={provider === 'mock' ? 'Not configured' : canReuseKey ? 'Stored for this destination' : 'Enter a key if required'} />
+        {provider !== 'mock' && <p className="metadata">Keys are stored on this machine only.</p>}
       </div>
       <div className="action-row">
         <Button type="button" variant="outline" disabled={busy} onClick={() => { if (validateHostedConsent()) test.mutate(); }}>
@@ -278,6 +278,11 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           {test.isPending ? 'Testing…' : 'Test connection'}
         </Button>
         <Button type="submit" disabled={busy}>{save.isPending ? 'Saving…' : 'Save and activate'}</Button>
+        {(state.ready || state.has_key) && (
+          <Button type="button" variant="ghost" className="text-danger" disabled={busy} onClick={() => {
+            if (window.confirm(`Clear the ${label.toLowerCase()} configuration and its stored key?`)) clearConfiguration.mutate();
+          }}>Clear configuration</Button>
+        )}
       </div>
       {busy && <p role="status" className="metadata">
         {test.isPending ? 'Testing connection…' : save.isPending ? 'Saving configuration…' : 'Clearing configuration…'}
@@ -288,13 +293,6 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
             {messages.text}
           </p>
           {messages.kind === 'conflict' && <Button type="button" variant="outline" onClick={() => location.reload()}>Reload</Button>}
-        </div>
-      )}
-      {(state.ready || state.has_key) && (
-        <div className="border-t border-border pt-3">
-          <Button type="button" variant="destructive" disabled={busy} onClick={() => {
-            if (window.confirm(`Clear the ${label.toLowerCase()} configuration and its stored key?`)) clearConfiguration.mutate();
-          }}>Clear configuration</Button>
         </div>
       )}
       {confirmModalCount !== null && (

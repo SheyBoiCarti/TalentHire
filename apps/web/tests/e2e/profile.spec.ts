@@ -58,7 +58,7 @@ test.describe('profile review and approval flow', () => {
     // Wait for extraction, then open the separate candidate profile.
     await expect(page.getByRole('status', { name: 'CV processing counts' })).toContainText('1 awaiting criteria', { timeout: 20_000 });
     await page.getByRole('button', { name: 'View all applicants' }).click();
-    await page.getByText('Applicant actions', { exact: true }).click();
+    await page.getByLabel('Applicant actions', { exact: true }).click();
     await page.getByRole('link', { name: 'Candidate profile' }).click();
     const review = page.getByRole('region', { name: 'Profile review', exact: true });
     await expect(review).toBeVisible();
@@ -87,7 +87,7 @@ test.describe('profile review and approval flow', () => {
     // 8. Verify corrected draft is created (ordinal 2)
     await expect(page.getByText('Corrected draft profile created.')).toBeVisible();
     await expect(statusBadge).toContainText('Draft v2');
-    await expect(review.getByRole('region', { name: 'Version history' })).toContainText('Verified SQL skill against primary CV source excerpt.');
+    await expect(page.getByRole('region', { name: 'Version history' })).toContainText('Verified SQL skill against primary CV source excerpt.');
 
     // 9. Approve the profile
     await page.getByTestId('approve-profile-button').click();

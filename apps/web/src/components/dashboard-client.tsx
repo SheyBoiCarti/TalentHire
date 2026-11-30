@@ -8,7 +8,9 @@ import {
   AlertTriangle,
   ArrowRight,
   ChevronRight,
-  Clock,
+  Briefcase,
+  Layers,
+  Users,
   FileWarning,
   ListChecks,
   Plus,
@@ -17,8 +19,9 @@ import {
 import type { components } from '@api-types';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { WorkspacePage } from '@/components/workspace-page';
+import { WorkspaceScore, WorkspaceStatus } from '@/components/workspace-ui';
 import { ApiError, request, requestAll } from '@/lib/api';
-import { loadDashboardRanking, projectDashboard } from '@/lib/dashboard';
+import { loadDashboardRanking, loadVacancyApplicantCounts, projectDashboard } from '@/lib/dashboard';
 import { vacancyHref } from '@/lib/vacancy-location';
 
 type SettingsRead = components['schemas']['SettingsRead'];
@@ -48,6 +51,13 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
     [vacancies.data],
   );
 
+  const applicantCounts = useQuery({
+    queryKey: ['vacancy-applicant-counts', openVacancyIds],
+    queryFn: ({ signal }) => loadVacancyApplicantCounts(openVacancyIds, signal),
+    enabled: vacancies.isSuccess,
+    refetchOnWindowFocus: true,
+  });
+
   const rankingQuery = useQuery({
     queryKey: ['dashboard-ranking', openVacancyIds],
     queryFn: ({ signal }) => loadDashboardRanking(openVacancyIds, signal),
@@ -71,6 +81,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
   function handleRefresh() {
     void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
     void queryClient.invalidateQueries({ queryKey: ['dashboard-ranking'] });
+    void queryClient.invalidateQueries({ queryKey: ['vacancy-applicant-counts'] });
   }
 
   const hasVacancies = vacancies.data !== undefined;
@@ -87,17 +98,19 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
     refetchInterval: projection && (projection.processing ?? 0) > 0 ? 5000 : false,
   });
 
-  function renderMetricValue(value: number | null | undefined, loading: boolean) {
-    if (loading) {
-      return <span className="text-[28px] leading-[34px] font-semibold text-secondary tabular-nums">…</span>;
-    }
-    if (value === null || value === undefined) {
-      return <span className="text-[20px] leading-[34px] font-semibold text-secondary">Unavailable</span>;
-    }
-    return <span className="text-[28px] leading-[34px] font-semibold text-foreground tabular-nums">{value}</span>;
-  }
+  const totalApplicants = openVacancyIds.every((id) => applicantCounts.data?.[id] !== undefined)
+    ? openVacancyIds.reduce((total, id) => total + (applicantCounts.data?.[id] ?? 0), 0)
+    : null;
+  const rankingLoading = vacancies.isPending || isRankingInitialLoad || isRankingPlaceholder;
+  const closedCount = (vacancies.data?.length ?? 0) - openVacancyIds.length;
+  const metrics = [
+    { label: 'Open vacancies', value: projection?.openVacancies, loading: vacancies.isPending, detail: `${closedCount} closed ${closedCount === 1 ? 'vacancy' : 'vacancies'}` },
+    { label: 'Applicants', value: totalApplicants, loading: vacancies.isPending || (openVacancyIds.length > 0 && applicantCounts.isPending), detail: 'Across open vacancies' },
+    { label: 'Ready for review', value: projection && !projection.partialTopData ? projection.ready.length : null, loading: rankingLoading, detail: 'Among current top matches' },
+    { label: 'Shortlisted', value: projection?.shortlisted, loading: rankingLoading, detail: 'Across open vacancies' },
+  ];
 
-  const refreshing = vacancies.isFetching || rankingQuery.isFetching;
+  const refreshing = vacancies.isFetching || rankingQuery.isFetching || applicantCounts.isFetching;
   const incompleteData =
     Boolean(projection) &&
     !isRankingInitialLoad &&
@@ -110,7 +123,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
       <header className="page-header">
         <div>
           <h1>Dashboard</h1>
-          <p className="mt-1 text-[13px] text-secondary">Triage open recruitment work and track review readiness.</p>
+          <p className="mt-1 text-[13px] text-secondary">A summary of your recruitment work.</p>
         </div>
         <div className="action-row">
           <Button
@@ -164,230 +177,161 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
       )}
 
       {(!vacancies.isError || vacancies.data) && (
-        <div className="grid gap-6">
-          <section
-            aria-label="Workspace metrics"
-            className="grid grid-cols-2 border-y border-border md:grid-cols-4 md:divide-x md:divide-border"
-          >
-            <div className="border-b border-border px-0 py-4 pr-4 md:border-b-0 md:px-5 md:first:pl-0">
-              <p className="text-xs font-medium text-secondary">Open vacancies</p>
-              <div className="mt-1">{renderMetricValue(projection?.openVacancies, vacancies.isPending && !vacancies.data)}</div>
-            </div>
-            <div className="border-b border-border px-0 py-4 pl-4 md:border-b-0 md:px-5">
-              <p className="text-xs font-medium text-secondary">Ranked applicants</p>
-              <div className="mt-1">
-                {renderMetricValue(
-                  rankingQuery.isError && !rankingQuery.data ? null : projection?.ranked,
-                  (vacancies.isPending && !vacancies.data) ||
-                    isRankingInitialLoad ||
-                    (isRankingPlaceholder && projection?.ranked === null),
-                )}
+        <div className="grid gap-[30px]">
+          <section aria-label="Workspace metrics" className="metric-strip">
+            {metrics.map(({ label, value, loading, detail }) => (
+              <div key={label}>
+                <p className="metadata">{label}</p>
+                <strong className="metric-value" data-unavailable={!loading && value == null ? true : undefined}>
+                  {loading ? '…' : value ?? 'Unavailable'}
+                </strong>
+                <p className="metadata">{detail}</p>
               </div>
-            </div>
-            <div className="px-0 py-4 pr-4 md:px-5">
-              <p className="text-xs font-medium text-secondary">Processing</p>
-              <div className="mt-1">
-                {renderMetricValue(
-                  rankingQuery.isError && !rankingQuery.data ? null : projection?.processing,
-                  (vacancies.isPending && !vacancies.data) ||
-                    isRankingInitialLoad ||
-                    (isRankingPlaceholder && projection?.processing === null),
-                )}
-              </div>
-            </div>
-            <div className="px-0 py-4 pl-4 md:px-5 md:last:pr-0">
-              <p className="text-xs font-medium text-secondary">Shortlisted</p>
-              <div className="mt-1">
-                {renderMetricValue(
-                  rankingQuery.isError && !rankingQuery.data ? null : projection?.shortlisted,
-                  (vacancies.isPending && !vacancies.data) ||
-                    isRankingInitialLoad ||
-                    (isRankingPlaceholder && projection?.shortlisted === null),
-                )}
-              </div>
-            </div>
+            ))}
           </section>
 
-          {projection && vacancies.data && vacancies.data.length === 0 && (
+          {projection && vacancies.data?.length === 0 && (
             <section className="workspace-card workspace-section flex flex-col items-start gap-2" aria-label="Getting started">
               <h2>Start your first recruitment workflow</h2>
-              <p className="text-[13px] text-secondary">
-                Create a vacancy, define evaluation criteria, and upload applicant CVs or add candidates manually.
-              </p>
+              <p className="text-secondary">Create a vacancy, define evaluation criteria, and upload applicant CVs or add candidates manually.</p>
               <Link href="/vacancies?create=1" className={buttonVariants({ variant: 'outline' })}>
-                <Plus className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                <Plus className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
                 Create a vacancy
               </Link>
             </section>
           )}
 
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(280px,1fr)] lg:items-start">
-            <div className="grid gap-6">
-              <section className="workspace-card" aria-labelledby="needs-attention-heading">
-                <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="workspace-split">
+            <div className="section-stack">
+              <section aria-labelledby="needs-attention-heading">
+                <div className="section-header">
                   <h2 id="needs-attention-heading">Needs attention</h2>
-                  {projection && (
-                    <span className="metadata tabular-nums">
-                      {projection.attention.length} {projection.attention.length === 1 ? 'item' : 'items'}
-                    </span>
-                  )}
+                  {projection && <span className="metadata">{projection.attention.length + projection.ready.length} items</span>}
                 </div>
-
-                {vacancies.isPending && !vacancies.data ? (
-                  <p role="status" className="workspace-section text-secondary">Loading attention items…</p>
-                ) : projection && projection.attention.length > 0 ? (
-                  <ul className="divide-y divide-border">
-                    {projection.attention.map((item) => {
+                {vacancies.isPending ? (
+                  <p role="status" className="metadata">Loading attention items…</p>
+                ) : (
+                  <div>
+                    {projection?.attention.map((item) => {
                       const isCriteria = item.kind === 'criteria';
                       const isExtractionFailed = item.kind === 'extraction_failed';
+                      const needsCv = item.kind === 'no_cv';
                       const href = isCriteria
                         ? vacancyHref(item.vacancy.id, { tab: 'criteria' })
-                        : vacancyHref(item.vacancy.id, {
-                            tab: 'applicants',
-                            filter: isExtractionFailed ? 'extraction_failed' : 'needs_file',
-                          });
+                        : vacancyHref(item.vacancy.id, { tab: 'applicants', filter: needsCv ? 'all' : isExtractionFailed ? 'extraction_failed' : 'needs_file' });
+                      const Icon = isCriteria ? ListChecks : isExtractionFailed ? AlertTriangle : FileWarning;
                       return (
-                        <li key={`${item.vacancy.id}:${item.kind}`}>
-                          <Link
-                            href={href}
-                            className="flex items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-hover max-md:min-h-11"
-                          >
-                            <div className="flex min-w-0 items-start gap-3">
-                              {isCriteria ? (
-                                <ListChecks className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                              ) : isExtractionFailed ? (
-                                <AlertTriangle className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                              ) : (
-                                <FileWarning className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                              )}
-                              <div className="min-w-0 [overflow-wrap:anywhere]">
-                                <p className="text-[13px] font-semibold text-foreground">
-                                  {isCriteria
-                                    ? 'Criteria not configured'
-                                    : isExtractionFailed
-                                      ? `CV extraction failed (${item.count})`
-                                      : `CVs need attention (${item.count})`}
-                                </p>
-                                <p className="metadata mt-0.5">
-                                  {isExtractionFailed
-                                    ? `${item.vacancy.title} · Check AI settings or retry`
-                                    : item.vacancy.title}
-                                </p>
-                              </div>
-                            </div>
-                            <ChevronRight className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                          </Link>
-                        </li>
+                        <Link key={`${item.vacancy.id}:${item.kind}`} href={href} className="workspace-task hover:bg-hover">
+                          <span className="workspace-task-icon"><Icon className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></span>
+                          <span>
+                            <strong>{isCriteria ? 'Criteria not configured' : isExtractionFailed ? `CV extraction failed (${item.count})` : needsCv ? item.count === 1 ? 'Candidate needs a CV' : `${item.count} candidates need CVs` : `CVs need attention (${item.count})`}</strong>
+                            <span className="metadata block">{isExtractionFailed ? `${item.vacancy.title} · Check AI settings or retry` : item.vacancy.title}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">Review <ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></span>
+                        </Link>
                       );
                     })}
-                  </ul>
-                ) : (
-                  <div className="workspace-section text-[13px] text-secondary">
-                    <p>All caught up. No open vacancies need criteria setup or file recovery.</p>
+                    <section aria-label="Ready for review">
+                      {rankingLoading ? (
+                        <p role="status" className="metadata">Loading top matches…</p>
+                      ) : projection?.ready.length ? (
+                        projection.ready.map(({ vacancy, applicant }) => (
+                          <Link key={applicant.application_id}
+                            href={vacancyHref(vacancy.id, { tab: 'applicants', applicationId: applicant.application_id })}
+                            className="workspace-task hover:bg-hover">
+                            <span className="workspace-task-icon"><Users className="size-[17px] text-primary" strokeWidth={1.6} aria-hidden="true" /></span>
+                            <span><strong>{applicant.name}</strong><span className="metadata block">{vacancy.title} · Ready for review</span></span>
+                            <span className="flex items-center gap-2">
+                              <WorkspaceScore score={applicant.score ?? 0}>{applicant.score}/100</WorkspaceScore>
+                              <ChevronRight className="size-[17px] shrink-0" strokeWidth={1.6} aria-hidden="true" />
+                            </span>
+                          </Link>
+                        ))
+                      ) : (
+                        <p className="metadata py-3">No unshortlisted top matches are ready for review.</p>
+                      )}
+                    </section>
                   </div>
                 )}
               </section>
 
-              <section className="workspace-card" aria-labelledby="ready-for-review-heading">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
-                  <div>
-                    <h2 id="ready-for-review-heading">Ready for review</h2>
-                    <p className="metadata mt-0.5">Drawn from unshortlisted top matches on current active criteria.</p>
-                  </div>
-                  <Link href="/vacancies" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-                    View vacancies
-                    <ArrowRight className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              <section aria-labelledby="open-vacancies-heading">
+                <div className="section-header">
+                  <h2 id="open-vacancies-heading">Open vacancies</h2>
+                  <Link href="/vacancies" className="text-link inline-flex items-center gap-[7px]">
+                    <ArrowRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> View vacancies
                   </Link>
                 </div>
-
-                {(vacancies.isPending && !vacancies.data) || isRankingInitialLoad ? (
-                  <p role="status" className="workspace-section text-secondary">Loading top matches…</p>
-                ) : projection && projection.ready.length > 0 ? (
-                  <ul className="divide-y divide-border">
-                    {projection.ready.map(({ vacancy, applicant }) => {
-                      const pct = Math.min(100, Math.max(0, applicant.score ?? 0));
-                      return (
-                        <li key={`${vacancy.id}:${applicant.application_id}`}>
-                          <Link
-                            href={vacancyHref(vacancy.id, {
-                              tab: 'applicants',
-                              applicationId: applicant.application_id,
-                            })}
-                            className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-hover max-md:min-h-11"
-                          >
-                            <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                              <p className="text-[13px] font-semibold text-foreground">{applicant.name}</p>
-                              <p className="metadata mt-0.5">{vacancy.title}</p>
-                            </div>
-                            <div className="flex items-center gap-3">
-                              <div className="flex items-center gap-2 tabular-nums">
-                                <span className="text-[13px] font-semibold text-foreground">{applicant.score}/100</span>
-                                <div className="progress-track w-14" aria-hidden="true">
-                                  <div className="progress-fill" style={{ width: `${pct}%` }} />
-                                </div>
-                              </div>
-                              <ChevronRight className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                            </div>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : (
-                  <div className="workspace-section text-[13px] text-secondary">
-                    <p>No unshortlisted top matches are ready for review.</p>
-                  </div>
+                <div className="workspace-table-wrap">
+                  <table className="workspace-table stacked-table vacancy-list" aria-labelledby="open-vacancies-heading">
+                    <thead><tr><th scope="col">Vacancy</th><th scope="col" className="w-[19%]">Applicants</th><th scope="col" className="w-[31%]">Criteria</th><th scope="col" className="w-[46px]"><span className="sr-only">Open</span></th></tr></thead>
+                    <tbody>
+                      {vacancies.data?.filter((vacancy) => vacancy.status === 'open').map((vacancy) => {
+                        const href = vacancyHref(vacancy.id, { tab: 'overview' });
+                        return (
+                          <tr key={vacancy.id}>
+                            <td><Link href={href} className="font-semibold hover:text-primary">{vacancy.title}</Link><p className="metadata mt-1">Opened {new Date(vacancy.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</p></td>
+                            <td className="tabular-nums"><span className="cell-label">Applicants</span>{applicantCounts.data?.[vacancy.id] ?? (applicantCounts.isPending ? '…' : '—')}</td>
+                            <td><WorkspaceStatus tone={vacancy.active_criteria ? 'good' : 'warning'}>{vacancy.active_criteria ? `Version ${vacancy.active_criteria.ordinal} active` : 'Criteria needed'}</WorkspaceStatus></td>
+                            <td><Link href={href} aria-label={`Open ${vacancy.title}`}><ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></Link></td>
+                          </tr>
+                        );
+                      })}
+                      {openVacancyIds.length === 0 && <tr><td colSpan={4} className="text-secondary">{vacancies.isPending ? 'Loading vacancies…' : 'No open vacancies.'}</td></tr>}
+                    </tbody>
+                  </table>
+                </div>
+                {projection && (projection.ranked !== null || projection.processing !== null) && (
+                  <p className="metadata mt-2">{projection.ranked ?? '—'} ranked · {projection.processing ?? '—'} processing</p>
                 )}
               </section>
             </div>
 
-            <section className="workspace-card" aria-labelledby="recent-activity-heading">
-              <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
-                <h2 id="recent-activity-heading">Recent activity</h2>
-                <span className="metadata">Latest</span>
-              </div>
-
-              {vacancies.isPending && !vacancies.data ? (
-                <p role="status" className="workspace-section text-secondary">Loading recent activity…</p>
-              ) : projection && projection.activity.length > 0 ? (
-                <ul className="divide-y divide-border">
-                  {projection.activity.map((event) => {
-                    const isCreated = event.kind === 'created';
-                    const href = isCreated
-                      ? vacancyHref(event.vacancy.id, { tab: 'overview' })
-                      : vacancyHref(event.vacancy.id, { tab: 'criteria' });
-                    return (
-                      <li key={`${event.vacancy.id}:${event.kind}:${event.at}`}>
-                        <Link
-                          href={href}
-                          className="flex items-start justify-between gap-3 px-4 py-3 transition-colors hover:bg-hover max-md:min-h-11"
-                        >
-                          <div className="flex min-w-0 items-start gap-3">
-                            <Clock className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                            <div className="min-w-0 [overflow-wrap:anywhere]">
-                              <p className="text-[13px] font-medium text-foreground">
-                                {isCreated
-                                  ? 'Vacancy created'
-                                  : `Criteria activated${event.vacancy.active_criteria ? ` · Version ${event.vacancy.active_criteria.ordinal}` : ''}`}
-                              </p>
-                              <p className="metadata mt-0.5">{event.vacancy.title}</p>
-                              <time className="metadata block" dateTime={event.at}>
-                                {new Date(event.at).toLocaleString()}
-                              </time>
-                            </div>
-                          </div>
-                          <ChevronRight className="mt-0.5 size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            <div className="section-stack">
+              <section aria-labelledby="recent-activity-heading">
+                <h2 id="recent-activity-heading" className="section-header">Recent activity</h2>
+                {vacancies.isPending ? (
+                  <p role="status" className="metadata">Loading recent activity…</p>
+                ) : projection?.activity.length ? (
+                  <div>
+                    {projection.activity.map(({ kind, vacancy, at }) => {
+                      const created = kind === 'created';
+                      const Icon = created ? Briefcase : Layers;
+                      return (
+                        <Link key={`${vacancy.id}:${kind}:${at}`} href={vacancyHref(vacancy.id, { tab: created ? 'overview' : 'criteria' })}
+                          className="workspace-activity hover:bg-hover">
+                          <Icon className="mt-[3px] size-[17px] shrink-0 text-icon" strokeWidth={1.6} aria-hidden="true" />
+                          <span className="min-w-0 flex-1">
+                            <span>{created ? 'Vacancy created' : `Criteria version ${vacancy.active_criteria?.ordinal} activated`}</span>
+                            <span className="metadata block">{vacancy.title}</span>
+                          </span>
+                          <time className="shrink-0 text-[11px] text-secondary" dateTime={at}>
+                            {new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                          </time>
                         </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <div className="workspace-section text-[13px] text-secondary">
-                  <p>No workspace activity recorded yet.</p>
+                      );
+                    })}
+                  </div>
+                ) : <p className="metadata">No workspace activity recorded yet.</p>}
+              </section>
+
+              <section aria-labelledby="workspace-setup-heading">
+                <h2 id="workspace-setup-heading" className="section-header">Workspace setup</h2>
+                <div className="workspace-card workspace-section">
+                  {([['Language model', settings.data?.llm], ['Embedding model', settings.data?.embedding]] as const).map(([label, state]) => (
+                    <div key={label} className="workspace-kv">
+                      <span>{label}</span>
+                      <WorkspaceStatus tone={state?.ready ? 'good' : undefined}>
+                        {state ? state.ready ? 'Configured' : 'Not configured' : settings.isPending ? 'Loading…' : 'Unavailable'}
+                      </WorkspaceStatus>
+                    </div>
+                  ))}
+                  <Link href="/settings" className="mt-4 inline-flex items-center gap-[7px] text-link">
+                    <ArrowRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Manage AI settings
+                  </Link>
                 </div>
-              )}
-            </section>
+              </section>
+            </div>
           </div>
         </div>
       )}

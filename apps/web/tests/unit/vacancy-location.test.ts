@@ -77,6 +77,10 @@ describe('vacancyHref', () => {
     expect(vacancyHref(VACANCY_ID, { tab: 'criteria' })).toBe(`/vacancies/${VACANCY_ID}?tab=criteria`);
     expect(vacancyHref(VACANCY_ID, { tab: 'applicants' })).toBe(`/vacancies/${VACANCY_ID}?tab=applicants`);
     expect(vacancyHref(VACANCY_ID, { tab: 'shortlist' })).toBe(`/vacancies/${VACANCY_ID}?tab=shortlist`);
+    const allApplicants = vacancyHref(VACANCY_ID, { tab: 'applicants', filter: 'all' });
+    expect(allApplicants).toBe(`/vacancies/${VACANCY_ID}?tab=applicants&filter=all`);
+    expect(readVacancyLocation(new URL(allApplicants, 'http://localhost').searchParams))
+      .toEqual({ tab: 'applicants', filter: 'all' });
     expect(vacancyHref(VACANCY_ID, { tab: 'applicants', filter: 'needs_file' })).toBe(
       `/vacancies/${VACANCY_ID}?tab=applicants&filter=needs_file`,
     );

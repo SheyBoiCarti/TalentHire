@@ -15,17 +15,17 @@ for (const path of ['/', '/vacancies', '/settings'] as const) {
     const nav = page.getByRole('navigation', { name: 'Workspace' });
     const activeLink = nav.getByRole('link', { name: expectedNav[path], exact: true });
     await expect(activeLink).toHaveAttribute('aria-current', 'page');
-    await expect(activeLink).toHaveCSS('background-color', 'rgb(233, 233, 236)');
-    await expect(page.locator('.app-rail')).toHaveCSS('width', '210px');
-    await expect(page.locator('.app-rail')).toHaveCSS('background-color', 'rgb(247, 247, 248)');
+    await expect(activeLink).toHaveCSS('background-color', 'rgb(224, 229, 237)');
+    await expect(page.locator('.app-rail')).toHaveCSS('width', '218px');
+    await expect(page.locator('.app-rail')).toHaveCSS('background-color', 'rgb(242, 243, 245)');
     if (path === '/') {
-      await expect(page.getByRole('link', { name: 'New vacancy', exact: true })).toHaveCSS('background-color', 'rgb(38, 40, 45)');
+      await expect(page.getByRole('link', { name: 'New vacancy', exact: true })).toHaveCSS('background-color', 'rgb(52, 76, 135)');
     }
     await page.keyboard.press('Tab');
     const skip = page.getByRole('link', { name: 'Skip to content' });
     await expect(skip).toBeFocused();
     await expect(skip).toBeVisible();
-    await expect(skip).toHaveCSS('outline-color', 'rgb(124, 133, 147)');
+    await expect(skip).toHaveCSS('outline-color', 'rgb(52, 76, 135)');
     await page.keyboard.press('Enter');
     await expect(page.getByRole('main')).toBeFocused();
 
@@ -42,9 +42,11 @@ for (const path of ['/', '/vacancies', '/settings'] as const) {
     if (path === '/settings') {
       const model = page.getByRole('region', { name: 'Language model' }).getByLabel('Model', { exact: true });
       await expect(model).toHaveCSS('min-height', '44px');
-      await expect(model).toHaveCSS('border-top-color', 'rgb(124, 133, 147)');
-      const checkbox = page.locator('#language-model input[type="checkbox"]:not(:checked)').first();
-      await expect(checkbox).toHaveCSS('border-top-color', 'rgb(124, 133, 147)');
+      await expect(model).toHaveCSS('border-top-color', 'rgb(215, 219, 224)');
+      const provider = page.getByRole('region', { name: 'Language model' }).getByLabel('Provider', { exact: true });
+      await provider.selectOption('ollama');
+      const checkbox = page.getByRole('checkbox', { name: 'Hosted provider (data leaves this machine)' }).first();
+      await expect(checkbox).toHaveCSS('border-top-color', 'rgb(174, 185, 202)');
     }
   });
 }
@@ -162,14 +164,19 @@ test('vacancy editing keeps overview and criteria in their own regions', async (
   await expect(page.getByRole('dialog', { name: 'Upload CVs' })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Manual candidate intake' })).toBeHidden();
   await page.getByRole('tab', { name: 'Overview' }).click();
+  const edit = page.getByRole('button', { name: 'Edit vacancy', exact: true });
+  await expect(page.getByRole('region', { name: 'Applicant progress' })).toBeVisible();
+  await edit.click();
   const form = page.getByRole('form', { name: 'Vacancy description' });
   await expect(form).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Applicant progress' })).toBeVisible();
   await form.getByLabel('Description', { exact: true }).fill('Revised description');
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
   await page.getByRole('tab', { name: 'Criteria' }).click();
-  await expect(page.getByRole('region', { name: 'Suggestions from job description' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Suggest criteria', exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Active criteria' })).toContainText('No active criteria');
   await page.getByRole('tab', { name: 'Overview' }).click();
+  await edit.click();
   await expect(form.getByLabel('Description', { exact: true })).toHaveValue('Revised description');
   await form.getByRole('button', { name: 'Save description' }).click();
   await expect(form.getByText('Vacancy saved.')).toBeVisible();
@@ -240,9 +247,9 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   }
   await match.getByRole('button', { name: 'Close' }).click();
   const row = table.getByRole('row').filter({ has: page.getByRole('button', { name: 'Mira Chen', exact: true }) });
-  await row.getByText('Applicant actions', { exact: true }).click();
+  await row.getByLabel('Applicant actions', { exact: true }).click();
   const profile = (await row.getByRole('link', { name: 'Candidate profile' }).getAttribute('href'))!;
-  await row.getByText('Applicant actions', { exact: true }).click();
+  await row.getByLabel('Applicant actions', { exact: true }).click();
 
   for (const [url, heading, name] of [
     ['/', 'Dashboard', 'dashboard'],
@@ -273,7 +280,7 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   await page.getByRole('dialog', { name: 'Upload CVs' }).getByRole('button', { name: 'Cancel' }).click();
 
   await page.getByRole('tab', { name: 'Overview' }).click();
-  await expect(page.getByRole('form', { name: 'Vacancy description' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Job description' })).toBeVisible();
   await captureAtBreakpoints(page, 'vacancy-overview');
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(active.getByText('Python backend development', { exact: true })).toBeVisible();
