@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.jobs.schemas import JobRead
-from app.modules.evaluation.ranking import get_match, get_ranking
-from app.modules.evaluation.ranking_schemas import MatchDetail, RankingPage
+from app.modules.evaluation.ranking import get_match, get_match_status, get_ranking
+from app.modules.evaluation.ranking_schemas import MatchDetail, MatchStatus, RankingPage
 from app.modules.evaluation.schemas import (
     EvaluateBatchRequest,
     EvaluateReceipt,
@@ -29,7 +29,9 @@ def read_ranking(
     search: Annotated[str, Query(max_length=200)] = "",
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    mode: Annotated[str, Query(pattern="^(top|all|shortlist|needs_file|insufficient)$")] = "top",
+    mode: Annotated[
+        str, Query(pattern="^(top|all|shortlist|needs_file|extraction_failed|insufficient)$")
+    ] = "top",
 ) -> RankingPage:
     return get_ranking(session, id, search=search, offset=offset, limit=limit, mode=mode)
 
@@ -39,6 +41,13 @@ def read_match(
     id: UUID, application_id: UUID, session: Annotated[Session, Depends(get_session)],
 ) -> MatchDetail:
     return get_match(session, id, application_id)
+
+
+@router.get("/vacancies/{id}/applications/{application_id}/match/status")
+def read_match_status(
+    id: UUID, application_id: UUID, session: Annotated[Session, Depends(get_session)],
+) -> MatchStatus:
+    return get_match_status(session, id, application_id)
 
 
 @router.post(

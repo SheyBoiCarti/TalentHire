@@ -1,39 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { getStatusLabel, isDurationFacts } from '../../src/lib/evaluation';
-import { badgeTokens, getBadgeClass } from '../../src/lib/colors';
 
-describe('colors design tokens (ISSUE-043)', () => {
-  it('defines semantic badge tokens for success, info, warning, error, and neutral', () => {
-    expect(badgeTokens.success).toBe('bg-[#e9f5ed] text-[#245346] border-[#b2d9be]');
-    expect(badgeTokens.info).toBe('bg-[#eef4f0] text-[#2c5e43] border-[#bcdbc7]');
-    expect(badgeTokens.warning).toBe('bg-[#fff9e6] text-[#8a6d3b] border-[#e0cf87]');
-    expect(badgeTokens.warningSubtle).toBe('bg-[#fff2e8] text-[#a05e2d] border-[#e0b087]');
-    expect(badgeTokens.error).toBe('bg-[#fdf4ee] text-[#9e4b3e] border-[#e5c9b8]');
-    expect(badgeTokens.neutral).toBe('bg-[#f4f6f3] text-[#6e7f71] border-[#dce2d9]');
-  });
-
-  it('getBadgeClass returns correct token or falls back to neutral', () => {
-    expect(getBadgeClass('success')).toBe(badgeTokens.success);
-    expect(getBadgeClass('error')).toBe(badgeTokens.error);
-    expect(getBadgeClass('nonexistent' as unknown as keyof typeof badgeTokens)).toBe(badgeTokens.neutral);
-  });
-});
-
-describe('getStatusLabel and isDurationFacts (DUP-006)', () => {
-  it('formats supported state with points', () => {
+describe('getStatusLabel and isDurationFacts', () => {
+  it('formats supported state with plain-text neutral styling and points', () => {
     const res100 = getStatusLabel('supported', 100);
     expect(res100.label).toBe('Supported (100 pts)');
-    expect(res100.badgeClass).toBe(badgeTokens.success);
+    expect(res100.textClass).toBe('text-foreground font-medium');
 
     const resNull = getStatusLabel('supported', null);
     expect(resNull.label).toBe('Supported (100 pts)');
-    expect(resNull.badgeClass).toBe(badgeTokens.success);
+    expect(resNull.textClass).toBe('text-foreground font-medium');
   });
 
   it('formats partially_supported state with points', () => {
     const res = getStatusLabel('partially_supported', 50);
     expect(res.label).toBe('Partially Supported (50 pts)');
-    expect(res.badgeClass).toBe(badgeTokens.info);
+    expect(res.textClass).toBe('text-foreground');
 
     const resNull = getStatusLabel('partially_supported', null);
     expect(resNull.label).toBe('Partially Supported (50 pts)');
@@ -42,29 +24,29 @@ describe('getStatusLabel and isDurationFacts (DUP-006)', () => {
   it('formats contradicted state', () => {
     const res = getStatusLabel('contradicted', 0);
     expect(res.label).toBe('Contradicted (0 pts)');
-    expect(res.badgeClass).toBe(badgeTokens.error);
+    expect(res.textClass).toBe('text-danger font-medium');
   });
 
   it('formats needs_review state', () => {
     const res = getStatusLabel('needs_review', null);
     expect(res.label).toBe('Needs Review (—)');
-    expect(res.badgeClass).toBe(badgeTokens.warning);
+    expect(res.textClass).toBe('text-foreground font-semibold');
   });
 
   it('formats conflicting_evidence state', () => {
     const res = getStatusLabel('conflicting_evidence', null);
     expect(res.label).toBe('Conflicting Evidence (—)');
-    expect(res.badgeClass).toBe(badgeTokens.warningSubtle);
+    expect(res.textClass).toBe('text-foreground font-semibold');
   });
 
   it('formats not_demonstrated or unrecognized state', () => {
     const res = getStatusLabel('not_demonstrated', null);
     expect(res.label).toBe('Not Demonstrated (—)');
-    expect(res.badgeClass).toBe(badgeTokens.neutral);
+    expect(res.textClass).toBe('text-secondary');
 
     const resUnknown = getStatusLabel('unknown', null);
     expect(resUnknown.label).toBe('Not Demonstrated (—)');
-    expect(resUnknown.badgeClass).toBe(badgeTokens.neutral);
+    expect(resUnknown.textClass).toBe('text-secondary');
   });
 
   it('identifies duration facts correctly', () => {

@@ -1,9 +1,15 @@
 'use client';
 
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, Check, CheckCircle2 } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { WorkspaceStatus } from '@/components/workspace-ui';
 import { ApiError, request } from '@/lib/api';
+import { formatDisplayDateTime, formatSourceSpan } from '@/lib/format';
+import { notifyWorkspaceSync } from '@/lib/polling';
 
 type CandidateRead = components['schemas']['CandidateRead'];
 type ProfileRead = components['schemas']['ProfileRead'];
@@ -14,12 +20,15 @@ export interface ProfileReviewProps {
   candidate: CandidateRead;
   initialProfile: ProfileRead | null;
   onProfileUpdated?: (profile: ProfileRead) => void;
+  approvalContainer?: HTMLDivElement | null;
+  historyContainer?: HTMLDivElement | null;
 }
 
 const EXCLUDED_REASONS: Record<string, string> = {
   ambiguous_claim: 'the claim is ambiguous',
   invalid_source_citation: 'the citation could not be matched to the source',
   missing_evidence: 'no source excerpt was cited',
+  unrelated_evidence: 'the cited excerpt does not support this claim',
   unsupported_facts: 'the claim is missing required facts',
 };
 
@@ -32,10 +41,42 @@ const KINDS: Array<ReviewedAttributeRead['kind']> = [
   'achievement',
 ];
 
+function formatFactLabel(key: string): string {
+  const spaced = key.replaceAll('_', ' ').trim();
+  return spaced ? spaced.charAt(0).toUpperCase() + spaced.slice(1) : key;
+}
+
+function formatFactValue(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    return trimmed === '' ? null : trimmed;
+  }
+  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'number') return String(value);
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => formatFactValue(item))
+      .filter((item): item is string => item !== null);
+    return items.length > 0 ? items.join(', ') : null;
+  }
+  if (typeof value === 'object') {
+    if ('value' in value && (typeof value.value === 'string' || typeof value.value === 'number')) {
+      const text = String(value.value).trim();
+      return text === '' ? null : text;
+    }
+    const serialized = JSON.stringify(value);
+    return serialized && serialized !== '{}' ? serialized : null;
+  }
+  return String(value);
+}
+
 export function ProfileReview({
   candidate,
   initialProfile,
   onProfileUpdated,
+  approvalContainer,
+  historyContainer,
 }: ProfileReviewProps) {
   const [profile, setProfile] = useState<ProfileRead | null>(initialProfile);
   const [attributesState, setAttributesState] = useState<ReviewedAttributeRead[]>(
@@ -70,7 +111,7 @@ export function ProfileReview({
 
   const handleCorrect = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!profile) return;
+    if (!profile || isCorrecting || isApproving) return;
 
     const trimmedReason = reason.trim();
     if (!trimmedReason || trimmedReason.length > 2000) {
@@ -111,18 +152,17 @@ export function ProfileReview({
       setProfile(updated);
       setAttributesState(updated.attributes ?? []);
       setReason('');
+      setAnnouncement('');
       setStatusMessage('Corrected draft profile created.');
-      setAnnouncement('Correction saved successfully. New draft created.');
       onProfileUpdated?.(updated);
     } catch (err: unknown) {
+      setAnnouncement('');
       if (err instanceof ApiError && (err.code === 'stale_revision' || err.status === 409)) {
         setStaleConflict(true);
         setErrorMessage('This draft profile changed elsewhere. Reload to view the latest revision.');
-        setAnnouncement('Stale revision conflict. Please reload the draft.');
       } else {
         const msg = err instanceof ApiError ? err.message : 'Failed to correct draft profile.';
         setErrorMessage(msg);
-        setAnnouncement(`Error: ${msg}`);
       }
     } finally {
       setIsCorrecting(false);
@@ -130,7 +170,7 @@ export function ProfileReview({
   };
 
   const handleApprove = async () => {
-    if (!profile || hasUnsavedChanges) return;
+    if (!profile || hasUnsavedChanges || isCorrecting || isApproving) return;
 
     setIsApproving(true);
     setErrorMessage(null);
@@ -149,18 +189,18 @@ export function ProfileReview({
 
       setProfile(approved);
       setAttributesState(approved.attributes ?? []);
+      setAnnouncement('');
       setStatusMessage('Profile approved and made immutable.');
-      setAnnouncement('Profile successfully approved and made immutable.');
+      notifyWorkspaceSync('profile-approved');
       onProfileUpdated?.(approved);
     } catch (err: unknown) {
+      setAnnouncement('');
       if (err instanceof ApiError && (err.code === 'stale_revision' || err.status === 409)) {
         setStaleConflict(true);
         setErrorMessage('Profile revision changed. Reload to see the latest draft before approving.');
-        setAnnouncement('Stale revision conflict on approval.');
       } else {
         const msg = err instanceof ApiError ? err.message : 'Failed to approve profile.';
         setErrorMessage(msg);
-        setAnnouncement(`Error: ${msg}`);
       }
     } finally {
       setIsApproving(false);
@@ -174,75 +214,88 @@ export function ProfileReview({
 
   const hasUnsavedName = displayName.trim() !== (profile?.pending_display_name ?? candidate.display_name);
   const hasUnsavedChanges = hasUnsavedConfirmations || hasUnsavedName;
+  const spanUsage = new Map<string, number>();
+  for (const attr of attributesState) {
+    for (const span of attr.evidence ?? []) {
+      const key = `${span.block_id}:${span.start}:${span.end}`;
+      spanUsage.set(key, (spanUsage.get(key) ?? 0) + 1);
+    }
+  }
+
+  const previousApprovedId = profile?.base_approved_profile_id ??
+    (candidate.approved_profile_version_id !== profile?.id ? candidate.approved_profile_version_id : null);
+  const previousApproved = useQuery({
+    queryKey: ['profile', previousApprovedId],
+    queryFn: () => request<ProfileRead>(`/profiles/${previousApprovedId}`),
+    enabled: Boolean(previousApprovedId),
+  });
+
+  const approval = !isApproved && profile && (
+    <Button
+      type="button"
+      onClick={handleApprove}
+      disabled={isApproving || isCorrecting || hasUnsavedChanges}
+      data-testid="approve-profile-button"
+    >
+      <Check className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+      {isApproving ? 'Approving…' : 'Approve profile'}
+    </Button>
+  );
+
+  const history = profile && (
+    <section aria-labelledby="profile-history-heading">
+      <h2 id="profile-history-heading" className="section-header">Version history</h2>
+      <div className="workspace-card workspace-section grid gap-2">
+          <ul className="grid gap-2">
+            {[profile, previousApproved.data].flatMap((version) => version ? [version] : []).map((version) => (
+              <li className="border-b border-border pb-2 last:border-b-0" key={version.id}>
+                <p><strong>Version {version.ordinal}</strong> · {version.status === 'approved' ? 'Approved' : 'Draft'}</p>
+                <time className="metadata" dateTime={version.created_at}>{formatDisplayDateTime(version.created_at)}</time>
+                {typeof version.provenance.correction_reason === 'string' && (
+                  <p className="text-secondary">Correction reason · {version.provenance.correction_reason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          {previousApproved.isError && <div className="action-row">
+            <p role="alert" className="feedback feedback-error">Previous approved version could not be loaded.</p>
+            <Button variant="outline" disabled={previousApproved.isFetching} onClick={() => previousApproved.refetch()}>Retry version</Button>
+          </div>}
+      </div>
+    </section>
+  );
 
   return (
-    <div className="grid gap-6" aria-label="Profile Review">
-      <div aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
-      </div>
-
-      {/* Candidate & Profile Status Header */}
-      <section className="rounded-lg border border-[#dce2d9] bg-white p-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-xl font-bold text-[#1f2922]" data-testid="candidate-display-name">
-                {candidate.display_name}
-              </h2>
-              {profile?.pending_display_name && profile.pending_display_name !== candidate.display_name && (
-                <span className="text-xs text-[#6e7f71]">
-                  (Pending approval name: {profile.pending_display_name})
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-[#6e7f71]">
-              Candidate Revision {candidate.revision} · Status: {candidate.status}
-            </p>
-          </div>
-
-          <div className="flex items-center gap-3">
-            {profile ? (
-              <span
-                data-testid="profile-status-badge"
-                className={`rounded px-3 py-1 text-xs font-semibold ${
-                  isApproved
-                    ? 'bg-[#e8f3ec] text-[#245346]'
-                    : 'bg-[#fdf4ee] text-[#b35a38]'
-                }`}
-              >
+    <div className="grid gap-4">
+      <div aria-live="polite" aria-atomic="true" className="sr-only">{announcement}</div>
+      <section className="border-b border-border pb-3">
+        <div className="action-row">
+          {profile ? (
+            <span data-testid="profile-status-badge">
+              <WorkspaceStatus tone={isApproved ? 'good' : 'warning'}>
                 {isApproved ? 'Approved · Immutable' : `Draft v${profile.ordinal}`}
-              </span>
-            ) : (
-              <span className="text-xs text-[#6e7f71]">No profile available</span>
-            )}
-
-            {!isApproved && profile && (
-              <Button
-                type="button"
-                onClick={handleApprove}
-                disabled={isApproving || isCorrecting || hasUnsavedChanges}
-                data-testid="approve-profile-button"
-                aria-label="Approve profile"
-              >
-                {isApproving ? 'Approving…' : 'Approve profile'}
-              </Button>
-            )}
-          </div>
+              </WorkspaceStatus>
+            </span>
+          ) : <p className="text-secondary">No profile available.</p>}
+          {approvalContainer ? createPortal(approval, approvalContainer) : approval}
         </div>
+        {profile?.pending_display_name && profile.pending_display_name !== candidate.display_name && (
+          <p className="metadata mt-2">Pending approval name · {profile.pending_display_name}</p>
+        )}
 
         {!isApproved && hasUnsavedChanges && (
-          <p role="status" className="mt-3 text-xs text-[#6e7f71]">
+          <p role="status" className="metadata mt-3">
             Save your profile changes as a draft before approving.
           </p>
         )}
 
         {staleConflict && (
-          <div role="alert" className="mt-4 rounded border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]">
+          <div role="alert" className="feedback feedback-error mt-3">
             This draft profile changed elsewhere.
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="ml-2 font-semibold underline hover:text-[#783226]"
+              className="ml-2 inline-flex items-center font-semibold underline hover:text-danger max-md:min-h-11"
             >
               Reload latest
             </button>
@@ -250,135 +303,26 @@ export function ProfileReview({
         )}
 
         {errorMessage && !staleConflict && (
-          <p role="alert" className="mt-3 text-xs text-[#9e4b3e]">
+          <p role="alert" className="feedback feedback-error mt-3">
             {errorMessage}
           </p>
         )}
 
         {statusMessage && (
-          <p role="status" className="mt-3 text-xs text-[#245346]">
+          <p role="status" className="feedback feedback-success mt-3">
             {statusMessage}
           </p>
         )}
       </section>
 
-      {/* Extracted Attributes by Kind */}
       {profile && (
-        <section className="grid gap-5">
-          <h3 className="text-base font-semibold text-[#1f2922]">Profile Attributes & Citations</h3>
+        <section className="grid gap-2 border-b border-border pb-4">
+          <h3>Save profile review</h3>
+          <p className="metadata">Confirm facts you can verify against the original CV and save your changes as a draft.</p>
 
-          {KINDS.map((kind) => {
-            const kindAttrs = attributesState.filter((a) => a.kind === kind);
-            if (kindAttrs.length === 0) return null;
-
-            return (
-              <div key={kind} className="rounded-lg border border-[#e9ede5] bg-white p-4">
-                <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-[#6e7f71]">
-                  {kind} ({kindAttrs.length})
-                </h4>
-
-                <div className="grid gap-3">
-                  {kindAttrs.map((attr) => {
-                    const factsText =
-                      (attr.facts.name as string | undefined) ||
-                      (attr.facts.title as string | undefined) ||
-                      (attr.facts.institution as string | undefined) ||
-                      JSON.stringify(attr.facts);
-
-                    return (
-                      <div
-                        key={attr.id}
-                        className="rounded border border-[#edf1ec] bg-[#fcfdfc] p-3 text-xs"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-semibold text-[#2d3a30]">{factsText}</span>
-
-                          <div className="flex items-center gap-2">
-                            {/* Scoreable Badge */}
-                            <span
-                              className={`rounded px-2 py-0.5 text-[10px] font-medium ${
-                                attr.scoreable
-                                  ? 'bg-[#e8f3ec] text-[#245346]'
-                                  : 'bg-[#fdf4ee] text-[#9e4b3e]'
-                              }`}
-                            >
-                              {attr.scoreable ? 'Scoreable' : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
-                            </span>
-
-                            {/* Confirmed Toggle / Badge */}
-                            <label className="flex cursor-pointer items-center gap-1 text-[11px] text-[#435245]">
-                              <input
-                                type="checkbox"
-                                aria-label={
-                                  attr.kind === 'skill' && (attr.facts?.name === 'SQL' || String(attr.facts?.name).includes('SQL'))
-                                    ? 'Confirm SQL claim'
-                                    : `Confirm ${String(attr.facts?.name ?? attr.kind)} claim`
-                                }
-                                checked={Boolean(attr.confirmed)}
-                                disabled={isCorrecting || isApproving}
-                                onChange={() => toggleAttributeConfirmed(attr.id)}
-                                className="rounded border-[#dce2d9]"
-                              />
-                              Confirmed
-                            </label>
-                          </div>
-                        </div>
-
-                        {/* Facts details */}
-                        <div className="mt-1 text-[11px] text-[#6e7f71]">
-                          {Object.entries(attr.facts)
-                            .filter(([k]) => k !== 'name' && k !== 'title' && k !== 'institution')
-                            .map(([k, v]) => (
-                              <span key={k} className="mr-3">
-                                <span className="font-medium text-[#435245]">{k}:</span>{' '}
-                                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
-                              </span>
-                            ))}
-                        </div>
-
-                        {/* Source Evidence Citations (Rendered as text nodes, never innerHTML) */}
-                        {attr.evidence && attr.evidence.length > 0 && (
-                          <div className="mt-2 border-t border-[#edf1ec] pt-2">
-                            <span className="text-[10px] font-medium text-[#6e7f71]">
-                              Source Evidence:
-                            </span>
-                            <ul className="mt-1 grid gap-1">
-                              {attr.evidence.map((span, idx) => (
-                                <li
-                                  key={idx}
-                                  className="rounded bg-[#f4f7f4] px-2 py-1 font-mono text-[11px] text-[#2d3a30]"
-                                >
-                                  <span className="font-semibold text-[#245346]">
-                                    [{span.block_id} {span.start}:{span.end}]
-                                  </span>{' '}
-                                  <span className="font-sans italic text-[#3a493d]">
-                                    &ldquo;{span.excerpt}&rdquo;
-                                  </span>
-                                </li>
-                              ))}
-                            </ul>
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      )}
-
-      {profile && (
-        <section className="rounded-lg border border-[#dce2d9] bg-white p-5">
-          <h3 className="mb-2 text-sm font-semibold text-[#1f2922]">Save profile review</h3>
-          <p className="mb-4 text-xs text-[#6e7f71]">
-            Confirm claims you can verify against the CV, then save them to a new draft. Approve that draft before running the evaluation again.
-          </p>
-
-          <form onSubmit={handleCorrect} className="grid gap-3">
+          <form aria-label="Save profile review" onSubmit={handleCorrect} className="grid gap-3">
             <div className="grid gap-1">
-              <label htmlFor="display-name-input" className="text-xs font-semibold text-[#6e7f71]">
+              <label htmlFor="display-name-input" className="field-label">
                 Candidate display name
               </label>
               <input
@@ -388,26 +332,26 @@ export function ProfileReview({
                 value={displayName}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setDisplayName(e.target.value)}
-                className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#53816e]"
+                className="field"
                 placeholder="Candidate display name"
               />
             </div>
 
             <div className="grid gap-1">
-              <label htmlFor="correction-reason" className="text-xs font-semibold text-[#6e7f71]">
-                Reason for correction <span className="text-[#9e4b3e]">*</span>
+              <label htmlFor="correction-reason" className="field-label">
+                Reason for correction <span className="text-danger">*</span>
               </label>
               <textarea
                 id="correction-reason"
                 required
-                rows={3}
+                rows={2}
                 minLength={1}
                 maxLength={2000}
                 value={reason}
                 disabled={isCorrecting || isApproving}
                 onChange={(e) => setReason(e.target.value)}
-                placeholder="e.g. Verified candidate's primary skill and updated title."
-                className="w-full rounded-md border border-[#dce2d9] bg-white px-3 py-2 text-xs outline-none focus:border-[#53816e]"
+                className="field"
+                placeholder="Describe the verified updates or confirmations"
               />
             </div>
 
@@ -423,6 +367,127 @@ export function ProfileReview({
           </form>
         </section>
       )}
+
+      {profile && (
+        <section className="grid gap-3">
+          <h3>Extracted CV facts</h3>
+
+          {KINDS.map((kind) => {
+            const kindAttrs = attributesState.filter((a) => a.kind === kind);
+            if (kindAttrs.length === 0) return null;
+
+            return (
+              <div key={kind} className="border-t border-border pt-2">
+                <h4 className="mb-2 capitalize">
+                  {kind} ({kindAttrs.length})
+                </h4>
+
+                <div className="divide-y divide-border">
+                  {kindAttrs.map((attr) => {
+                    const factsText =
+                      (attr.facts.name as string | undefined) ||
+                      (attr.facts.title as string | undefined) ||
+                      (attr.facts.institution as string | undefined) ||
+                      JSON.stringify(attr.facts);
+
+                    const factEntries = Object.entries(attr.facts)
+                      .filter(([k]) => k !== 'name' && k !== 'title' && k !== 'institution')
+                      .map(([k, v]) => [formatFactLabel(k), formatFactValue(v)] as const)
+                      .filter((entry): entry is readonly [string, string] => entry[1] !== null);
+
+                    return (
+                      <div
+                        key={attr.id}
+                        className="py-3 first:pt-0 last:pb-0"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-foreground">{factsText}</span>
+
+                          <div className="action-row">
+                            <span
+                              className={`inline-flex items-center gap-1.5 text-xs ${
+                                attr.scoreable && !attr.extraction_gaps?.length
+                                  ? 'text-secondary'
+                                  : 'font-medium text-danger'
+                              }`}
+                            >
+                              {attr.scoreable && !attr.extraction_gaps?.length ? (
+                                <CheckCircle2 className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                              ) : (
+                                <AlertTriangle className="size-3.5 shrink-0" strokeWidth={1.65} aria-hidden="true" />
+                              )}
+                              <span>
+                                {attr.scoreable
+                                  ? attr.extraction_gaps?.length
+                                    ? `Partial evidence. Missing source excerpt for: ${attr.extraction_gaps.join(', ')}.`
+                                    : 'Scoreable'
+                                  : `Unscoreable. ${EXCLUDED_REASONS[attr.unscoreable_reason ?? ''] ?? 'The claim could not be verified against its source.'}`}
+                              </span>
+                            </span>
+
+                            <label className="flex cursor-pointer items-center gap-2 metadata max-md:min-h-11">
+                              <input
+                                type="checkbox"
+                                aria-label={`Confirm ${String(attr.facts?.name ?? factsText)} claim`}
+                                checked={Boolean(attr.confirmed)}
+                                disabled={isCorrecting || isApproving}
+                                onChange={() => toggleAttributeConfirmed(attr.id)}
+                              />
+                              Confirmed
+                            </label>
+                          </div>
+                        </div>
+
+                        {factEntries.length > 0 && (
+                          <div className="metadata mt-1">
+                            {factEntries.map(([label, val]) => (
+                              <span key={label} className="mr-3">
+                                <span className="font-medium text-secondary">{label}:</span>{' '}
+                                {val}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {attr.evidence && attr.evidence.length > 0 && (
+                          <div className="mt-2 border-t border-border pt-2">
+                            <span className="text-xs font-medium text-secondary">
+                              Original CV excerpts
+                            </span>
+                            <ul className="mt-1 grid gap-1">
+                              {attr.evidence.map((span, idx) => {
+                                const spanKey = `${span.block_id}:${span.start}:${span.end}`;
+                                const shared = (spanUsage.get(spanKey) ?? 0) > 1;
+                                return (
+                                  <li
+                                    key={idx}
+                                    className="border-l-2 border-control px-2 py-1"
+                                  >
+                                    <span className="metadata font-medium text-secondary">
+                                      {formatSourceSpan(span.block_id)}
+                                    </span>{' '}
+                                    <span className="text-foreground">
+                                      &ldquo;{span.excerpt}&rdquo;
+                                    </span>
+                                    {shared && (
+                                      <span className="metadata ml-2">(shared excerpt)</span>
+                                    )}
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+      {historyContainer ? createPortal(history, historyContainer) : history}
     </div>
   );
 }

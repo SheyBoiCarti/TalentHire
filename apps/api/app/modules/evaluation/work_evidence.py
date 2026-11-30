@@ -14,10 +14,16 @@ from app.integrations.ai.errors import ProviderError
 from app.integrations.ai.ports import EmbeddingProvider, InputBlock, LLMProvider, LLMRequest
 from app.modules.documents.extraction import is_contact_only_block
 from app.modules.documents.schema import EvidenceSpan
+from app.modules.evaluation.matching import (
+    SKILLS_LIST_LINE_RE as _LIST_LINE,
+)
+from app.modules.evaluation.matching import (
+    clause_non_candidate_actor as _clause_non_candidate_actor,
+)
 from app.modules.evaluation.types import RuleResult, result
 from app.modules.vacancies.criteria import WorkEvidenceCriterion
 
-WORK_EVIDENCE_REVISION = "work_evidence_v1"
+WORK_EVIDENCE_REVISION = "work_evidence_v2"
 _PASSAGE_SIZE = 1_400
 _PASSAGE_OVERLAP = 200
 _TOP_PASSAGES = 6
@@ -32,16 +38,15 @@ training, team achievements without the candidate's role, and vague or denied cl
 Accept equivalent descriptions of the work and enforce any explicit technique or scope in the requirement.
 For example, building authenticated HTTP routes for orders in Express demonstrates backend API work.
 A list of .NET and Express skills is related. Maintaining a .NET desktop application is not API work.
+If a passage describes team work (for example, "My team maintained a production data API"), skills,
+or denied/adjacent work that mentions the requested kind of work without proving personal execution,
+classify it as related and return that exact sentence as quote (never no_evidence).
 For demonstrated, quote the exact contiguous work statement and identify the action and object as exact,
 separate snippets inside the quote. For related, return one exact quote and leave action and object blank.
 For no_evidence, leave passage_id, quote, action, and object blank. A minimum-duration requirement needs
 explicit dated or duration evidence for the same work. Never infer dates or duration from a tool.
 """.strip()
 
-_LIST_LINE = re.compile(
-    r"^\s*[-*•]?\s*(?:technical\s+)?(?:skills?|technologies|tools?|tech stack|competencies)\s*[:–-]",
-    re.IGNORECASE,
-)
 _LIST_HEADING = re.compile(
     r"^\s*(?:technical\s+)?(?:skills?|technologies|tools?|tech stack|competencies)\s*:?\s*$",
     re.IGNORECASE,
@@ -51,6 +56,10 @@ _DENIED_WORK = re.compile(
     r"(?:did|have|has|had)n['’]t\s+\w+)\b",
     re.IGNORECASE,
 )
+_STOPWORDS = frozenset({
+    "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "has", "have",
+    "in", "into", "is", "of", "on", "or", "that", "the", "to", "with", "work",
+})
 
 
 class _Decision(BaseModel):
@@ -131,14 +140,63 @@ def _locate(decision: _Decision, passages: dict[str, _Passage], blocks: dict[str
         return WorkEvidenceResult(state="unverified")
     source = blocks[passage.block_id]
     action_at = start + quote.index(action)
+    object_at = start + quote.index(work_object)
+    focus_end = max(action_at + len(action), object_at + len(work_object))
     line_start = source.rfind("\n", 0, action_at) + 1
     line_end = source.find("\n", action_at)
     line = source[line_start : len(source) if line_end < 0 else line_end]
     previous_line = source[:line_start].rstrip().rsplit("\n", maxsplit=1)[-1]
-    if (_LIST_LINE.match(line) or _LIST_HEADING.match(previous_line)
-            or _DENIED_WORK.search(line[:action_at - line_start + len(action)])):
+    sentence_start = max(
+        [0, *(m.end() for m in re.finditer(r"[.!?;]\s+", source[:action_at]) if m.end() >= line_start)]
+    )
+    sentence_prefix = source[max(line_start, sentence_start) : focus_end]
+    if (
+        _LIST_LINE.match(line)
+        or _LIST_HEADING.match(previous_line)
+        or _DENIED_WORK.search(line[: focus_end - line_start])
+        or _clause_non_candidate_actor(sentence_prefix)
+    ):
         return WorkEvidenceResult(state="related", source=location)
     return WorkEvidenceResult(state="demonstrated", source=location)
+
+
+def _related_passage_fallback(
+    requirement: str, options: dict[str, _Passage]
+) -> WorkEvidenceResult | None:
+    """Surface a clearly related CV sentence when the model returned no_evidence."""
+    raw_tokens = [
+        tok.casefold()
+        for tok in re.findall(r"[A-Za-z0-9]+", requirement)
+        if len(tok) >= 2 and tok.casefold() not in _STOPWORDS
+    ]
+    tokens = set(raw_tokens)
+    for tok in raw_tokens:
+        if tok.endswith("s") and len(tok) > 3:
+            tokens.add(tok[:-1])
+    if len(tokens) < 2:
+        return None
+    best: tuple[int, SourceLocation] | None = None
+    for passage in options.values():
+        for line_match in re.finditer(r"[^\r\n]+", passage.text):
+            line = line_match.group().strip()
+            if not line:
+                continue
+            line_tokens = {t.casefold() for t in re.findall(r"[A-Za-z0-9]+", line)}
+            for tok in list(line_tokens):
+                if tok.endswith("s") and len(tok) > 3:
+                    line_tokens.add(tok[:-1])
+            overlap = len(tokens & line_tokens)
+            if overlap >= 2 and (best is None or overlap > best[0]):
+                lead = len(line_match.group()) - len(line_match.group().lstrip())
+                start = passage.start + line_match.start() + lead
+                excerpt = line[:500]
+                best = (
+                    overlap,
+                    SourceLocation(
+                        block_id=passage.block_id, start=start, end=start + len(excerpt)
+                    ),
+                )
+    return WorkEvidenceResult(state="related", source=best[1]) if best is not None else None
 
 
 def search_work_evidence(
@@ -199,7 +257,16 @@ def search_work_evidence(
             raise ProviderError("invalid_output") from None
         if sorted(d.criterion_id for d in decisions) != sorted(allowed):
             raise ProviderError("invalid_output")
-        assessments.update({d.criterion_id: _locate(d, allowed[d.criterion_id], blocks) for d in decisions})
+        req_by_id = {str(criterion.id): criterion.evaluation_config.requirement for criterion in group}
+        for decision in decisions:
+            result_item = _locate(decision, allowed[decision.criterion_id], blocks)
+            if result_item.state == "no_evidence":
+                fallback = _related_passage_fallback(
+                    req_by_id[decision.criterion_id], allowed[decision.criterion_id]
+                )
+                if fallback is not None:
+                    result_item = fallback
+            assessments[decision.criterion_id] = result_item
     return assessments
 
 

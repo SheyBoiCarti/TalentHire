@@ -37,12 +37,22 @@ def install_error_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
         paths = sorted(
             {
                 ".".join(str(part) for part in error["loc"] if isinstance(part, (str, int)))
-                for error in exc.errors()
+                for error in errors
             }
         )
+        body_messages = [
+            str(error.get("msg", "")).removeprefix("Value error, ").strip()
+            for error in errors
+            if tuple(error.get("loc", ())) == ("body",) and error.get("msg")
+        ]
+        if paths == ["body"] and body_messages:
+            return error_response(
+                "validation_error", 422, "; ".join(dict.fromkeys(body_messages))
+            )
         return error_response("validation_error", 422, "Invalid fields: " + ", ".join(paths))
 
     @app.exception_handler(HTTPException)

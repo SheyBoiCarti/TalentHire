@@ -1,9 +1,14 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Info, Plus, Sparkles, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { ApiError, request } from '@/lib/api';
 
 type SuggestionRead = components['schemas']['SuggestionRead'];
@@ -25,6 +30,7 @@ export interface CriteriaSuggestionsProps {
   descriptionRevision: number;
   disabled?: boolean;
   unconfigured?: boolean;
+  actionsContainer?: HTMLDivElement | null;
   onCopyToEditor: (proposals: ProposedCriterion[]) => void;
 }
 
@@ -35,8 +41,10 @@ export function CriteriaSuggestions({
   disabled = false,
   unconfigured = false,
   onCopyToEditor,
+  actionsContainer,
 }: CriteriaSuggestionsProps) {
   const queryClient = useQueryClient();
+  const [modalOpen, setModalOpen] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -57,6 +65,7 @@ export function CriteriaSuggestions({
       setActiveJobId(job.status === 'succeeded' ? null : job.id);
       setJobStatus(job.status);
       setErrorMessage(null);
+      setCopiedMessage(null);
       if (job.status === 'succeeded') void queryClient.invalidateQueries({ queryKey: ['vacancy-suggestions', vacancyId] });
     },
     onError: (err) => {
@@ -65,7 +74,6 @@ export function CriteriaSuggestions({
     },
   });
 
-  // Poll job until finished
   useEffect(() => {
     if (!activeJobId) return;
 
@@ -113,76 +121,83 @@ export function CriteriaSuggestions({
   });
 
   const handleCopySingle = (proposal: ProposedCriterion) => {
-    if (stale) return;
+    if (disabled || stale || isSuggesting) return;
     onCopyToEditor([proposal]);
     setCopiedMessage(`Added ${proposal.name} to the draft.`);
   };
 
   const handleAddSelected = () => {
-    if (stale || selectedProposals.length === 0) return;
+    if (disabled || stale || isSuggesting || selectedProposals.length === 0) return;
     onCopyToEditor(selectedProposals);
     setCopiedMessage(`Added ${selectedProposals.length} selected criteria to the draft.`);
     setSelected([]);
   };
 
-  return (
-    <div className="grid gap-4" aria-label="Criteria Suggestions from Description">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
-            onClick={() => requestSuggestions.mutate()}
-          >
-            {isSuggesting
-              ? jobStatus === 'running'
-                ? 'Analyzing description…'
-                : 'Queueing suggestions…'
-              : 'Suggest criteria'}
-          </Button>
-          {suggestion && !isSuggesting && !errorMessage && (
-            <span role="status" className="rounded bg-[#e8f3ec] px-2 py-0.5 text-xs font-semibold text-[#245346]">
-              {stale ? 'Suggestions outdated' :
-                hasGenerationError ? 'Could not generate criteria. Review the listed requirements below.' :
-                proposals.length > 0 ? 'Suggestions ready' : 'No criteria were suggested for this description.'}
-            </span>
-          )}
-        </div>
-        {suggestion && (proposals.length > 0 || requirementsToReview.length > 0) && (
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={disabled || stale || isSuggesting || dismiss.isPending || !selectedProposals.length} onClick={handleAddSelected}>
-              Add selected
-            </Button>
-            <Button type="button" variant="ghost" disabled={disabled || isSuggesting || dismiss.isPending} onClick={() => dismiss.mutate({ runId: suggestion.id })}>
-              Clear suggestions
-            </Button>
-          </div>
-        )}
-      </div>
+  const triggerSuggestions = () => {
+    setModalOpen(true);
+    requestSuggestions.mutate();
+  };
 
+  const suggestAction = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={disabled || isDescriptionEmpty || unconfigured || isSuggesting}
+      onClick={triggerSuggestions}
+    >
+      <Sparkles className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+      {isSuggesting
+        ? jobStatus === 'running'
+          ? 'Analyzing description…'
+          : 'Queueing suggestions…'
+        : 'Suggest criteria'}
+    </Button>
+  );
+
+  const showPanel = !actionsContainer || suggestionsQuery.isPending || suggestionsQuery.isError || Boolean(suggestion)
+    || unconfigured || isDescriptionEmpty || isSuggesting || Boolean(errorMessage) || Boolean(copiedMessage);
+
+  const statusText = suggestion && !isSuggesting && !errorMessage
+    ? stale ? 'Suggestions outdated' :
+      hasGenerationError ? 'Could not generate criteria. Review the listed requirements below.' :
+      proposals.length > 0 ? `${proposals.length} suggestion${proposals.length === 1 ? '' : 's'} ready` : 'No criteria were suggested for this description.'
+    : null;
+
+  const suggestionsBody = (
+    <div className="grid gap-3">
+      {isSuggesting && (
+        <p role="status" className="metadata">
+          {jobStatus === 'running' ? 'Analyzing job description for criteria suggestions…' : 'Queueing suggestion request…'}
+        </p>
+      )}
+      {suggestionsQuery.isPending && <p role="status" className="metadata">Loading suggestions…</p>}
+      {suggestionsQuery.isError && (
+        <div className="grid justify-items-start gap-2">
+          <p role="alert" className="feedback feedback-error">Suggestions could not be loaded.</p>
+          <Button variant="outline" disabled={suggestionsQuery.isFetching} onClick={() => suggestionsQuery.refetch()}>Retry suggestions</Button>
+        </div>
+      )}
+      {unconfigured && <p className="metadata">Configure a language model in <Link href="/settings" className="text-link">AI settings</Link> to generate suggestions.</p>}
       {isDescriptionEmpty && (
-        <p className="text-xs text-[#68746a]">
+        <p className="text-xs text-secondary">
           Add a job description on Overview to get suggestions.
         </p>
       )}
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-[#9e4b3e]">
+        <p role="alert" className="feedback feedback-error">
           {errorMessage}
         </p>
       )}
 
       {copiedMessage && (
-        <p role="status" className="text-xs text-[#245346]">
+        <p role="status" className="feedback feedback-success">
           {copiedMessage}
         </p>
       )}
 
       {stale && (
-        <div
-          role="alert"
-          className="rounded-md border border-[#e5c9b8] bg-[#fdf4ee] p-3 text-xs text-[#9e4b3e]"
-        >
+        <div role="alert" className="feedback feedback-warning">
           {suggestion?.description_revision !== descriptionRevision
             ? 'Job description was modified since these suggestions were generated. Generate new suggestions to use them.'
             : 'Generate new suggestions to use the current criteria rules.'}
@@ -190,87 +205,104 @@ export function CriteriaSuggestions({
       )}
 
       {!stale && !isSuggesting && requirementsToReview.length > 0 && (
-        <div className="grid gap-2 rounded-md border border-[#ffeeba] bg-[#fff8e6] p-3 text-xs text-[#785500]">
-          <p className="font-semibold">Requirements without suggestions ({requirementsToReview.length})</p>
-          <ul className="list-disc pl-5">
+        <div className="grid gap-2 border-l-2 border-control bg-muted p-3 text-xs text-foreground">
+          <p className="inline-flex items-center gap-1.5 font-semibold">
+            <AlertTriangle className="size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            <span>Requirements without suggestions ({requirementsToReview.length})</span>
+          </p>
+          <ul className="list-disc pl-5 text-secondary">
             {requirementsToReview.map((source) => (
               <li key={source.start + ':' + source.end}>{source.excerpt}</li>
             ))}
           </ul>
-          {!disabled && <p>Use Add a criterion to enter any of these requirements.</p>}
+          {!disabled && <p className="text-secondary">Use Add a criterion to enter any of these requirements.</p>}
         </div>
       )}
 
       {suggestion && !stale && !isSuggesting && !errorMessage && !disabled &&
         proposals.length === 0 && requirementsToReview.length === 0 && (
-          <p className="text-xs text-[#68746a]">Use Add a criterion to enter a requirement manually.</p>
+          <p className="text-xs text-secondary">Use Add a criterion to enter a requirement manually.</p>
       )}
 
       {proposals.length > 0 && (
-        <div className="grid gap-3 border-t border-[#e9ede5] pt-3">
-          <div className="flex items-center justify-between">
+        <div className="grid gap-3 border-t border-border pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-semibold">Suggestions</h3>
+            {suggestion && (
+              <div className="action-row">
+                {proposals.length > 1 && (
+                  <Button type="button" variant="outline" size="sm" disabled={disabled || stale || isSuggesting || dismiss.isPending} onClick={() => {
+                    if (disabled || stale || isSuggesting) return;
+                    onCopyToEditor(proposals);
+                    setSelected([]);
+                    setCopiedMessage(`Added ${proposals.length} criteria to the draft.`);
+                  }}>
+                    Add all
+                  </Button>
+                )}
+                <Button type="button" variant="outline" size="sm" disabled={disabled || stale || isSuggesting || dismiss.isPending || !selectedProposals.length} onClick={handleAddSelected}>
+                  Add selected
+                </Button>
+                <Button type="button" variant="ghost" size="sm" disabled={disabled || isSuggesting || dismiss.isPending} onClick={() => dismiss.mutate({ runId: suggestion.id })}>
+                  Clear suggestions
+                </Button>
+              </div>
+            )}
           </div>
 
-          <ul className="grid gap-3" aria-label="Suggested criteria list">
+          <ul className="divide-y divide-border" aria-label="Suggested criteria list">
             {proposals.map((proposal, idx) => (
               <li
                 key={proposal.id ?? idx}
-                className="grid gap-2 rounded-md border border-[#e9ede5] bg-[#f9faf8] p-3 text-xs"
+                className="grid gap-2 py-3 text-xs first:pt-0 last:pb-0"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex items-start gap-2 font-semibold text-[#2d3a30] text-sm">
-                    <input className="mt-1" type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
+                  <label className="check-label font-semibold text-foreground">
+                    <input type="checkbox" checked={Boolean(proposal.id && selected.includes(proposal.id))} disabled={disabled || stale || !proposal.id} onChange={(event) => {
                       const id = proposal.id;
                       if (id) setSelected((previous) => event.target.checked ? [...previous, id] : previous.filter((value) => value !== id));
                     }} />
                     {proposal.name}
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-medium text-[#245346]">
-                      {proposal.evaluation_strategy.replaceAll('_', ' ')}
-                    </span>
-                    <span className="text-[11px] text-[#435245]">
-                      {proposal.priority === 'optional' ? 'Optional (nice to have)' :
+                    <span className="text-xs text-secondary">
+                      {proposal.evaluation_strategy.replaceAll('_', ' ')} · {proposal.priority === 'optional' ? 'Optional (nice to have)' :
                         proposal.priority === 'mandatory' ? 'Required' :
                         proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
                     </span>
                     <Button
                       type="button"
                       variant="outline"
+                      size="sm"
                       aria-label={`Add ${proposal.name}`}
                       disabled={disabled || stale || isSuggesting}
                       onClick={() => handleCopySingle(proposal)}
                     >
+                      <Plus className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                       Add
                     </Button>
-                    <Button type="button" variant="ghost" aria-label={`Dismiss ${proposal.name}`} disabled={disabled || isSuggesting || dismiss.isPending || !proposal.id} onClick={() => {
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Dismiss ${proposal.name}`} disabled={disabled || isSuggesting || dismiss.isPending || !proposal.id} onClick={() => {
                       if (suggestion && proposal.id) dismiss.mutate({ runId: suggestion.id, proposalId: proposal.id });
                     }}>
+                      <X className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
                       Dismiss
                     </Button>
                   </div>
                 </div>
 
                 {proposal.source?.excerpt && (
-                  <div className="rounded bg-white p-2 border border-[#dce2d9] text-[11px] text-[#435245]">
-                    <span className="italic">&ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;</span>
-                  </div>
+                  <blockquote className="border-l-2 border-input-border pl-3 text-xs text-secondary italic">
+                    &ldquo;{stale ? proposal.source.excerpt : sourceSentence(description, proposal.source)}&rdquo;
+                  </blockquote>
                 )}
 
                 {proposal.clarifications && proposal.clarifications.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] font-semibold text-[#8a6100]">
-                      Clarification flags:
+                  <div className="flex flex-wrap items-start gap-2 border-l-2 border-control bg-muted px-2.5 py-1.5 text-xs text-foreground">
+                    <Info className="mt-0.5 size-3.5 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+                    <span className="text-secondary">
+                      <strong className="font-medium text-foreground">Clarification flags:</strong>{' '}
+                      {proposal.clarifications.join(' · ')}
                     </span>
-                    {proposal.clarifications.map((flag, fi) => (
-                      <span
-                        key={fi}
-                        className="rounded bg-[#fff3cd] border border-[#ffeeba] px-1.5 py-0.5 text-[10px] font-medium text-[#856404]"
-                      >
-                        {flag}
-                      </span>
-                    ))}
                   </div>
                 )}
               </li>
@@ -279,5 +311,59 @@ export function CriteriaSuggestions({
         </div>
       )}
     </div>
+  );
+
+  return (
+    <>
+      {actionsContainer && createPortal(suggestAction, actionsContainer)}
+      {showPanel && (
+        <section aria-labelledby="suggestions-title">
+          <h2 id="suggestions-title" className="section-header">Suggestions from job description</h2>
+          <div className="workspace-card workspace-section grid gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {!actionsContainer && suggestAction}
+              {statusText && (
+                <span role="status" className="text-xs font-medium text-secondary">
+                  {statusText}
+                </span>
+              )}
+              {suggestion && (proposals.length > 0 || requirementsToReview.length > 0) && (
+                <Button type="button" variant="outline" size="sm" onClick={() => setModalOpen(true)}>
+                  Review suggestions
+                </Button>
+              )}
+            </div>
+            {unconfigured && <p className="metadata">Configure a language model in <Link href="/settings" className="text-link">AI settings</Link> to generate suggestions.</p>}
+            {isDescriptionEmpty && (
+              <p className="text-xs text-secondary">
+                Add a job description on Overview to get suggestions.
+              </p>
+            )}
+            {copiedMessage && !modalOpen && (
+              <p role="status" className="text-xs text-primary">
+                {copiedMessage}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+      {modalOpen && (
+        <WorkspaceDialog
+          label="Suggestions from job description"
+          onClose={() => setModalOpen(false)}
+        >
+          <WorkspaceDialogHeader
+            title="Suggestions from job description"
+            description="Review proposed criteria and add them to your draft."
+          />
+          <div className="min-h-0 flex-1 overflow-y-auto px-[22px] py-5">
+            {suggestionsBody}
+          </div>
+          <WorkspaceDialogFooter>
+            <Dialog.Close render={<Button type="button" />}>Done</Dialog.Close>
+          </WorkspaceDialogFooter>
+        </WorkspaceDialog>
+      )}
+    </>
   );
 }

@@ -194,6 +194,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/health/worker": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Worker Health */
+        get: operations["worker_health_api_v1_health_worker_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -434,6 +451,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vacancies/{id}/applications/{application_id}/match/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Match Status */
+        get: operations["read_match_status_api_v1_vacancies__id__applications__application_id__match_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vacancies/{id}/evaluate": {
         parameters: {
             query?: never;
@@ -479,7 +513,8 @@ export interface paths {
         get: operations["read_vacancy_api_v1_vacancies__vacancy_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Vacancy */
+        delete: operations["delete_vacancy_api_v1_vacancies__vacancy_id__delete"];
         options?: never;
         head?: never;
         /** Update Vacancy */
@@ -1345,6 +1380,23 @@ export interface components {
             /** Media Type */
             media_type: string;
         };
+        /** MatchStatus */
+        MatchStatus: {
+            /** Correction Profile Id */
+            correction_profile_id: string | null;
+            /** Criteria Version */
+            criteria_version: number | null;
+            /** Pending */
+            pending: boolean;
+            /** Profile Id */
+            profile_id: string | null;
+            /** Review Count */
+            review_count: number;
+            /** Scoring Version */
+            scoring_version: string | null;
+            /** Shortlisted */
+            shortlisted: boolean;
+        };
         /** ProbeResult */
         ProbeResult: {
             /** Dimension */
@@ -1355,6 +1407,8 @@ export interface components {
             ok: boolean;
             /** Safe Error */
             safe_error?: string | null;
+            /** Scope */
+            scope?: ("basic_connection" | "embeddings") | null;
         };
         /** ProfileApprovalRequest */
         ProfileApprovalRequest: {
@@ -1503,7 +1557,7 @@ export interface components {
              * State
              * @enum {string}
              */
-            state: "ranked" | "insufficient" | "processing" | "needs_file" | "awaiting_criteria" | "no_cv";
+            state: "ranked" | "insufficient" | "processing" | "needs_file" | "extraction_failed" | "awaiting_criteria" | "no_cv";
         };
         /** RankedCriterion */
         RankedCriterion: {
@@ -1543,6 +1597,11 @@ export interface components {
              * @default 0
              */
             awaiting_criteria: number;
+            /**
+             * Extraction Failed
+             * @default 0
+             */
+            extraction_failed: number;
             /**
              * Insufficient
              * @default 0
@@ -1709,6 +1768,8 @@ export interface components {
             confirmed: boolean;
             /** Evidence */
             evidence?: components["schemas"]["EvidenceSpan"][];
+            /** Extraction Gaps */
+            extraction_gaps?: string[];
             /** Facts */
             facts: {
                 [key: string]: unknown;
@@ -2046,7 +2107,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "accepted" | "rejected";
+            status: "accepted" | "rejected" | "duplicate";
         };
         /** VacancyCreate */
         VacancyCreate: {
@@ -2146,6 +2207,25 @@ export interface components {
             priority: "mandatory" | "preferred" | "optional";
             /** Weight */
             weight: number;
+        };
+        /** WorkerHealthRead */
+        WorkerHealthRead: {
+            /** Last Seen At */
+            last_seen_at?: string | null;
+            /** Oldest Queued Age Seconds */
+            oldest_queued_age_seconds?: number | null;
+            /** Oldest Queued At */
+            oldest_queued_at?: string | null;
+            /**
+             * Queued Jobs
+             * @default 0
+             */
+            queued_jobs: number;
+            /**
+             * Worker
+             * @enum {string}
+             */
+            worker: "ready" | "unavailable";
         };
     };
     responses: never;
@@ -2573,6 +2653,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthRead"];
+                };
+            };
+        };
+    };
+    worker_health_api_v1_health_worker_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkerHealthRead"];
                 };
             };
         };
@@ -3072,6 +3172,38 @@ export interface operations {
             };
         };
     };
+    read_match_status_api_v1_vacancies__id__applications__application_id__match_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                application_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     evaluate_vacancy_batch_api_v1_vacancies__id__evaluate_post: {
         parameters: {
             query?: never;
@@ -3162,6 +3294,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["VacancyRead"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_vacancy_api_v1_vacancies__vacancy_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vacancy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -3647,6 +3808,7 @@ export interface operations {
         parameters: {
             query?: {
                 batch_id?: string | null;
+                allow_duplicates?: boolean;
             };
             header?: never;
             path: {

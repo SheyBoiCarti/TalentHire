@@ -41,7 +41,7 @@ class UploadReceipt(BaseModel):
 
     ordinal: int
     filename: str
-    status: Literal["accepted", "rejected"]
+    status: Literal["accepted", "rejected", "duplicate"]
     candidate_id: uuid.UUID | None = None
     application_id: uuid.UUID | None = None
     document_id: uuid.UUID | None = None

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, Download, FileText } from 'lucide-react';
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask, TextLayer } from 'pdfjs-dist';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
@@ -48,11 +49,11 @@ function passageRects(excerpt: string, layer: TextLayer, container: HTMLElement)
   return rects;
 }
 
-function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
+function PdfPreview({ url, page, excerpt, onLoadedPages, onUnavailable }: {
   url: string;
   page: number;
   excerpt: string | undefined;
-  onPage: (page: number) => void;
+  onLoadedPages: (numPages: number) => void;
   onUnavailable: () => void;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy>();
@@ -62,6 +63,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const textLayer = useRef<HTMLDivElement>(null);
+  const highlighted = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const el = panel.current;
@@ -84,7 +86,10 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
         task = pdfjs.getDocument({ data, isEvalSupported: false, enableXfa: false });
         task.onPassword = () => onUnavailable();
         const source = await task.promise;
-        if (!controller.signal.aborted) setPdf(source);
+        if (!controller.signal.aborted) {
+          setPdf(source);
+          onLoadedPages(source.numPages);
+        }
       } catch {
         if (!controller.signal.aborted) onUnavailable();
       }
@@ -93,7 +98,7 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
       controller.abort();
       void task?.destroy().catch(() => undefined);
     };
-  }, [url, onUnavailable]);
+  }, [url, onLoadedPages, onUnavailable]);
 
   useEffect(() => {
     const container = stage.current;
@@ -135,19 +140,17 @@ function PdfPreview({ url, page, excerpt, onPage, onUnavailable }: {
     };
   }, [pdf, page, width, excerpt, onUnavailable]);
 
+  useEffect(() => {
+    if (excerpt) highlighted.current?.scrollIntoView({ block: 'nearest' });
+  }, [excerpt, page, rects]);
+
   return (
     <div ref={panel} className="grid min-w-0 gap-3">
-      {pdf ? (
-        <nav aria-label="CV pages" className="flex flex-wrap items-center gap-2 text-sm">
-          <Button type="button" variant="outline" disabled={page <= 1} onClick={() => onPage(page - 1)}>Previous page</Button>
-          <span aria-live="polite">Page {page} of {pdf.numPages}</span>
-          <Button type="button" variant="outline" disabled={page >= pdf.numPages} onClick={() => onPage(page + 1)}>Next page</Button>
-        </nav>
-      ) : <p role="status" className="text-sm">Loading original PDF…</p>}
+      {!pdf && <p role="status" className="text-sm">Loading original PDF…</p>}
       <div ref={stage} className="cv-pdf-page relative mx-auto max-w-full overflow-hidden rounded-sm" aria-label={`Original PDF page ${page}`}>
         <canvas ref={canvas} aria-hidden="true" className="block h-full w-full" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-          {rects.map((rect, index) => <div className="cv-pdf-highlight absolute" data-cited="true" key={index} style={rect} />)}
+          {rects.map((rect, index) => <div ref={index === 0 ? highlighted : undefined} className="cv-pdf-highlight absolute" data-cited="true" key={index} style={rect} />)}
         </div>
         <div ref={textLayer} className="cv-pdf-text" />
       </div>
@@ -161,7 +164,7 @@ function SourceText({ blocks, citation }: { blocks: Document['blocks']; citation
     passage.current?.scrollIntoView({ block: 'nearest' });
   }, [citation]);
   return (
-    <div className="grid gap-3 rounded-lg border border-[#dce3d9] bg-white p-3 text-sm">
+    <div className="grid gap-3 border-t border-border pt-3" aria-label="Extracted source passages">
       {blocks.map((block) => {
         if (block.anchor !== citation?.block_id) return <p key={block.anchor} className="whitespace-pre-wrap">{block.text}</p>;
         // Evidence offsets count Unicode code points, while JavaScript strings count UTF-16 code units.
@@ -169,7 +172,7 @@ function SourceText({ blocks, citation }: { blocks: Document['blocks']; citation
         return (
           <p key={block.anchor} className="whitespace-pre-wrap">
             {text.slice(0, citation.start).join('')}
-            <mark ref={passage} className="bg-[#ffea8a] text-inherit">{text.slice(citation.start, citation.end).join('')}</mark>
+            <mark ref={passage} className="bg-evidence text-inherit">{text.slice(citation.start, citation.end).join('')}</mark>
             {text.slice(citation.end).join('')}
           </p>
         );
@@ -185,26 +188,67 @@ export function OriginalCV({ document, page, citation, onPage }: {
   onPage: (page: number) => void;
 }) {
   const [unavailable, setUnavailable] = useState(false);
+  const [numPages, setNumPages] = useState<number>();
   const fallback = useCallback(() => setUnavailable(true), []);
   const url = `/api/v1/documents/${document.id}/content`;
   const pdf = document.media_type === 'application/pdf';
   return (
-    <div className="grid gap-3 [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-sm">
-        <span className="min-w-0 font-medium">{document.filename}</span>
-        <a className="font-medium text-[#245346] underline underline-offset-2" href={url} download>Download CV</a>
+    <div className="[overflow-wrap:anywhere]">
+      <div className="match-pane-heading">
+        <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
+          <FileText className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
+          <span>{document.filename}</span>
+        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          {pdf && !unavailable && numPages && (
+            <nav aria-label="CV pages" className="flex items-center gap-1 text-xs text-secondary">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Previous page"
+                title="Previous page"
+                disabled={page <= 1}
+                onClick={() => onPage(page - 1)}
+              >
+                <ChevronLeft className="size-3.5 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              </Button>
+              <span aria-live="polite" className="tabular-nums">Page {page} of {numPages}</span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                aria-label="Next page"
+                title="Next page"
+                disabled={page >= numPages}
+                onClick={() => onPage(page + 1)}
+              >
+                <ChevronRight className="size-3.5 text-icon" strokeWidth={1.65} aria-hidden="true" />
+              </Button>
+            </nav>
+          )}
+          <a className="row-action text-link inline-flex items-center gap-1.5 font-medium" href={url} download>
+            <Download className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
+            Download CV
+          </a>
+        </div>
       </div>
-      {pdf && !unavailable ? (
-        <PdfPreview
-          url={url} page={page} onPage={onPage} onUnavailable={fallback}
-          excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
-        />
-      ) : (
-        <>
-          <p className="text-sm text-[#4c6256]">Download the original to view its layout.</p>
-          {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
-        </>
-      )}
+      <div className="document-body grid gap-3">
+        {pdf && !unavailable ? (
+          <PdfPreview
+            url={url} page={page} onLoadedPages={setNumPages} onUnavailable={fallback}
+            excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
+          />
+        ) : (
+          <>
+            {unavailable ? (
+              <p role="status" className="feedback feedback-warning">PDF preview is unavailable. Download the CV to view the original.</p>
+            ) : <p className="text-secondary">Download the original to view its layout.</p>}
+            {document.blocks.length === 0 && <p className="metadata">No extracted source passages are available.</p>}
+            {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }

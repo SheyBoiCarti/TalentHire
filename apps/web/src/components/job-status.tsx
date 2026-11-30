@@ -1,18 +1,31 @@
 'use client';
 
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle, CheckCircle2, Clock, Loader2, XCircle } from 'lucide-react';
 import type { components } from '@api-types';
+import { Button } from '@/components/ui/button';
 import { request } from '@/lib/api';
 import { jobRefetchInterval } from '@/lib/polling';
 
 type JobRead = components['schemas']['JobRead'];
 
+const statuses = {
+  queued: { label: 'Queued', textClass: 'text-secondary', icon: Clock },
+  running: { label: 'Running…', textClass: 'text-foreground', icon: Loader2 },
+  succeeded: { label: 'Completed', textClass: 'text-foreground font-medium', icon: CheckCircle2 },
+  failed: { label: 'Failed', textClass: 'text-danger font-medium', icon: AlertTriangle },
+  cancelled: { label: 'Cancelled', textClass: 'text-secondary', icon: XCircle },
+};
+
 export function JobStatus({
   jobId,
   initialJob,
+  onTerminal,
 }: {
   jobId?: string | null;
   initialJob?: JobRead | null;
+  onTerminal?: () => void;
 }) {
   const query = useQuery({
     queryKey: ['job', jobId],
@@ -23,42 +36,29 @@ export function JobStatus({
   });
 
   const job = query.data ?? initialJob;
-  if (!job) {
-    return <span className="text-xs text-[#8c988e]">—</span>;
-  }
+  const status = job && statuses[job.status];
+  const terminal = job?.status === 'succeeded' || job?.status === 'failed' || job?.status === 'cancelled';
+  useEffect(() => {
+    if (terminal) onTerminal?.();
+  }, [job?.id, onTerminal, terminal]);
 
-  let label = '';
-  let badgeClass = 'text-xs px-2 py-0.5 rounded font-medium ';
-
-  switch (job.status) {
-    case 'queued':
-      label = 'Queued';
-      badgeClass += 'bg-[#f4f7f2] text-[#4f6b5c] border border-[#dce5d9]';
-      break;
-    case 'running':
-      label = 'Running…';
-      badgeClass += 'bg-[#eef4f0] text-[#2c5e43] border border-[#bcdbc7]';
-      break;
-    case 'succeeded':
-      label = 'Completed';
-      badgeClass += 'bg-[#e9f5ed] text-[#245346] border border-[#b2d9be]';
-      break;
-    case 'failed':
-      label = job.safe_error ? `Failed: ${job.safe_error}` : 'Failed';
-      badgeClass += 'bg-[#fdf4ee] text-[#9e4b3e] border border-[#e5c9b8]';
-      break;
-    case 'cancelled':
-      label = 'Cancelled';
-      badgeClass += 'bg-[#f7f7f7] text-[#737373] border border-[#e5e5e5]';
-      break;
-    default:
-      label = job.status;
-      badgeClass += 'bg-[#f4f7f2] text-[#4f6b5c]';
-  }
+  const StatusIcon = status?.icon;
 
   return (
-    <div aria-live="polite" className="inline-flex items-center gap-1.5">
-      <span className={badgeClass}>{label}</span>
+    <div className="action-row">
+      {status && StatusIcon && (
+        <span role="status" className={`inline-flex items-center gap-1.5 text-xs ${status.textClass}`}>
+          <StatusIcon className="size-3.5 shrink-0" strokeWidth={1.65} aria-hidden="true" />
+          <span>{status.label}{job.status === 'failed' && job.safe_error && ` · ${job.safe_error}`}</span>
+        </span>
+      )}
+      {!job && jobId && query.isPending && <span role="status" className="metadata">Loading job…</span>}
+      {query.isError && (
+        <>
+          <p role="alert" className="feedback feedback-error">Job status could not be loaded.</p>
+          <Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}>Retry job status</Button>
+        </>
+      )}
     </div>
   );
 }

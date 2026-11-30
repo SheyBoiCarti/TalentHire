@@ -103,12 +103,13 @@ def test_corrupt_docx_is_rejected_between_valid_pdfs(upload_case):
         archive.writestr("word/document.xml", "<document>synthetic</document>")
     corrupt = output.getvalue().replace(b"synthetic", b"synthetix", 1)
     c = upload_case
+    second_pdf = make_pdf("Built Python reports.")
     response = c.client.post(
         f"/api/v1/vacancies/{c.vacancy_id}/uploads",
         files=[
             ("files", ("first.pdf", c.pdf_bytes, "application/pdf")),
             ("files", ("corrupt.docx", corrupt, "application/octet-stream")),
-            ("files", ("last.pdf", c.pdf_bytes, "application/pdf")),
+            ("files", ("last.pdf", second_pdf, "application/pdf")),
         ],
     )
     assert response.status_code == 202
@@ -146,11 +147,12 @@ def test_oversize_total_late_in_stream_leaves_zero_accepted_rows(upload_case):
 
 def test_duplicate_filename_creates_distinct_candidates_and_keys(upload_case):
     c = upload_case
+    other_pdf = make_pdf("Built Python reports.")
     response = c.client.post(
         f"/api/v1/vacancies/{c.vacancy_id}/uploads",
         files=[
             ("files", ("cv.pdf", c.pdf_bytes, "application/pdf")),
-            ("files", ("cv.pdf", c.pdf_bytes, "application/pdf")),
+            ("files", ("cv.pdf", other_pdf, "application/pdf")),
         ],
     )
     assert response.status_code == 202
