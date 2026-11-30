@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { components } from '@api-types';
-import { loadDashboardRanking, projectDashboard, type RankedApplicant } from '../../src/lib/dashboard';
+import { loadDashboardRanking, loadVacancyApplicantCounts, projectDashboard, type RankedApplicant } from '../../src/lib/dashboard';
 
 type VacancyRead = components['schemas']['VacancyRead'];
 type RankingPage = components['schemas']['RankingPage'];
@@ -337,5 +337,23 @@ describe('loadDashboardRanking', () => {
       loadDashboardRanking(['v1', 'v2', 'v3', 'v4', 'v5'], abortController.signal),
     ).rejects.toThrow();
     expect(abortedFetches).toBeLessThan(10);
+  });
+});
+
+describe('loadVacancyApplicantCounts', () => {
+  it('uses the applicant total, preserving zero and omitting unavailable counts', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/offline/')) return new Response(null, { status: 503 });
+      return Response.json(makeRankingPage({ total_matching: url.includes('/empty/') ? 0 : 8 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(loadVacancyApplicantCounts(['open', 'offline', 'empty'], new AbortController().signal))
+      .resolves.toEqual({ open: 8, empty: 0 });
+
+    for (const id of ['open', 'offline', 'empty']) {
+      expect(fetchMock).toHaveBeenCalledWith(`/api/v1/vacancies/${id}/ranking?mode=all&limit=1`, expect.anything());
+    }
   });
 });

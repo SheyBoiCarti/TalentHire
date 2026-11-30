@@ -102,9 +102,11 @@ test('blocks suggestions copied before a description revision', async ({ page })
   await expect(page.getByLabel('Criterion 1 name')).toHaveValue('SQL');
 
   await page.getByRole('tab', { name: 'Overview' }).click();
+  await page.getByRole('button', { name: 'Edit vacancy', exact: true }).click();
   await page.getByLabel('Description', { exact: true }).fill('Python development experience required.');
   await page.getByRole('button', { name: 'Save description' }).click();
   await expect(page.getByText('Vacancy saved.')).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await expect(add).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Save criteria draft' })).toBeDisabled();
@@ -128,7 +130,7 @@ test('deletes a vacancy from the overview tab while preserving candidate profile
   await addManualApplicant(page, candidateName);
   await page.getByRole('button', { name: 'View all applicants' }).click();
   const row = page.getByRole('table', { name: 'Applicant matches' }).locator('tbody tr').filter({ hasText: candidateName });
-  await row.getByText('Applicant actions', { exact: true }).click();
+  await row.getByLabel('Applicant actions', { exact: true }).click();
   const candidateHref = (await row.getByRole('link', { name: 'Candidate profile' }).getAttribute('href'))!.split('?')[0];
 
   await page.getByRole('tab', { name: 'Overview' }).click();
@@ -155,7 +157,7 @@ test('deletes a vacancy from the overview tab while preserving candidate profile
   // Candidate profile remains intact without the deleted vacancy link.
   await page.goto(candidateHref);
   await expect(page.getByRole('heading', { name: candidateName })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Vacancies', exact: true })).toContainText('No linked vacancies.');
+  await expect(page.getByRole('region', { name: 'Linked vacancies', exact: true })).toContainText('No linked vacancies.');
 });
 
 test('deletes a vacancy from the vacancy list, handles errors, and stays responsive on mobile', async ({ page }) => {

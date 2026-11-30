@@ -277,7 +277,6 @@ export function UploadPanel({
       {pickerOpen && (
         <WorkspaceDialog
           label="Upload CVs"
-          size="max-w-xl"
           dismissible={!uploading}
           onClose={handleDialogClose}
         >
@@ -349,8 +348,8 @@ export function UploadPanel({
                   const dropped = Array.from(event.dataTransfer?.files ?? []);
                   if (dropped.length) applyFiles(dropped);
                 }}
-                className={`grid justify-items-start gap-2.5 rounded border border-dashed p-4 transition-colors ${
-                  dragging ? 'border-primary bg-selected' : 'border-control bg-muted/50'
+                className={`grid justify-items-center gap-2.5 text-center rounded-[5px] border border-dashed px-5 py-[35px] transition-colors ${
+                  dragging ? 'border-primary bg-selected' : 'border-control bg-hover'
                 }`}
               >
                 <div className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -463,7 +462,7 @@ export function UploadPanel({
               )}
             </div>
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-muted/40 px-5 py-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-[22px] py-[15px]">
               <Dialog.Close render={<Button type="button" variant="outline" disabled={uploading} />}>
                 Cancel
               </Dialog.Close>

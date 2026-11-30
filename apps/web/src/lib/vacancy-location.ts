@@ -1,5 +1,5 @@
 export type VacancyTab = 'overview' | 'criteria' | 'applicants' | 'shortlist';
-export type ApplicantFilter = 'needs_file' | 'extraction_failed';
+export type ApplicantFilter = 'all' | 'needs_file' | 'extraction_failed';
 
 export type VacancyLocation = {
   tab: VacancyTab;
@@ -31,7 +31,7 @@ export function readVacancyLocation(
 
   const rawFilter = params.get('filter');
   const filter: ApplicantFilter | undefined =
-    rawFilter === 'needs_file' || rawFilter === 'extraction_failed' ? rawFilter : undefined;
+    rawFilter === 'all' || rawFilter === 'needs_file' || rawFilter === 'extraction_failed' ? rawFilter : undefined;
   const applicationId = parseUuid(params.get('application'));
 
   return {
@@ -46,7 +46,7 @@ export function vacancyHref(id: string, location: VacancyLocation): string {
   query.set('tab', location.tab);
 
   if (location.tab === 'applicants') {
-    if (location.filter === 'needs_file' || location.filter === 'extraction_failed') {
+    if (location.filter) {
       query.set('filter', location.filter);
     }
     const normalizedId = parseUuid(location.applicationId);

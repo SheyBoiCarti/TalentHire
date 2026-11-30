@@ -46,6 +46,8 @@ test.describe('settings', () => {
     await expect(embedding.getByText('Settings saved and active.')).toBeVisible();
     await expect(page.getByText('Settings saved and active.')).toHaveCount(2);
 
+    await language.getByText('Configuration details', { exact: true }).click();
+    await indexing.getByText('Configuration details', { exact: true }).click();
     await expect(page.getByText(/Active · revision \d+/)).toHaveCount(2);
     await expect(page.getByText('· key stored', { exact: false })).toHaveCount(0);
     await expect(page.getByText(/no key stored/i)).toHaveCount(2);
@@ -80,7 +82,7 @@ test.describe('settings', () => {
     await expect(embeddings.locator('#embedding-provider option[value="nvidia"]')).toHaveCount(1);
     await expect(embeddings.locator('#embedding-provider option[value="anthropic"]')).toHaveCount(0);
     await expect(embeddings.locator('#embedding-provider option[value="openrouter"]')).toHaveCount(0);
-    await expect(llm.locator('#llm-provider option[value="mock"]')).toHaveText('Mock');
+    await expect(llm.locator('#llm-provider option[value="mock"]')).toHaveText('Mock (offline demo)');
 
     await llm.locator('#llm-provider').selectOption('custom');
     await llm.locator('#llm-base-url').fill('https://first.example.test/v1');

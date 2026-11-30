@@ -25,20 +25,23 @@ test('manual review and vacancy removal preserve the candidate profile', async (
   await page.getByRole('tab', { name: 'Shortlist' }).click();
   const shortlist = page.getByRole('table', { name: 'Shortlisted applicants' });
   await expect(shortlist.getByText(name)).toBeVisible();
-  await shortlist.getByText('Applicant actions', { exact: true }).click();
+  await expect(shortlist.getByText('Invite to an initial call')).toBeVisible();
+  await shortlist.getByLabel('Applicant actions', { exact: true }).click();
   const profile = await shortlist.getByRole('link', { name: 'Candidate profile' }).getAttribute('href');
   await shortlist.getByRole('button', { name: 'Remove from this vacancy' }).click();
   await page.getByRole('dialog', { name: `Remove ${name} from this vacancy?` }).getByRole('button', { name: 'Remove from this vacancy' }).click();
   await expect(page.getByText('No shortlisted candidates yet.')).toBeVisible();
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await expect(page.getByRole('table', { name: 'Applicant matches' }).getByText(name)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add a candidate manually', exact: true }).click();
   await expect(page.getByRole('option', { name, exact: true })).toHaveCount(1);
+  await page.keyboard.press('Escape');
 
   await page.goto(profile!);
   await expect(page.getByRole('heading', { name })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Profile review' })).toContainText('No profile available.');
   await expect(page.getByRole('region', { name: 'Original CVs' })).toContainText('No CV uploaded.');
-  await expect(page.getByRole('region', { name: 'Vacancies', exact: true })).toContainText('No linked vacancies.');
+  await expect(page.getByRole('region', { name: 'Linked vacancies', exact: true })).toContainText('No linked vacancies.');
 
   // Permanent deletion is a separate operation and removes the preserved profile.
   const deletion = page.getByRole('region', { name: 'Candidate removal' });

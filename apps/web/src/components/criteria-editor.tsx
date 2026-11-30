@@ -1,7 +1,8 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Dialog } from '@base-ui/react/dialog';
-import { Check, ChevronDown, ChevronUp, Info, Plus, X } from 'lucide-react';
+import { Check, ChevronUp, Pencil, Info, Plus, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { CriteriaRow } from '@/components/criteria-row';
@@ -382,6 +383,8 @@ export function CriteriaEditor({
   error,
   populatedProposals,
   onPopulatedProposalsConsumed,
+  actionsContainer,
+  hasActiveCriteria = false,
 }: {
   initial: Criterion[];
   expectedRevision: number;
@@ -393,6 +396,8 @@ export function CriteriaEditor({
   error: string | null;
   populatedProposals?: ProposedCriterion[] | null;
   onPopulatedProposalsConsumed?: () => void;
+  actionsContainer?: HTMLDivElement | null;
+  hasActiveCriteria?: boolean;
 }) {
   const [rows, setRows] = useState<Row[]>(() => initial.map(fromCriterion));
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set());
@@ -608,43 +613,32 @@ export function CriteriaEditor({
     }
   };
 
+  const approveAction = onApprove && (
+    <Button
+      type="button"
+      className="order-2"
+      disabled={disabled || saving || !weightsValid || staleCopy}
+      onClick={() => void submit(true)}
+    >
+      <Check className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+      {saving ? 'Saving…' : 'Use these criteria'}
+    </Button>
+  );
+
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="grid gap-0.5">
-          <span className="metadata tabular-nums">
-            Active weight total <strong className="text-foreground">{activeTotal} / 100</strong>
-          </span>
-          <span className="metadata tabular-nums">
-            {rows.length} {rows.length === 1 ? 'criterion' : 'criteria'} ·{' '}
-            {rows.filter((r) => r.priority === 'mandatory').length} required
-          </span>
-        </div>
-        <div className="action-row">
-          <Button type="button" variant="outline" onClick={() => setGuideOpen(true)}>
-            <Info className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            Strategy guide
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={disabled || saving}
-            onClick={() => {
-              const created = newRow();
-              setRows((current) => [...current, created]);
-              setExpandedIds((current) => new Set(current).add(created.id));
-            }}
-          >
-            <Plus className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-            Add a criterion
-          </Button>
-        </div>
+      <div className="section-header mb-0">
+        <h2 id="criteria-draft-title">Criteria draft</h2>
+        <Button type="button" variant="outline" onClick={() => setGuideOpen(true)}>
+          <Info className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+          Strategy guide
+        </Button>
       </div>
-
-      {rows.length === 0 && <p className="text-secondary">Add a criterion and assign weights before activating the draft.</p>}
-
-      {rows.length > 0 && (
-        <ul className="divide-y divide-border border-t border-b border-border" aria-label="Criteria draft list">
+      {hasActiveCriteria && <p className="feedback">The active version remains in use until a new draft is approved.</p>}
+      <div className="workspace-card">
+        {rows.length === 0 && <p className="workspace-section text-secondary">Add a criterion and assign weights before activating the draft.</p>}
+        {rows.length > 0 && (
+        <ul className="divide-y divide-border" aria-label="Criteria draft list">
           {rows.map((row, index) => {
             const isExpanded = expandedIds.has(row.id);
             const strategyLabel = STRATEGIES.find((item) => item.value === row.strategy)?.label ?? row.strategy;
@@ -655,15 +649,20 @@ export function CriteriaEditor({
             const panelId = `criterion-${row.id}-panel`;
 
             return (
-              <li key={row.id} className="py-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
+              <li key={row.id} className="p-[18px]">
+                <div className="flex items-start gap-3 max-sm:flex-wrap">
+                  <span className="text-secondary tabular-nums">{String(index + 1).padStart(2, '0')}</span>
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    <p className="font-semibold text-foreground">{displayName}</p>
-                    <p className="metadata mt-0.5 tabular-nums">
-                      {strategyLabel} · {priorityLabel} · {displayWeight} pts
-                      {row.clarifications && row.clarifications.length > 0 ? ' · Clarification needed' : ''}
+                    <h3>{displayName}</h3>
+                    {(row.config.requirement || row.config.skill || row.config.accepted_names || row.config.accepted_roles || row.config.accepted_industries) && (
+                      <p className="metadata mt-1.5 whitespace-pre-line">{row.config.requirement || row.config.skill || row.config.accepted_names || row.config.accepted_roles || row.config.accepted_industries}</p>
+                    )}
+                    <p className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-secondary">
+                      <span className="rounded-[3px] bg-sidebar px-1.5 py-0.5">{priorityLabel}</span>
+                      <span>{strategyLabel}{row.clarifications?.length ? ' · Clarification needed' : ''}</span>
                     </p>
                   </div>
+                  <strong className="shrink-0 text-[17px] tabular-nums">{displayWeight} <span className="text-[11px] text-secondary">pts</span></strong>
                   <Button
                     type="button"
                     variant="ghost"
@@ -673,12 +672,8 @@ export function CriteriaEditor({
                     aria-label={`${isExpanded ? 'Collapse' : 'Edit'} ${displayName}`}
                     onClick={() => toggleExpanded(row.id)}
                   >
-                    <span>{isExpanded ? 'Hide' : 'Edit'}</span>
-                    {isExpanded ? (
-                      <ChevronUp className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                    ) : (
-                      <ChevronDown className="size-4 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                    )}
+                    {isExpanded ? <ChevronUp className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                      : <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />}
                   </Button>
                 </div>
 
@@ -712,7 +707,17 @@ export function CriteriaEditor({
             );
           })}
         </ul>
-      )}
+        )}
+        <div className={`workspace-section ${rows.length ? 'border-t border-border' : ''}`}>
+          <Button type="button" variant="link" disabled={disabled || saving} onClick={() => {
+            const created = newRow();
+            setRows((current) => [...current, created]);
+            setExpandedIds((current) => new Set(current).add(created.id));
+          }}>
+            <Plus className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Add a criterion
+          </Button>
+        </div>
+      </div>
 
       {staleCopy && (
         <div className="grid justify-items-start gap-2">
@@ -733,16 +738,8 @@ export function CriteriaEditor({
         <Button type="button" variant="outline" disabled={disabled || saving || staleCopy} onClick={() => void submit()}>
           {saving ? 'Saving…' : 'Save criteria draft'}
         </Button>
-        {onApprove && (
-          <Button
-            type="button"
-            disabled={disabled || saving || !weightsValid || staleCopy}
-            onClick={() => void submit(true)}
-          >
-            <Check className="size-4" strokeWidth={1.65} aria-hidden="true" />
-            {saving ? 'Saving…' : 'Use these criteria'}
-          </Button>
-        )}
+        {actionsContainer ? createPortal(approveAction, actionsContainer) : approveAction}
+        <span className="metadata tabular-nums">Active weight total <strong>{activeTotal} / 100</strong></span>
       </div>
       {rows.length > 0 && !weightsValid && (
         <p className="text-sm text-secondary">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
@@ -751,7 +748,6 @@ export function CriteriaEditor({
       {guideOpen && (
         <WorkspaceDialog
           label="Strategy guide"
-          placement="end"
           onClose={() => setGuideOpen(false)}
         >
           <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-4">

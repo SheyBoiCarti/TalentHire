@@ -201,8 +201,8 @@ export function OriginalCV({ document, page, citation, onPage }: {
   const url = `/api/v1/documents/${document.id}/content`;
   const pdf = document.media_type === 'application/pdf';
   return (
-    <div className="grid gap-3 [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-sm">
+    <div className="[overflow-wrap:anywhere]">
+      <div className="match-pane-heading">
         <span className="inline-flex min-w-0 items-center gap-1.5 font-medium">
           <FileText className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
           <span>{document.filename}</span>
@@ -212,20 +212,22 @@ export function OriginalCV({ document, page, citation, onPage }: {
           Download CV
         </a>
       </div>
-      {pdf && !unavailable ? (
-        <PdfPreview
-          url={url} page={page} onPage={onPage} onUnavailable={fallback}
-          excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
-        />
-      ) : (
-        <>
-          {unavailable ? (
-            <p role="status" className="feedback feedback-warning">PDF preview is unavailable. Download the CV to view the original.</p>
-          ) : <p className="text-secondary">Download the original to view its layout.</p>}
-          {document.blocks.length === 0 && <p className="metadata">No extracted source passages are available.</p>}
-          {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
-        </>
-      )}
+      <div className="document-body grid gap-3">
+        {pdf && !unavailable ? (
+          <PdfPreview
+            url={url} page={page} onPage={onPage} onUnavailable={fallback}
+            excerpt={citation && citationPage(citation) === page ? citation.excerpt : undefined}
+          />
+        ) : (
+          <>
+            {unavailable ? (
+              <p role="status" className="feedback feedback-warning">PDF preview is unavailable. Download the CV to view the original.</p>
+            ) : <p className="text-secondary">Download the original to view its layout.</p>}
+            {document.blocks.length === 0 && <p className="metadata">No extracted source passages are available.</p>}
+            {document.blocks.length > 0 && <SourceText blocks={document.blocks} citation={citation} />}
+          </>
+        )}
+      </div>
     </div>
   );
 }

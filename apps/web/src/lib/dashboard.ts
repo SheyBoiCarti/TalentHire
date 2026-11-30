@@ -16,7 +16,7 @@ export type DashboardProjection = {
   ranked: number | null;
   processing: number | null;
   shortlisted: number | null;
-  attention: { vacancy: VacancyRead; kind: 'criteria' | 'needs_file' | 'extraction_failed'; count?: number }[];
+  attention: { vacancy: VacancyRead; kind: 'criteria' | 'needs_file' | 'extraction_failed' | 'no_cv'; count?: number }[];
   ready: { vacancy: VacancyRead; applicant: RankedApplicant }[];
   activity: { vacancy: VacancyRead; kind: 'created' | 'criteria_approved'; at: string }[];
   partialTopData: boolean;
@@ -85,6 +85,25 @@ export async function loadDashboardRanking(
   return vacancyIds.map((id) => entries.get(id)!);
 }
 
+export async function loadVacancyApplicantCounts(
+  vacancyIds: readonly string[],
+  signal: AbortSignal,
+): Promise<Record<string, number>> {
+  const counts: Record<string, number> = {};
+  for (let offset = 0; offset < vacancyIds.length; offset += MAX_CONCURRENT_REQUESTS) {
+    signal.throwIfAborted();
+    const batch = vacancyIds.slice(offset, offset + MAX_CONCURRENT_REQUESTS);
+    const results = await Promise.allSettled(batch.map((id) =>
+      request<RankingPage>(`/vacancies/${id}/ranking?mode=all&limit=1`, { signal }),
+    ));
+    signal.throwIfAborted();
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') counts[batch[index]] = result.value.total_matching;
+    });
+  }
+  return counts;
+}
+
 export function projectDashboard(
   vacancies: readonly VacancyRead[],
   rankings: readonly DashboardRanking[],
@@ -120,6 +139,9 @@ export function projectDashboard(
 
     if (!vacancy.active_criteria) {
       attention.push({ vacancy, kind: 'criteria' });
+    }
+    if (top && top.counts.no_cv > 0) {
+      attention.push({ vacancy, kind: 'no_cv', count: top.counts.no_cv });
     }
     if (top && top.counts.needs_file > 0) {
       attention.push({ vacancy, kind: 'needs_file', count: top.counts.needs_file });
