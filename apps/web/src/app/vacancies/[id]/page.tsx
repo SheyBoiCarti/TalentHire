@@ -201,23 +201,18 @@ function criterionSummary(criterion: Criterion): string {
   switch (criterion.evaluation_strategy) {
     case 'skill_presence':
       return skillSummary(criterion.evaluation_config);
-    case 'skill_context': {
-      const terms = criterion.evaluation_config.evidence_terms ?? [];
-      return [skillSummary(criterion.evaluation_config), ...terms.map((group) => group.join(' / '))].join(' · ');
-    }
-    case 'work_evidence':
+    case 'requirement_evidence':
       return criterion.evaluation_config.requirement;
-    case 'qualification':
-    case 'certification':
-      return criterion.evaluation_config.accepted_names.join(', ');
-    case 'total_work_experience':
-      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_work_types.join(', ')}`;
-    case 'role_relevant_experience':
-      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_roles.join(', ')}`;
-    case 'industry_specific_experience':
-      return `${criterion.evaluation_config.minimum_months} months · ${criterion.evaluation_config.accepted_industries.join(', ')}`;
-    case 'skill_specific_experience':
-      return `${criterion.evaluation_config.minimum_months} months · ${skillSummary(criterion.evaluation_config)}`;
+    case 'experience_duration': {
+      const parts = [`${criterion.evaluation_config.minimum_months} months`];
+      if (criterion.evaluation_config.scope_description) {
+        parts.push(criterion.evaluation_config.scope_description);
+      }
+      if (criterion.evaluation_config.accepted_work_types?.length) {
+        parts.push(criterion.evaluation_config.accepted_work_types.join(', '));
+      }
+      return parts.join(' · ');
+    }
   }
 }
 

@@ -17,13 +17,21 @@ from app.integrations.ai.embeddings import validate_vector
 from app.integrations.ai.errors import ProviderError
 from app.integrations.ai.factory import build_embeddings
 from app.integrations.ai.ports import EmbeddingProvider, ProviderConfig
+from app.jobs.handlers.requirement_retrieval import embed_passages
 from app.jobs.models import Job
 from app.jobs.registry import DEFINED_KINDS, registry
 from app.jobs.schemas import Lease
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
-from app.modules.retrieval.models import AttributeEmbedding, EmbeddingGeneration, ProfileIndex
+from app.modules.documents.models import SourceBlock
+from app.modules.retrieval.models import (
+    AttributeEmbedding,
+    EmbeddingGeneration,
+    ProfileIndex,
+)
+from app.modules.retrieval.passages import DocumentPassage, split_document_passages
 from app.modules.retrieval.render import render_attribute
+from app.modules.retrieval.search import passage_hashes, store_passages
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
 from app.modules.settings.secrets import SecretStore
@@ -144,6 +152,20 @@ def handle_profile_index(first: Any, second: Any) -> None:
         for attr in scoreable_attrs:
             attr_items.append((attr.id, render_attribute(attr)))
 
+        document_id = profile.document_id
+        doc_blocks = {
+            anchor: text
+            for anchor, text in session.execute(
+                select(SourceBlock.anchor, SourceBlock.text)
+                .where(SourceBlock.document_id == document_id)
+                .order_by(SourceBlock.ordinal)
+            )
+        }
+        passages = split_document_passages(doc_blocks)
+        need_passage_embed = passage_hashes(session, document_id, generation_id) != [
+            passage.text_sha256 for passage in passages
+        ]
+
         stored_embedding = setting.embedding
         dimension = gen.dimension
 
@@ -158,9 +180,10 @@ def handle_profile_index(first: Any, second: Any) -> None:
     # 3. Execution strictly outside DB transaction
     try:
         accumulated_vectors: list[tuple[uuid.UUID, list[float]]] = []
-        if attr_items:
+        accumulated_passage_vectors: list[tuple[int, DocumentPassage, list[float]]] = []
+        if attr_items or need_passage_embed:
             provider = _resolve_embedding_provider(ctx, stored_embedding)
-            # Batch at 32
+            # Batch attributes at 32
             for i in range(0, len(attr_items), 32):
                 batch = attr_items[i : i + 32]
                 batch_ids = [item[0] for item in batch]
@@ -173,6 +196,9 @@ def handle_profile_index(first: Any, second: Any) -> None:
                 for attr_id, vec in zip(batch_ids, vectors, strict=True):
                     norm_vec = validate_vector(vec, dimension)
                     accumulated_vectors.append((attr_id, norm_vec))
+
+            if need_passage_embed:
+                accumulated_passage_vectors = embed_passages(provider, passages, dimension)
 
         # 4. Publication transaction under locks
         def guard(session: Session) -> None:
@@ -225,6 +251,9 @@ def handle_profile_index(first: Any, second: Any) -> None:
                 for attr_id, vec in accumulated_vectors
             ]
             session.add_all(new_embeddings)
+
+            if need_passage_embed:
+                store_passages(session, document_id, generation_id, accumulated_passage_vectors)
 
             idx = session.scalar(
                 select(ProfileIndex).where(

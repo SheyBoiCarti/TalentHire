@@ -64,7 +64,7 @@ class EvaluationRead(BaseModel):
     application_id: UUID
     profile_version_id: UUID
     criteria_version_id: UUID
-    embedding_generation_id: UUID
+    embedding_generation_id: UUID | None
     fingerprint: str
     compatibility_key: CompatibilityKey
     as_of_date: date

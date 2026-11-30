@@ -14,6 +14,7 @@ from app.errors import AppError
 from app.jobs.schemas import JobRead
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
+from app.modules.vacancies.criteria import normalize_legacy_criterion
 from app.modules.vacancies.models import Vacancy
 from app.modules.vacancies.suggestion_models import SuggestionRun
 from app.modules.vacancies.suggestion_schema import (
@@ -105,11 +106,21 @@ class SuggestionService:
                               .order_by(SuggestionRun.created_at.desc(), SuggestionRun.id.desc()).limit(1))
 
     @staticmethod
+    def _stored_draft(run: SuggestionRun) -> SuggestionDraft:
+        return SuggestionDraft.model_validate({
+            **run.draft,
+            "proposals": [
+                normalize_legacy_criterion(proposal)
+                for proposal in run.draft.get("proposals", [])
+            ],
+        })
+
+    @staticmethod
     def _read(run: SuggestionRun) -> SuggestionRead:
         return SuggestionRead(
             id=run.id, vacancy_id=run.vacancy_id, description_revision=run.description_revision,
             llm_revision=run.llm_revision, provenance=run.provenance, job_id=run.job_id,
-            draft=SuggestionDraft.model_validate(run.draft),
+            draft=SuggestionService._stored_draft(run),
             stale=run.stale or run.provenance.get("prompt_revision") not in {
                 SUGGESTION_PROMPT_REVISION, f"{SUGGESTION_PROMPT_REVISION}_repair"
             }, created_at=run.created_at,
@@ -125,7 +136,7 @@ class SuggestionService:
             run = self._latest(session, vacancy_id)
             if run is None or run.id != run_id:
                 raise AppError("stale_revision", 409, "Reload the current suggestions")
-            draft = SuggestionDraft.model_validate(run.draft)
+            draft = self._stored_draft(run)
             if proposal_id is None:
                 draft = SuggestionDraft()
             else:

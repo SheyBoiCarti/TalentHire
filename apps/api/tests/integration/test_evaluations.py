@@ -35,7 +35,6 @@ from app.modules.settings.secrets import SecretStore
 from app.modules.settings.service import PROBERS, SettingsService
 from app.modules.vacancies.criteria import (
     SkillConfig,
-    SkillContextCriterion,
     SkillPresenceCriterion,
 )
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
@@ -62,7 +61,9 @@ class MockWorkerContext:
         self.document_store = None
 
 
-def _setup_test_environment(session: Session) -> dict[str, Any]:
+def _setup_test_environment(
+    session: Session, criteria: list[dict[str, Any]] | None = None, *, include_employment: bool = False
+) -> dict[str, Any]:
     """Create configured setting, generation, vacancy with approved criteria, and candidate with approved profile."""
     # 1. AI Setting and Embedding Generation
     gen = EmbeddingGeneration(
@@ -116,12 +117,12 @@ def _setup_test_environment(session: Session) -> dict[str, Any]:
         evaluation_strategy="skill_presence",
         evaluation_config=SkillConfig(skill="SQL"),
     )
-    crit_ctx = SkillContextCriterion(
+    crit_ctx = SkillPresenceCriterion(
         id=uuid.uuid4(),
-        name="SQL Context",
+        name="SQL Familiarity",
         priority="preferred",
         weight=50,
-        evaluation_strategy="skill_context",
+        evaluation_strategy="skill_presence",
         evaluation_config=SkillConfig(skill="SQL"),
     )
 
@@ -131,7 +132,7 @@ def _setup_test_environment(session: Session) -> dict[str, Any]:
         ordinal=1,
         status="approved",
         revision=1,
-        criteria=[crit_pres.model_dump(mode="json"), crit_ctx.model_dump(mode="json")],
+        criteria=criteria if criteria is not None else [crit_pres.model_dump(mode="json"), crit_ctx.model_dump(mode="json")],
     )
     session.add(crit_ver)
     session.flush()
@@ -185,13 +186,30 @@ def _setup_test_environment(session: Session) -> dict[str, Any]:
         profile_version_id=pv.id,
         kind="skill",
         facts={"name": "SQL"},
-        evidence=[{"block_id": "block-0", "start": 0, "end": 20, "excerpt": "Demonstrated SQL"}],
+        evidence=[{"block_id": "block-0", "start": 0, "end": len("Demonstrated SQL"), "excerpt": "Demonstrated SQL"}],
         claim_context={"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
         confirmed=True,
         scoreable=True,
     )
     session.add(pa)
     session.flush()
+
+    if include_employment:
+        work = "Backend Developer | January 2020 - December 2021"
+        session.add(SourceBlock(document_id=doc.id, anchor="employment", text=work, ordinal=1))
+        session.add(ProfileAttribute(
+            profile_version_id=pv.id, kind="employment", confirmed=True, scoreable=True,
+            facts={
+                "title": "Backend Developer",
+                "start_date": {"value": "2020-01", "precision": "month"},
+                "end_date": {"value": "2021-12", "precision": "month"},
+                "work_type": "unknown",
+            },
+            evidence=[{"block_id": "employment", "start": 0, "end": len(work), "excerpt": work}],
+            claim_context={"claim_type": "contextual_evidence", "responsibility": "individual"},
+        ))
+
+        session.flush()
 
     pv.status = "approved"
     cand.approved_profile_version_id = pv.id
@@ -405,6 +423,61 @@ def test_full_evaluation_lifecycle_and_caching(db_factory: Any):
     assert cached_res.id == eval_id
 
 
+def test_manual_evaluation_scores_grounded_facts_and_flags_ai_criteria(client, db_factory):
+    skill_id, credential_id, duration_id, scope_id = (str(uuid.uuid4()) for _ in range(4))
+    criteria = [
+        {
+            "id": skill_id, "name": "SQL", "priority": "mandatory", "weight": 25,
+            "evaluation_strategy": "skill_presence", "evaluation_config": {"skill": "SQL"},
+        },
+        {
+            "id": credential_id, "name": "Degree", "priority": "preferred", "weight": 25,
+            "evaluation_strategy": "qualification",
+            "evaluation_config": {"accepted_names": ["Computer Science"]},
+        },
+        {
+            "id": duration_id, "name": "Work tenure", "priority": "mandatory", "weight": 25,
+            "evaluation_strategy": "experience_duration",
+            "evaluation_config": {"minimum_months": 24},
+        },
+        {
+            "id": scope_id, "name": "Engineering tenure", "priority": "preferred", "weight": 25,
+            "evaluation_strategy": "experience_duration",
+            "evaluation_config": {"minimum_months": 24, "scope_description": "Software engineering"},
+        },
+    ]
+    with db_factory.begin() as session:
+        env = _setup_test_environment(session, criteria, include_employment=True)
+        env["setting"].embedding = None
+        env["setting"].active_generation_id = None
+        application_id = env["application_id"]
+        vacancy_id = env["vacancy"].id
+
+    workspace = client.get(f"/api/v1/vacancies/{vacancy_id}").json()
+    assert workspace["active_criteria"]["criteria"][1]["evaluation_strategy"] == "requirement_evidence"
+    queue = Queue(db_factory, registry)
+    service = EvaluationService(db_factory, queue)
+    job = service.request(application_id, as_of_date=date(2025, 1, 1))
+    assert isinstance(job, JobRead)
+    assert run_once(WorkerContext(db_factory, queue))
+
+    completed = queue.read(job.id)
+    assert completed.status == "succeeded", completed.safe_error
+    assert completed.result is not None
+    snapshot = service.get(uuid.UUID(completed.result["evaluation_id"]))
+    assert snapshot.current
+    assert snapshot.embedding_generation_id is None
+    assert snapshot.results[skill_id].state == "supported"
+    assert snapshot.results[duration_id].state == "supported"
+    assert snapshot.results[duration_id].facts.confirmed_months == 24
+    for criterion_id in (credential_id, scope_id):
+        assert snapshot.results[criterion_id].state == "needs_review"
+        assert snapshot.results[criterion_id].reasons == ["ai_provider_required"]
+
+    applications = client.get(f"/api/v1/vacancies/{vacancy_id}/applications").json()
+    assert applications["items"][0]["current_evaluation_id"] == str(snapshot.id)
+
+
 def test_batch_evaluation_and_partial_failures(db_factory: Any):
     queue = Queue(db_factory, registry)
     service = EvaluationService(db_factory, queue)
@@ -495,7 +568,7 @@ def test_embedding_rotation_fences_queued_evaluation_without_invalidating_cache(
     assert new_job.id != old_job.id
     assert run_once(ctx)
     assert queue.read(new_job.id).status == "succeeded"
-    assert calls == ["SQL", "SQL"]
+    assert calls == []
     before_rotation = service.request(app_id, as_of_date=requested_date)
     with db_factory.begin() as session:
         session.get(AISetting, 1).embedding_revision += 1

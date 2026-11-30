@@ -19,6 +19,8 @@ from app.jobs.worker import WorkerContext, run_once
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileVersion
 from app.modules.evaluation.ranking import advance_rankings
+from app.modules.evaluation.ranking_scoring import RANKING_VERSION
+from app.modules.evaluation.work_evidence import ExperienceScopeDecisions
 from app.modules.retrieval.models import EmbeddingGeneration
 from app.modules.retrieval.reindex import ReindexService
 from app.modules.settings import service as settings_service
@@ -26,6 +28,7 @@ from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import ConfigWrite, ProbeResult
 from app.modules.settings.secrets import SecretStore
 from app.modules.settings.service import SettingsService
+from app.modules.vacancies.criteria import normalize_legacy_criterion
 from app.modules.vacancies.suggestion_models import SuggestionRun
 from app.workers.main import heartbeat
 from tests.fixtures.synthetic_documents import make_docx, make_pdf, make_scan_pdf
@@ -50,6 +53,56 @@ def _configure_llm(db_factory: Any, *, revision: int = 1) -> None:
         setting.llm_revision = revision
 
 
+def _configure_embeddings(db_factory: Any, identity: str) -> None:
+    with db_factory.begin() as session:
+        gen = EmbeddingGeneration(identity_hash=identity, dimension=2, identity={})
+        session.add(gen)
+        session.flush()
+        setting = session.get_one(AISetting, 1)
+        setting.active_generation_id = gen.id
+        setting.embedding_revision = 1
+        setting.embedding = {"config": {"provider": "ollama", "model": "emb", "hosted": False}}
+
+
+def _scope_response(request, schema, match):
+    criteria = json.loads(request.blocks[0].text)
+    records = json.loads(request.blocks[1].text)
+    decisions = []
+    for criterion in criteria:
+        for record in records:
+            quote = match(criterion["scope_description"], record["evidence_excerpts"])
+            decisions.append({
+                "criterion_id": criterion["criterion_id"], "record_id": record["record_id"],
+                "decision": "include" if quote else "exclude", "quote": quote,
+            })
+    return _assessment_response(request, schema, decisions)
+
+
+def _assessment_response(request, schema, decisions):
+    return StructuredResult(
+        schema.model_validate({"decisions": decisions}),
+        Provenance("fixture", "local", "m", "1", request.prompt_revision), {},
+    )
+
+
+def _requirements_response(request, schema, find_quote):
+    decisions = []
+    passages = {block.id: block.text for block in request.blocks[1:]}
+    for requirement in json.loads(request.blocks[0].text):
+        state, quote, action, obj, passage_id = "no_evidence", "", "", "", ""
+        for pid in requirement["allowed_passages"]:
+            match = find_quote(requirement, passages[pid])
+            if match:
+                state, quote, action, obj = match
+                passage_id = pid
+                break
+        decisions.append({
+            "criterion_id": requirement["criterion_id"], "state": state,
+            "passage_id": passage_id, "quote": quote, "action": action, "object": obj,
+        })
+    return _assessment_response(request, schema, decisions)
+
+
 def _drain(ctx: WorkerContext) -> None:
     while run_once(ctx, registry):
         pass
@@ -69,7 +122,7 @@ def _approve_criteria(client: Any, vacancy_id: str, criteria: list[dict[str, Any
     rev = client.get(f"/api/v1/vacancies/{vacancy_id}").json()["revision"]
     resp = client.post(
         f"/api/v1/vacancies/{vacancy_id}/criteria/draft/approve",
-        json={"expected_revision": rev, "criteria": criteria},
+        json={"expected_revision": rev, "criteria": [normalize_legacy_criterion(c) for c in criteria]},
     )
     assert resp.status_code == 200, resp.text
     return int(resp.json()["ordinal"])
@@ -223,6 +276,11 @@ def test_th03_correction_refreshes_match_without_losing_shortlist_or_notes(clien
 
     class _AriaLLM:
         def generate_structured_output(self, request: Any, schema: Any) -> StructuredResult:
+            if schema is ExperienceScopeDecisions:
+                return _scope_response(
+                    request, schema,
+                    lambda _, excerpts: "I used Python." if any("I used Python." in ex for ex in excerpts) else "",
+                )
             block = request.blocks[0]
             value = schema.model_validate({
                 "suggested_display_name": "Aria Bennett",
@@ -719,14 +777,7 @@ def test_th09_missing_hosted_consent_returns_actionable_validation_error(client)
 
 def test_th10_and_th11_mateo_docx_denial_with_alternatives_and_team_work_passage(client, db_factory) -> None:
     _configure_llm(db_factory)
-    with db_factory.begin() as session:
-        gen = EmbeddingGeneration(identity_hash="th11-gen", dimension=2, identity={})
-        session.add(gen)
-        session.flush()
-        setting = session.get_one(AISetting, 1)
-        setting.active_generation_id = gen.id
-        setting.embedding_revision = 1
-        setting.embedding = {"config": {"provider": "ollama", "model": "emb", "hosted": False}}
+    _configure_embeddings(db_factory, "th11-gen")
 
     vacancy_id = _create_vacancy(client)
     base = f"/api/v1/vacancies/{vacancy_id}"
@@ -763,19 +814,14 @@ def test_th10_and_th11_mateo_docx_denial_with_alternatives_and_team_work_passage
                     }],
                 })
                 return StructuredResult(val, Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "extract_v2"), {})
-            # Work evidence classifier omits team passage as no_evidence -> TH-11 fallback surfaces it as related
-            reqs = json.loads(request.blocks[0].text)
-            val = schema.model_validate({
-                "decisions": [{
-                    "criterion_id": reqs[0]["criterion_id"],
-                    "state": "no_evidence",
-                    "passage_id": "",
-                    "quote": "",
-                    "action": "",
-                    "object": "",
-                }]
-            })
-            return StructuredResult(val, Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "work_evidence_v2"), {})
+            def find_quote(requirement, passage):
+                if "SQL" in requirement["requirement"] and "never performed SQL" in passage:
+                    return "related", "I have never performed SQL query optimization.", "", ""
+                if "data APIs" in requirement["requirement"] and "My team maintained" in passage:
+                    return "demonstrated", "My team maintained a production data API.", "maintained", "production data API"
+                return None
+
+            return _requirements_response(request, schema, find_quote)
 
     _approve_criteria(
         client,
@@ -810,9 +856,8 @@ def test_th10_and_th11_mateo_docx_denial_with_alternatives_and_team_work_passage
     match = client.get(f"{base}/applications/{receipt['application_id']}/match").json()
     assert match["score"] is None
     sql_crit, api_crit = match["criteria"]
-    assert sql_crit["state"] == "not_demonstrated"
+    assert sql_crit["state"] == "needs_review"
     assert sql_crit["citations"][0]["excerpt"] == "I have never performed SQL query optimization."
-    assert sql_crit["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
 
     assert api_crit["state"] == "needs_review"
     assert api_crit["earned_points"] == 0
@@ -941,14 +986,7 @@ def _make_multiline_pdf(pages: list[str]) -> bytes:
 
 def test_th_l01_aria_imperfect_oscar_replacement_and_extraction_gaps_end_to_end(client, db_factory) -> None:
     _configure_llm(db_factory)
-    with db_factory.begin() as session:
-        gen = EmbeddingGeneration(identity_hash="th-l01-gen", dimension=2, identity={})
-        session.add(gen)
-        session.flush()
-        setting = session.get_one(AISetting, 1)
-        setting.active_generation_id = gen.id
-        setting.embedding_revision = 1
-        setting.embedding = {"config": {"provider": "ollama", "model": "emb", "hosted": False}}
+    _configure_embeddings(db_factory, "th-l01-gen")
 
     vacancy_id = _create_vacancy(client, "Data Reliability Engineer")
     base = f"/api/v1/vacancies/{vacancy_id}"
@@ -1018,44 +1056,31 @@ def test_th_l01_aria_imperfect_oscar_replacement_and_extraction_gaps_end_to_end(
             return [1.0, 0.0]
 
         def generate_structured_output(self, request: Any, schema: Any) -> StructuredResult:
+            if schema is ExperienceScopeDecisions:
+                def scope_quote(scope, excerpts):
+                    term = {
+                        "Using Python": "I used Python", "Role: Data Engineer": "Data Engineer",
+                        "Industry: Financial Services": "Financial Services",
+                    }[scope]
+                    return next((line for ex in excerpts for line in ex.splitlines() if term in line), "")
+
+                return _scope_response(request, schema, scope_quote)
             if "decisions" in schema.model_fields:
-                reqs = json.loads(request.blocks[0].text)
-                decisions = []
-                for req in reqs:
-                    matched = False
-                    for pid in req["allowed_passages"]:
-                        passage_text = next(b.text for b in request.blocks if b.id == pid)
-                        for line in (
-                            "I built and maintained production data APIs for account reconciliation.",
-                            "I built and maintained production data APIs for cash reconciliation.",
-                        ):
-                            if line in passage_text:
-                                decisions.append({
-                                    "criterion_id": req["criterion_id"],
-                                    "state": "demonstrated",
-                                    "passage_id": pid,
-                                    "quote": line,
-                                    "action": "built",
-                                    "object": "production data APIs",
-                                })
-                                matched = True
-                                break
-                        if matched:
-                            break
-                    if not matched:
-                        decisions.append({
-                            "criterion_id": req["criterion_id"],
-                            "state": "no_evidence",
-                            "passage_id": "",
-                            "quote": "",
-                            "action": "",
-                            "object": "",
-                        })
-                return StructuredResult(
-                    schema.model_validate({"decisions": decisions}),
-                    Provenance("openrouter", "https://openrouter.ai/api/v1", "m", "1", "work_evidence_v2"),
-                    {},
-                )
+                def find_quote(requirement, passage):
+                    query = requirement["requirement"]
+                    for line in passage.splitlines():
+                        if "SQL" in query and "SQL query optimization" in line:
+                            action = "performed" if "I performed" in line else "used"
+                            return "demonstrated", line, action, "SQL query optimization"
+                        if "Computer Science" in query and "Bachelor of Science" in line:
+                            return "demonstrated", line, "", ""
+                        if "AWS" in query and "AWS Certified" in line:
+                            return "demonstrated", line, "", ""
+                        if "data APIs" in query and "I built and maintained production data APIs" in line:
+                            return "demonstrated", line, "built", "production data APIs"
+                    return None
+
+                return _requirements_response(request, schema, find_quote)
 
             all_text = "\n".join(b.text for b in request.blocks)
             if request.prompt_revision == "extract_v2_evidence_repair":
@@ -1300,6 +1325,7 @@ def test_th_r01_workspace_upgrade_and_th_l02_mateo_inventory_with_denial(client,
     from app.modules.evaluation.ranking_models import RankingResult, RankingRun
 
     _configure_llm(db_factory)
+    _configure_embeddings(db_factory, "workspace-upgrade")
     vacancy_id = _create_vacancy(client, "Python and SQL Engineer")
     base = f"/api/v1/vacancies/{vacancy_id}"
 
@@ -1329,7 +1355,23 @@ def test_th_r01_workspace_upgrade_and_th_l02_mateo_inventory_with_denial(client,
     col_r, per_r, mat_r = upload.json()["receipts"]
 
     class _Provider:
+        def embed_documents(self, texts):
+            return [[1.0, 0.0] for _ in texts]
+
+        def embed_query(self, text):
+            return [1.0, 0.0]
+
         def generate_structured_output(self, request: Any, schema: Any) -> StructuredResult:
+            if "decisions" in schema.model_fields:
+                def find_quote(requirement, passage):
+                    query = requirement["requirement"]
+                    if "Python" in query and "production reconciliation" in passage:
+                        return "demonstrated", passage, "used", "Python"
+                    if "SQL" in query and "never performed SQL" in passage:
+                        return "related", passage, "", ""
+                    return None
+
+                return _requirements_response(request, schema, find_quote)
             text = "\n".join(b.text for b in request.blocks)
             if "colleague used Python" in text:
                 b = next(blk for blk in request.blocks if "colleague used Python" in blk.text)
@@ -1433,10 +1475,10 @@ def test_th_r01_workspace_upgrade_and_th_l02_mateo_inventory_with_denial(client,
     _drain(ctx)
 
     col_match = client.get(f"{base}/applications/{col_r['application_id']}/match").json()
-    assert col_match["scoring_version"] == "rules_v5:automatic_v3"
+    assert col_match["scoring_version"].startswith(RANKING_VERSION)
     assert col_match["score"] is None
     assert col_match["criteria"][0]["earned_points"] == 0
-    assert col_match["criteria"][0]["reason_code"] == "ambiguous_responsibility"
+    assert col_match["criteria"][0]["reason_code"] == "work_evidence_related"
     assert col_match["shortlisted"] is True
     assert col_match["application_id"] == col_r["application_id"]
     assert client.get(f"/api/v1/applications/{col_r['application_id']}/reviews").json()[0]["note"] == "Preserved upgrade note"
@@ -1448,10 +1490,8 @@ def test_th_r01_workspace_upgrade_and_th_l02_mateo_inventory_with_denial(client,
     mat_match = client.get(f"{base}/applications/{mat_r['application_id']}/match").json()
     sql_opt, sql_pres = mat_match["criteria"][1], mat_match["criteria"][2]
     assert sql_opt["earned_points"] == 0
-    assert sql_opt["state"] == "not_demonstrated"
+    assert sql_opt["state"] == "needs_review"
     assert sql_opt["citations"][0]["excerpt"] == "I have never performed SQL query optimization."
-    assert sql_opt["facts"]["contradicted_skills"] == ["SQL"]
-    assert sql_opt["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
     assert sql_pres["earned_points"] == 20
     assert sql_pres["state"] == "supported"
     assert sql_pres["citations"][0]["excerpt"] == "Skills inventory: Python, SQL, spreadsheets."

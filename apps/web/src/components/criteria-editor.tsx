@@ -12,22 +12,35 @@ export type Criterion = components['schemas']['CriteriaRead']['criteria'][number
 export type ProposedCriterion = components['schemas']['ProposedCriterion'];
 export type Strategy = Criterion['evaluation_strategy'];
 export type Priority = Criterion['priority'];
-export type WorkType = components['schemas']['DurationConfig']['accepted_work_types'][number];
+export type RequirementKind = components['schemas']['RequirementEvidenceConfig']['kind'];
+export type WorkType = NonNullable<components['schemas']['ExperienceDurationConfig']['accepted_work_types']>[number];
 
 export const STRATEGIES: { value: Strategy; label: string }[] = [
-  { value: 'skill_presence', label: 'Skill presence' },
-  { value: 'skill_context', label: 'Skill in context' },
-  { value: 'work_evidence', label: 'Demonstrated experience' },
-  { value: 'qualification', label: 'Qualification' },
-  { value: 'certification', label: 'Certification' },
-  { value: 'total_work_experience', label: 'Total work experience' },
-  { value: 'role_relevant_experience', label: 'Role-relevant experience' },
-  { value: 'industry_specific_experience', label: 'Industry-specific experience' },
-  { value: 'skill_specific_experience', label: 'Skill-specific experience' },
+  { value: 'skill_presence', label: 'Skill check' },
+  { value: 'requirement_evidence', label: 'AI requirement check' },
+  { value: 'experience_duration', label: 'Work experience duration' },
+];
+
+export const REQUIREMENT_KINDS: { value: RequirementKind; label: string; description: string }[] = [
+  {
+    value: 'work',
+    label: 'Work & skill usage',
+    description: 'Requires concrete examples of work the candidate personally performed.',
+  },
+  {
+    value: 'credential',
+    label: 'Degree or certification',
+    description: 'Checks for an equivalent academic degree, license, or certification.',
+  },
+  {
+    value: 'general',
+    label: 'General or domain background',
+    description: 'Checks for non-duration domain experience, authorization, or general requirements.',
+  },
 ];
 
 export type StrategyGuideEntry = {
-  group: 'Skills & evidence' | 'Credentials' | 'Experience duration';
+  group: 'Skill check' | 'AI requirement check' | 'Experience duration';
   definition: string;
   configUsed: string;
   example: string;
@@ -35,58 +48,22 @@ export type StrategyGuideEntry = {
 
 export const STRATEGY_GUIDE: Record<Strategy, StrategyGuideEntry> = {
   skill_presence: {
-    group: 'Skills & evidence',
-    definition: 'Checks whether the skill or one of its listed alternatives appears in the CV.',
+    group: 'Skill check',
+    definition: 'Deterministic check for whether a discrete tool, language, or one of its alternatives appears in the CV.',
     configUsed: 'Skill name and optional alternative skills.',
     example: 'Skill: SQL · Alternatives: PostgreSQL, MySQL',
   },
-  skill_context: {
-    group: 'Skills & evidence',
-    definition: 'Requires the skill to appear within concrete work or project evidence matching required phrases.',
-    configUsed: 'Skill name, alternative skills, and required evidence phrases.',
-    example: 'Skill: SQL · Evidence phrases: relational database, query optimization',
+  requirement_evidence: {
+    group: 'AI requirement check',
+    definition: 'Uses embeddings and AI reasoning with verified CV quotes to assess demonstrated work, contextual skill use, degrees, certifications, or domain background.',
+    configUsed: 'Requirement statement and requirement type (work, credential, or general).',
+    example: 'Work: Built and maintained production REST APIs · Credential: Bachelor’s degree in Computer Science',
   },
-  work_evidence: {
-    group: 'Skills & evidence',
-    definition: 'Finds demonstrated work or outcomes described in the CV, even when phrased differently.',
-    configUsed: 'Work requirement statement evaluated against extracted CV evidence.',
-    example: 'Work to look for: Built and maintained REST APIs in production',
-  },
-  qualification: {
-    group: 'Credentials',
-    definition: 'Checks for an accepted academic degree or field of study.',
-    configUsed: 'Comma-separated accepted qualification names.',
-    example: 'Accepted names: Computer Science, Software Engineering',
-  },
-  certification: {
-    group: 'Credentials',
-    definition: 'Checks for a specific professional certification listed in the CV.',
-    configUsed: 'Comma-separated accepted certification names.',
-    example: 'Accepted names: AWS Certified Solutions Architect',
-  },
-  total_work_experience: {
+  experience_duration: {
     group: 'Experience duration',
-    definition: 'Sums non-overlapping work history across accepted work types against a minimum duration.',
-    configUsed: 'Minimum months (or whole-month years) and accepted work types.',
-    example: 'Minimum months: 24 (2 years) · Work types: Full-time',
-  },
-  role_relevant_experience: {
-    group: 'Experience duration',
-    definition: 'Sums work duration spent in roles matching the accepted role labels.',
-    configUsed: 'Minimum months, accepted work types, and comma-separated accepted roles.',
-    example: 'Minimum months: 24 · Roles: Software Engineer, Backend Developer',
-  },
-  industry_specific_experience: {
-    group: 'Experience duration',
-    definition: 'Sums work duration within the specified target industries.',
-    configUsed: 'Minimum months, accepted work types, and comma-separated accepted industries.',
-    example: 'Minimum months: 24 · Industries: Financial Services, FinTech',
-  },
-  skill_specific_experience: {
-    group: 'Experience duration',
-    definition: 'Sums work duration across roles where the target skill or its alternatives were applied.',
-    configUsed: 'Skill name, alternative skills, minimum months, and accepted work types.',
-    example: 'Skill: Python · Minimum months: 24 · Work types: Full-time',
+    definition: 'Sums non-overlapping dated employment months against a minimum threshold, optionally filtered by an AI-matched scope description.',
+    configUsed: 'Minimum months (or whole-month years), optional scope description, and optional work-type filter.',
+    example: 'Minimum months: 24 · Scope: Backend software engineering (or leave blank for all employment)',
   },
 };
 
@@ -106,28 +83,17 @@ export const WORK_TYPES: { value: WorkType; label: string }[] = [
   { value: 'permanent', label: 'Permanent' },
 ];
 
-export const DURATION_STRATEGIES: Strategy[] = [
-  'total_work_experience',
-  'role_relevant_experience',
-  'industry_specific_experience',
-  'skill_specific_experience',
-];
-
-export const SKILL_STRATEGIES: Strategy[] = ['skill_presence', 'skill_context', 'skill_specific_experience'];
-
 export const inputClass = 'field';
 
 export type EditorConfig = {
   skill: string;
   alternative_skills: string;
   requirement: string;
-  evidence_terms: string;
-  accepted_names: string;
+  kind: RequirementKind;
   minimum_months: number;
   years: string;
+  scope_description: string;
   accepted_work_types: WorkType[];
-  accepted_roles: string;
-  accepted_industries: string;
 };
 
 export type Row = {
@@ -146,21 +112,11 @@ function emptyConfig(): EditorConfig {
     skill: '',
     alternative_skills: '',
     requirement: '',
-    evidence_terms: '',
-    accepted_names: '',
+    kind: 'work',
     minimum_months: 24,
     years: '',
-    accepted_work_types: ['full_time'],
-    accepted_roles: '',
-    accepted_industries: '',
-  };
-}
-
-function durationOf(config: EditorConfig) {
-  return {
-    minimum_months: config.minimum_months,
-    accepted_work_types: config.accepted_work_types,
-    duration_policy_version: 'calendar_month_union_v1' as const,
+    scope_description: '',
+    accepted_work_types: [],
   };
 }
 
@@ -170,38 +126,19 @@ function alternativeSkillsOf(config: EditorConfig): string[] {
 
 function fromCriterion(criterion: Criterion): Row {
   const config = emptyConfig();
-  if ('skill' in criterion.evaluation_config) {
-    config.skill = criterion.evaluation_config.skill;
-    config.alternative_skills = criterion.evaluation_config.alternative_skills?.join('\n') ?? '';
-  }
   switch (criterion.evaluation_strategy) {
-    case 'skill_context':
-      config.evidence_terms = criterion.evaluation_config.evidence_terms?.map((group) => group.join(', ')).join('\n') ?? '';
+    case 'skill_presence':
+      config.skill = criterion.evaluation_config.skill;
+      config.alternative_skills = criterion.evaluation_config.alternative_skills?.join('\n') ?? '';
       break;
-    case 'work_evidence':
+    case 'requirement_evidence':
       config.requirement = criterion.evaluation_config.requirement;
+      config.kind = criterion.evaluation_config.kind ?? 'work';
       break;
-    case 'qualification':
-    case 'certification':
-      config.accepted_names = criterion.evaluation_config.accepted_names.join(', ');
-      break;
-    case 'total_work_experience':
+    case 'experience_duration':
       config.minimum_months = criterion.evaluation_config.minimum_months;
-      config.accepted_work_types = [...criterion.evaluation_config.accepted_work_types];
-      break;
-    case 'role_relevant_experience':
-      config.minimum_months = criterion.evaluation_config.minimum_months;
-      config.accepted_work_types = [...criterion.evaluation_config.accepted_work_types];
-      config.accepted_roles = criterion.evaluation_config.accepted_roles.join(', ');
-      break;
-    case 'industry_specific_experience':
-      config.minimum_months = criterion.evaluation_config.minimum_months;
-      config.accepted_work_types = [...criterion.evaluation_config.accepted_work_types];
-      config.accepted_industries = criterion.evaluation_config.accepted_industries.join(', ');
-      break;
-    case 'skill_specific_experience':
-      config.minimum_months = criterion.evaluation_config.minimum_months;
-      config.accepted_work_types = [...criterion.evaluation_config.accepted_work_types];
+      config.scope_description = criterion.evaluation_config.scope_description ?? '';
+      config.accepted_work_types = [...(criterion.evaluation_config.accepted_work_types ?? [])];
       break;
   }
   return {
@@ -221,53 +158,35 @@ function toCriterion(row: Row): Criterion {
     priority: row.priority,
     weight: row.priority === 'optional' ? 0 : row.weight,
   };
-  const names = row.config.accepted_names.split(',').map((value) => value.trim()).filter(Boolean);
-  const skillConfig = { skill: row.config.skill.trim(), alternative_skills: alternativeSkillsOf(row.config) };
   switch (row.strategy) {
     case 'skill_presence':
-      return { ...base, evaluation_strategy: 'skill_presence', evaluation_config: skillConfig };
-    case 'skill_context':
       return {
         ...base,
-        evaluation_strategy: 'skill_context',
+        evaluation_strategy: 'skill_presence',
         evaluation_config: {
-          ...skillConfig,
-          evidence_terms: row.config.evidence_terms.split('\n')
-            .map((line) => line.split(',').map((term) => term.trim()).filter(Boolean))
-            .filter((group) => group.length > 0),
+          skill: row.config.skill.trim(),
+          alternative_skills: alternativeSkillsOf(row.config),
         },
       };
-    case 'work_evidence':
-      return { ...base, evaluation_strategy: 'work_evidence', evaluation_config: { requirement: row.config.requirement.trim() } };
-    case 'qualification':
-      return { ...base, evaluation_strategy: 'qualification', evaluation_config: { accepted_names: names } };
-    case 'certification':
-      return { ...base, evaluation_strategy: 'certification', evaluation_config: { accepted_names: names } };
-    case 'total_work_experience':
-      return { ...base, evaluation_strategy: 'total_work_experience', evaluation_config: durationOf(row.config) };
-    case 'role_relevant_experience':
+    case 'requirement_evidence':
       return {
         ...base,
-        evaluation_strategy: 'role_relevant_experience',
+        evaluation_strategy: 'requirement_evidence',
         evaluation_config: {
-          ...durationOf(row.config),
-          accepted_roles: row.config.accepted_roles.split(',').map((value) => value.trim()).filter(Boolean),
+          requirement: row.config.requirement.trim(),
+          kind: row.config.kind,
         },
       };
-    case 'industry_specific_experience':
+    case 'experience_duration':
       return {
         ...base,
-        evaluation_strategy: 'industry_specific_experience',
+        evaluation_strategy: 'experience_duration',
         evaluation_config: {
-          ...durationOf(row.config),
-          accepted_industries: row.config.accepted_industries.split(',').map((value) => value.trim()).filter(Boolean),
+          minimum_months: row.config.minimum_months,
+          scope_description: row.config.scope_description.trim(),
+          accepted_work_types: row.config.accepted_work_types,
+          duration_policy_version: 'calendar_month_union_v1',
         },
-      };
-    case 'skill_specific_experience':
-      return {
-        ...base,
-        evaluation_strategy: 'skill_specific_experience',
-        evaluation_config: { ...durationOf(row.config), ...skillConfig },
       };
   }
 }
@@ -311,54 +230,26 @@ function newRow(): Row {
 export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Row {
   const config = emptyConfig();
   const cfg = (proposal.evaluation_config || {}) as Record<string, unknown>;
-  if (typeof cfg.skill === 'string') {
-    config.skill = cfg.skill;
-    config.alternative_skills = Array.isArray(cfg.alternative_skills) ? cfg.alternative_skills.join('\n') : '';
-  }
   switch (proposal.evaluation_strategy) {
-    case 'skill_context':
-      if (Array.isArray(cfg.evidence_terms)) {
-        config.evidence_terms = cfg.evidence_terms.map((group: string[]) => group.join(', ')).join('\n');
-      }
+    case 'skill_presence':
+      config.skill = typeof cfg.skill === 'string' ? cfg.skill : '';
+      config.alternative_skills = Array.isArray(cfg.alternative_skills)
+        ? cfg.alternative_skills.join('\n')
+        : '';
       break;
-    case 'work_evidence':
+    case 'requirement_evidence':
       config.requirement = typeof cfg.requirement === 'string' ? cfg.requirement : '';
+      config.kind =
+        cfg.kind === 'work' || cfg.kind === 'credential' || cfg.kind === 'general'
+          ? cfg.kind
+          : 'work';
       break;
-    case 'qualification':
-    case 'certification':
-      config.accepted_names = Array.isArray(cfg.accepted_names)
-        ? cfg.accepted_names.join(', ')
-        : typeof cfg.name === 'string'
-        ? cfg.name
-        : '';
-      break;
-    case 'total_work_experience':
+    case 'experience_duration':
       config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
+      config.scope_description = typeof cfg.scope_description === 'string' ? cfg.scope_description : '';
       config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
         ? [...(cfg.accepted_work_types as WorkType[])]
-        : ['full_time'];
-      break;
-    case 'role_relevant_experience':
-      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
-      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
-        ? [...(cfg.accepted_work_types as WorkType[])]
-        : ['full_time'];
-      config.accepted_roles = Array.isArray(cfg.accepted_roles) ? cfg.accepted_roles.join(', ') : '';
-      break;
-    case 'industry_specific_experience':
-      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
-      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
-        ? [...(cfg.accepted_work_types as WorkType[])]
-        : ['full_time'];
-      config.accepted_industries = Array.isArray(cfg.accepted_industries)
-        ? cfg.accepted_industries.join(', ')
-        : '';
-      break;
-    case 'skill_specific_experience':
-      config.minimum_months = typeof cfg.minimum_months === 'number' ? cfg.minimum_months : 24;
-      config.accepted_work_types = Array.isArray(cfg.accepted_work_types)
-        ? [...(cfg.accepted_work_types as WorkType[])]
-        : ['full_time'];
+        : [];
       break;
   }
   return {
@@ -370,6 +261,19 @@ export function fromProposal(proposal: ProposedCriterion, existingCount = 0): Ro
     config,
     clarifications: proposal.clarifications ? [...proposal.clarifications] : [],
   };
+}
+
+function rowSummary(row: Row): string {
+  switch (row.strategy) {
+    case 'skill_presence':
+      return [row.config.skill, ...alternativeSkillsOf(row.config)].filter(Boolean).join(' or ');
+    case 'requirement_evidence':
+      return row.config.requirement;
+    case 'experience_duration': {
+      const scope = row.config.scope_description.trim();
+      return scope ? `${row.config.minimum_months} months · ${scope}` : `${row.config.minimum_months} months · All employment`;
+    }
+  }
 }
 
 export function CriteriaEditor({
@@ -506,7 +410,7 @@ export function CriteriaEditor({
     if (staleCopy) return;
 
     const badYearsIndex = rows.findIndex(
-      (row) => DURATION_STRATEGIES.includes(row.strategy) && row.config.years !== '' && monthsFromYears(row.config.years) === null,
+      (row) => row.strategy === 'experience_duration' && row.config.years !== '' && monthsFromYears(row.config.years) === null,
     );
     if (badYearsIndex >= 0) {
       failValidation(
@@ -563,19 +467,19 @@ export function CriteriaEditor({
       return;
     }
 
-    const missingReqIdx = rows.findIndex((row) => row.strategy === 'work_evidence' && !row.config.requirement.trim());
+    const missingReqIdx = rows.findIndex((row) => row.strategy === 'requirement_evidence' && !row.config.requirement.trim());
     if (missingReqIdx >= 0) {
       failValidation(
         rows[missingReqIdx],
         `criterion-${missingReqIdx}-requirement`,
-        'Describe the work the candidate should have done.',
+        'Describe the requirement the candidate should demonstrate.',
       );
       return;
     }
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      if (!SKILL_STRATEGIES.includes(row.strategy)) continue;
+      if (row.strategy !== 'skill_presence') continue;
       if (!row.config.skill.trim()) {
         failValidation(row, `criterion-${index}-skill`, 'Enter a skill for each skill criterion.');
         return;
@@ -593,20 +497,12 @@ export function CriteriaEditor({
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      if (!DURATION_STRATEGIES.includes(row.strategy)) continue;
-      if (row.config.accepted_work_types.length === 0) {
-        failValidation(
-          row,
-          `criterion-${index}-work-type-0`,
-          'Duration criteria need whole months and at least one accepted work type.',
-        );
-        return;
-      }
-      if (!Number.isInteger(row.config.minimum_months)) {
+      if (row.strategy !== 'experience_duration') continue;
+      if (!Number.isInteger(row.config.minimum_months) || row.config.minimum_months < 0) {
         failValidation(
           row,
           `criterion-${index}-months`,
-          'Duration criteria need whole months and at least one accepted work type.',
+          'Duration criteria need whole months (0 or more).',
         );
         return;
       }
@@ -655,6 +551,7 @@ export function CriteriaEditor({
               row.priority === 'mandatory' ? 'Required' : row.priority === 'preferred' ? 'Preferred' : 'Optional';
             const displayWeight = row.priority === 'optional' ? 0 : row.weight;
             const displayName = row.name.trim() || `Criterion ${index + 1}`;
+            const summary = rowSummary(row);
 
             return (
               <li key={row.id} className="p-[18px]">
@@ -662,8 +559,8 @@ export function CriteriaEditor({
                   <span className="text-secondary tabular-nums">{String(index + 1).padStart(2, '0')}</span>
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <h3>{displayName}</h3>
-                    {(row.config.requirement || row.config.skill || row.config.accepted_names || row.config.accepted_roles || row.config.accepted_industries) && (
-                      <p className="metadata mt-1.5 whitespace-pre-line">{row.config.requirement || row.config.skill || row.config.accepted_names || row.config.accepted_roles || row.config.accepted_industries}</p>
+                    {summary && (
+                      <p className="metadata mt-1.5 whitespace-pre-line">{summary}</p>
                     )}
                     <p className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-secondary">
                       <span className="rounded-[3px] bg-sidebar px-1.5 py-0.5">{priorityLabel}</span>
@@ -771,28 +668,23 @@ export function CriteriaEditor({
         >
           <WorkspaceDialogHeader
             title="Strategy guide"
-            description="Choose the strategy that matches the CV evidence you want to assess."
+            description="Choose one of three strategies that matches the CV evidence you want to assess."
             closeLabel="Close strategy guide"
           />
           <div className="flex-1 space-y-5 overflow-y-auto px-[22px] py-5">
-            {(['Skills & evidence', 'Credentials', 'Experience duration'] as const).map((group) => (
-              <section key={group} className="grid gap-3">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-secondary">{group}</h3>
-                <ul className="divide-y divide-border border-t border-b border-border">
-                  {STRATEGIES.filter((item) => STRATEGY_GUIDE[item.value].group === group).map((item) => {
-                    const entry = STRATEGY_GUIDE[item.value];
-                    return (
-                      <li key={item.value} className="grid gap-1 py-3">
-                        <strong className="text-sm font-semibold text-foreground">{item.label}</strong>
-                        <p className="text-xs text-foreground">{entry.definition}</p>
-                        <p className="metadata">Uses: {entry.configUsed}</p>
-                        <p className="metadata">Example: {entry.example}</p>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            ))}
+            <ul className="divide-y divide-border border-t border-b border-border">
+              {STRATEGIES.map((item) => {
+                const entry = STRATEGY_GUIDE[item.value];
+                return (
+                  <li key={item.value} className="grid gap-1 py-3">
+                    <strong className="text-sm font-semibold text-foreground">{item.label}</strong>
+                    <p className="text-xs text-foreground">{entry.definition}</p>
+                    <p className="metadata">Uses: {entry.configUsed}</p>
+                    <p className="metadata">Example: {entry.example}</p>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
           <WorkspaceDialogFooter>
             <Dialog.Close render={<Button type="button" />}>Done</Dialog.Close>

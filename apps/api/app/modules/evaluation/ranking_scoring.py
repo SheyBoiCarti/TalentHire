@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -12,19 +12,15 @@ from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.documents.evidence import (
     evidence_supports_claim,
     exact_span,
-    field_in_source,
     ground_date_in_source,
 )
 from app.modules.documents.schema import EvidenceSpan
+from app.modules.evaluation.duration import Relevance
 from app.modules.evaluation.matching import (
     ALIASES_V1,
     canonical_skill,
     has_negation,
-    is_context_specific_denial,
-    is_skills_list_excerpt,
-    is_team_attributed_sentence,
     matches_skill,
-    skill_search_terms,
 )
 from app.modules.evaluation.matching import (
     build_term_pattern as _pattern,
@@ -34,23 +30,19 @@ from app.modules.evaluation.scoring import RULE_VERSION, WeightedResult, aggrega
 from app.modules.evaluation.types import RuleResult, alternative_preference, result
 from app.modules.evaluation.work_evidence import WorkEvidenceResult, assess_work_evidence
 from app.modules.vacancies.criteria import (
-    CertificationCriterion,
     Criterion,
-    IndustrySpecificExperienceCriterion,
-    QualificationCriterion,
-    RoleRelevantExperienceCriterion,
-    SkillContextCriterion,
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
     SkillPresenceCriterion,
-    SkillSpecificExperienceCriterion,
-    WorkEvidenceCriterion,
     criterion_variants,
 )
 
 # Bump this when automatic eligibility, scoring, or evidence rules change.
-RANKING_VERSION = f"{RULE_VERSION}:automatic_v3"
+RANKING_VERSION = f"{RULE_VERSION}:automatic_v4"
 
 REASONS = {
     "ambiguous_responsibility": "The CV does not establish the candidate’s individual contribution.",
+    "ai_provider_required": "An AI provider is required to evaluate this requirement.",
     "claim_without_context": "The CV lists this skill without an example of how the candidate used it.",
     "conflicting_claims": "The CV contains conflicting statements about this requirement.",
     "conflicting_dates": "The dates or work claims conflict, so a duration cannot be established.",
@@ -72,9 +64,7 @@ REASONS = {
 
 
 def _terms(criterion: Criterion) -> list[str]:
-    if isinstance(
-        criterion, (SkillPresenceCriterion, SkillContextCriterion, SkillSpecificExperienceCriterion)
-    ):
+    if isinstance(criterion, SkillPresenceCriterion):
         skill = canonical_skill(criterion.evaluation_config.skill)
         return [
             skill,
@@ -84,12 +74,6 @@ def _terms(criterion: Criterion) -> list[str]:
                 if canonical == skill and alias != skill
             ),
         ]
-    if isinstance(criterion, (QualificationCriterion, CertificationCriterion)):
-        return criterion.evaluation_config.accepted_names
-    if isinstance(criterion, RoleRelevantExperienceCriterion):
-        return criterion.evaluation_config.accepted_roles
-    if isinstance(criterion, IndustrySpecificExperienceCriterion):
-        return criterion.evaluation_config.accepted_industries
     return []
 
 
@@ -104,24 +88,12 @@ def _explicit_denial_pattern(pattern: re.Pattern[str]) -> re.Pattern[str]:
     )
 
 
-def _employment_skill_grounded(skill_name: str, evidence: Sequence[EvidenceSpan]) -> bool:
-    pat = _pattern(skill_search_terms(skill_name))
-    if pat is None:
-        return False
-    for span in evidence:
-        for line in re.split(r"(?<=[.!?;])\s+|[\r\n]+", span.excerpt):
-            cleaned = line.strip()
-            if not cleaned or not pat.search(cleaned) or is_skills_list_excerpt(cleaned):
-                continue
-            if not has_negation(cleaned, pat) and not is_team_attributed_sentence(cleaned, pat):
-                return True
-    return False
-
-
 def _source_attributes(
     criterion: Criterion,
     attrs: Sequence[ReviewedAttributeRead],
     pattern: re.Pattern[str] | None,
+    *,
+    require_confirmation: bool,
 ) -> list[ReviewedAttributeRead]:
     scoped: list[ReviewedAttributeRead] = []
     for attr in attrs:
@@ -130,11 +102,12 @@ def _source_attributes(
         ]
         usable = bool(
             citations
+            and (attr.scoreable or not require_confirmation)
             and attr.claim_context.claim_type != "ambiguous"
             and evidence_supports_claim(attr)
         )
-        if attr.kind == "employment" and criterion.evaluation_strategy.endswith("_experience"):
-            # Every scored field (dates, work type, role, industry, skills) must be traceable to this work record.
+        if attr.kind == "employment" and isinstance(criterion, ExperienceDurationCriterion):
+            # Ground the inputs to calendar math in the evidence for this employment record.
             source = " ".join(span.excerpt for span in attr.evidence)
             facts = dict(attr.facts)
             for key in ("start_date", "end_date"):
@@ -148,30 +121,6 @@ def _source_attributes(
                 work_type_pattern = _pattern([work_type.replace("_", " ")])
                 if work_type_pattern and not work_type_pattern.search(source):
                     facts["work_type"] = "unknown"
-            title = facts.get("title")
-            if isinstance(title, str) and title.strip() and not field_in_source(title, source):
-                facts["title"] = None
-            role_labels = facts.get("role_labels")
-            if isinstance(role_labels, list):
-                facts["role_labels"] = [
-                    lbl
-                    for lbl in role_labels
-                    if isinstance(lbl, str)
-                    and lbl.strip()
-                    and field_in_source(lbl, source)
-                ]
-            industry = facts.get("industry")
-            if isinstance(industry, str) and industry.strip() and not field_in_source(industry, source):
-                facts["industry"] = None
-            raw_skills = facts.get("skills")
-            if isinstance(raw_skills, list):
-                facts["skills"] = [
-                    s
-                    for s in raw_skills
-                    if isinstance(s, str)
-                    and s.strip()
-                    and _employment_skill_grounded(s, attr.evidence)
-                ]
         else:
             facts = attr.facts
         context = attr.claim_context
@@ -194,6 +143,18 @@ def _reason(criterion: Criterion, assessment: RuleResult) -> str:
             f"while {', '.join(unresolved)} remain unverified."
         )
     code = assessment.reasons[0]
+    if isinstance(criterion, RequirementEvidenceCriterion):
+        kind = criterion.evaluation_config.kind
+        if code == "work_evidence_demonstrated":
+            if kind == "credential":
+                return "The cited CV passage establishes this credential."
+            if kind == "general":
+                return "The cited CV passage establishes this requirement."
+        elif code == "work_evidence_related":
+            if kind == "credential":
+                return "The cited passage is related, but it does not establish this credential."
+            if kind == "general":
+                return "The cited passage is related, but it does not establish this requirement."
     if code in {"minimum_demonstrated", "below_minimum", "threshold_uncertain"}:
         minimum = getattr(criterion.evaluation_config, "minimum_months", 0)
         months = assessment.facts.get("confirmed_months", 0)
@@ -277,36 +238,38 @@ def _has_ungrounded_skill_claim(
     return False
 
 
-def _assess_grounded_criterion(
+def assess_grounded_criterion(
     criterion: Criterion,
     grounded: Sequence[ReviewedAttributeRead],
     raw_attributes: Sequence[ReviewedAttributeRead],
     by_id: dict[str, ReviewedAttributeRead],
     blocks: dict[str, str],
     as_of: date,
+    *,
+    scope_matches: Mapping[str, Relevance] | None = None,
+    require_confirmation: bool = False,
 ) -> tuple[RuleResult, list[EvidenceSpan]]:
     pattern = _pattern(_terms(criterion))
-    scoped = _source_attributes(criterion, grounded, pattern)
-    assessment = assess_fact(criterion, scoped, as_of, require_confirmation=False)
-    if isinstance(criterion, SkillSpecificExperienceCriterion) and assessment.state == "not_demonstrated":
-        # Explicit lack of a skill can establish a zero. A bare skill listing leaves duration unknown.
-        target_skill = criterion.evaluation_config.skill
-        related = [
-            a
-            for a in scoped
-            if a.scoreable
-            and matches_skill(target_skill, a)
-            and not (a.claim_context.negated and is_context_specific_denial(target_skill, a))
-        ]
-        contrary = [str(a.id) for a in related if a.claim_context.negated]
-        if contrary and len(contrary) == len(related):
-            assessment = result("contradicted", "explicit_contrary", contrary)
+    scoped = _source_attributes(
+        criterion, grounded, pattern, require_confirmation=require_confirmation
+    )
+    assessment = assess_fact(
+        criterion, scoped, as_of, require_confirmation=require_confirmation, scope_matches=scope_matches
+    )
     citations = [span for attr_id in assessment.evidence_ids for span in by_id[attr_id].evidence]
     if (
         isinstance(criterion, SkillPresenceCriterion)
         and assessment.state in ("not_demonstrated", "needs_review")
         and pattern is not None
-        and _has_ungrounded_skill_claim(criterion, raw_attributes, pattern, blocks)
+        and _has_ungrounded_skill_claim(
+            criterion,
+            [
+                attr for attr in raw_attributes
+                if not require_confirmation or (attr.scoreable and attr.confirmed)
+            ],
+            pattern,
+            blocks,
+        )
     ):
         positive_spans, denial_spans = _matching_source_spans(pattern, blocks)
         if denial_spans and not positive_spans:
@@ -325,26 +288,21 @@ def _assess_grounded_criterion(
                 ),
                 positive_spans,
             )
-    if assessment.points is None and not citations:
+    if (
+        assessment.points is None
+        and not citations
+        and assessment.reasons != ("ai_provider_required",)
+    ):
         citations = _nearby_passage(pattern, blocks)
         if citations:
-            reason = (
-                "undated_skill_mention"
-                if isinstance(criterion, SkillSpecificExperienceCriterion)
-                else "related_passage"
-            )
-            assessment = result("needs_review", reason, facts=assessment.facts)
+            assessment = result("needs_review", "related_passage", facts=assessment.facts)
     return assessment, citations
 
 
-def evaluate_cv(
-    criteria: Sequence[Criterion],
-    attributes: Sequence[ReviewedAttributeRead],
-    blocks: dict[str, str],
-    as_of: date,
-    work_evidence: dict[str, WorkEvidenceResult] | None = None,
-) -> tuple[list[dict[str, Any]], list[str], Decimal | None]:
-    grounded = [
+def ground_attributes(
+    attributes: Sequence[ReviewedAttributeRead], blocks: dict[str, str]
+) -> list[ReviewedAttributeRead]:
+    return [
         attr.model_copy(
             update={
                 "evidence": [
@@ -356,6 +314,17 @@ def evaluate_cv(
         )
         for attr in attributes
     ]
+
+
+def evaluate_cv(
+    criteria: Sequence[Criterion],
+    attributes: Sequence[ReviewedAttributeRead],
+    blocks: dict[str, str],
+    as_of: date,
+    work_evidence: Mapping[str, WorkEvidenceResult] | None = None,
+    experience_scopes: Mapping[str, Mapping[str, Relevance]] | None = None,
+) -> tuple[list[dict[str, Any]], list[str], Decimal | None]:
+    grounded = ground_attributes(attributes, blocks)
     by_id = {str(attr.id): attr for attr in grounded}
     block_order = {anchor: order for order, anchor in enumerate(blocks)}
     breakdown: list[dict[str, Any]] = []
@@ -364,15 +333,30 @@ def evaluate_cv(
     for criterion in criteria:
         if criterion.weight == 0:
             continue
-        if isinstance(criterion, WorkEvidenceCriterion):
+        if isinstance(criterion, RequirementEvidenceCriterion):
             evidence = work_evidence.get(str(criterion.id)) if work_evidence is not None else None
             assessment, citations = assess_work_evidence(evidence, blocks)
+        elif isinstance(criterion, ExperienceDurationCriterion):
+            scope_matches = (
+                experience_scopes.get(str(criterion.id))
+                if experience_scopes is not None
+                else None
+            )
+            assessment, citations = assess_grounded_criterion(
+                criterion,
+                grounded,
+                attributes,
+                by_id,
+                blocks,
+                as_of,
+                scope_matches=scope_matches,
+            )
         else:
             variants = criterion_variants(criterion)
             outcomes = [
                 (
                     variant,
-                    *_assess_grounded_criterion(
+                    *assess_grounded_criterion(
                         variant, grounded, attributes, by_id, blocks, as_of
                     ),
                 )

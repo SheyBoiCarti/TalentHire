@@ -59,7 +59,7 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
 
     # 1. AISetting (single query for the batch)
     setting = session.get(AISetting, 1)
-    active_gen_id = setting.active_generation_id if setting is not None else None
+    active_gen_id = setting.active_generation_id if setting else None
 
     # 2. Bulk load Candidates
     candidates = session.scalars(
@@ -113,6 +113,10 @@ def _read_batch(session: Session, applications: Sequence[Application]) -> list[A
             e.application_id: e
             for e in current
             if revisions[e.application_id] == e.inputs.get("desired_input_revision")
+            and (
+                e.inputs.get("work_evidence_llm_revision") is None
+                or (setting and setting.llm_revision == e.inputs["work_evidence_llm_revision"])
+            )
         }
     latest_history = session.scalars(
         select(Evaluation)

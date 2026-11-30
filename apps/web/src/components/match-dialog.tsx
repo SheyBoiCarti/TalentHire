@@ -412,7 +412,9 @@ export function MatchDialog({
                             </li>;
                           })}
                         </ul>
-                      ) : <p className="text-secondary">No supporting passage found</p>}
+                      ) : criterion.reason_code !== 'ai_provider_required' && (
+                        <p className="text-secondary">No supporting passage found</p>
+                      )}
                       <details className="text-xs text-secondary">
                         <summary className="min-h-8">Evaluation details</summary>
                         <p>{formatReasonCode(criterion.reason_code)}</p>

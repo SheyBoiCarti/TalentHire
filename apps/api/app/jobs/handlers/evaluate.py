@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-import logging
 import uuid
-from collections.abc import Sequence
 from dataclasses import replace
 from datetime import date
-from typing import Any, cast
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,15 +14,15 @@ from app.common.time import utcnow
 from app.errors import AppError
 from app.jobs.handlers.documents import _resolve_llm_provider
 from app.jobs.handlers.index import _resolve_embedding_provider
+from app.jobs.handlers.requirement_retrieval import load_evidence_sources, passage_search
 from app.jobs.registry import DEFINED_KINDS, registry
 from app.jobs.schemas import Lease
 from app.modules.applications.models import Application
 from app.modules.candidates.models import Candidate
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.documents.models import SourceBlock
 from app.modules.evaluation.models import Evaluation
-from app.modules.evaluation.rules import assess_fact
+from app.modules.evaluation.ranking_scoring import assess_grounded_criterion, ground_attributes
 from app.modules.evaluation.scoring import (
     ALIAS_REVISION,
     RENDER_REVISION,
@@ -36,30 +34,25 @@ from app.modules.evaluation.scoring import (
     compatibility_key,
     fingerprint,
 )
-from app.modules.evaluation.work_evidence import assess_work_evidence, search_work_evidence
+from app.modules.evaluation.types import alternative_preference
+from app.modules.evaluation.work_evidence import (
+    assess_work_evidence,
+    match_employment_scopes,
+    search_work_evidence,
+)
 from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
 from app.modules.retrieval.search import require_ready
-from app.modules.retrieval.service import RetrievalService
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import (
-    Criterion,
-    IndustrySpecificExperienceCriterion,
-    RoleRelevantExperienceCriterion,
-    SkillSpecificExperienceCriterion,
-    TotalWorkExperienceCriterion,
-    WorkEvidenceCriterion,
-    validate_criteria,
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
+    criterion_variants,
+    parse_stored_criteria,
 )
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
-logger = logging.getLogger(__name__)
-
 KIND_APPLICATION_EVALUATE = "application.evaluate"
 DEFINED_KINDS.add(KIND_APPLICATION_EVALUATE)
-
-
-def _to_reviewed_read(a: ProfileAttribute) -> ReviewedAttributeRead:
-    return ReviewedAttributeRead.from_model(a)
 
 
 def handle_application_evaluate(first: Any, second: Any) -> None:
@@ -77,7 +70,7 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
     candidate_id = uuid.UUID(payload["candidate_id"])
     profile_id = uuid.UUID(payload["profile_id"])
     criteria_version_id = uuid.UUID(payload["criteria_version_id"])
-    generation_id = uuid.UUID(payload["generation_id"])
+    generation_id = uuid.UUID(payload["generation_id"]) if payload["generation_id"] else None
     as_of_date = date.fromisoformat(payload["as_of_date"])
     desired_input_revision = payload["desired_input_revision"]
     embedding_revision = lease.embedding_revision
@@ -87,9 +80,9 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
     # 1. Preflight read outside long transaction
     with ctx.factory() as session:
         setting = session.get(AISetting, 1)
-        if setting is None or setting.active_generation_id != generation_id:
+        if (setting.active_generation_id if setting and setting.embedding else None) != generation_id:
             raise AppError("obsolete_input", 409, "Embedding generation changed")
-        if setting.embedding_revision != embedding_revision:
+        if (setting.embedding_revision if setting else None) != embedding_revision:
             raise AppError("obsolete_input", 409, "Embedding revision changed")
 
         cand = session.get(Candidate, candidate_id)
@@ -111,15 +104,25 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             raise AppError("obsolete_input", 409, "Application desired inputs changed")
 
         # Verify index readiness
-        require_ready(session, profile_id, generation_id)
+        if generation_id is not None:
+            require_ready(session, profile_id, generation_id)
 
         crit_ver = session.get(CriteriaVersion, criteria_version_id)
         if crit_ver is None or crit_ver.status != "approved":
             raise AppError("obsolete_input", 409, "Criteria version not approved")
-        raw_criteria: Sequence[Any] = crit_ver.criteria or []
-        criteria: list[Criterion] = validate_criteria(cast(list[Criterion], raw_criteria))
-        work_criteria = [c for c in criteria if isinstance(c, WorkEvidenceCriterion) and c.weight > 0]
-        if work_criteria and setting.llm_revision != lease.llm_revision:
+        criteria = parse_stored_criteria(crit_ver.criteria)
+        req_criteria = [
+            c for c in criteria if isinstance(c, RequirementEvidenceCriterion) and c.weight > 0
+        ]
+        scoped_dur_criteria = [
+            c
+            for c in criteria
+            if isinstance(c, ExperienceDurationCriterion)
+            and c.weight > 0
+            and bool(c.evaluation_config.scope_description.strip())
+        ]
+        uses_ai = bool(req_criteria or scoped_dur_criteria)
+        if uses_ai and (setting.llm_revision if setting else None) != lease.llm_revision:
             raise AppError("stale_revision", 409, "Language model settings changed")
 
         prof_ver = session.get(ProfileVersion, profile_id)
@@ -127,28 +130,21 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
             raise AppError("obsolete_input", 409, "Profile is not approved")
         extraction_provenance = dict(prof_ver.provenance) if prof_ver.provenance else {}
 
-        gen = session.get(EmbeddingGeneration, generation_id)
-        if gen is None:
-            raise AppError("generation_not_found", 404, "Embedding generation not found")
-        embedding_identity = gen.identity_hash
-        dimension = gen.dimension
-        stored_llm = setting.llm
-        stored_embedding = setting.embedding
-        blocks = {
-            anchor: body for anchor, body in session.execute(
-                select(SourceBlock.anchor, SourceBlock.text)
-                .where(SourceBlock.document_id == prof_ver.document_id)
-                .order_by(SourceBlock.ordinal)
-            )
-        } if work_criteria else {}
-
+        gen = session.get(EmbeddingGeneration, generation_id) if generation_id else None
+        embedding_identity = gen.identity_hash if gen else None
+        dimension = gen.dimension if gen else 0
+        stored_llm = setting.llm if setting else None
+        stored_embedding = setting.embedding if setting else None
+        document_id = prof_ver.document_id
         # Load all candidate attributes for structured scans
         raw_attrs = session.scalars(
             select(ProfileAttribute)
             .where(ProfileAttribute.profile_version_id == profile_id)
             .order_by(ProfileAttribute.id.asc())
         ).all()
-        candidate_attributes = [ReviewedAttributeRead.from_model(a) for a in raw_attrs]
+        blocks, candidate_attributes = load_evidence_sources(
+            session, document_id, [ReviewedAttributeRead.from_model(a) for a in raw_attrs]
+        )
 
     # 2. Build inputs and compute fingerprint
     inputs = EvaluationInputs(
@@ -165,68 +161,61 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
         scoring_version=SCORING_VERSION,
         as_of_date=as_of_date,
         desired_input_revision=desired_input_revision,
-        work_evidence_llm_revision=lease.llm_revision if work_criteria else None,
+        work_evidence_llm_revision=lease.llm_revision if uses_ai else None,
     )
     fp = fingerprint(inputs)
     comp_key = compatibility_key(inputs).model_dump(mode="json")
     inputs_dict = inputs.model_dump(mode="json", exclude_none=True)
 
     # 3. Retrieve evidence and evaluate criteria outside DB transaction
-    retrieval_service = RetrievalService(
-        ctx.factory,
-        provider_factory=ctx.provider_factory,
-        settings_service=ctx.settings_service,
-    )
-
     weighted_results: list[WeightedResult] = []
     results_dict: dict[str, Any] = {}
-    evidence = search_work_evidence(
-        work_criteria, blocks, _resolve_embedding_provider(ctx, stored_embedding),
-        _resolve_llm_provider(ctx, stored_llm), dimension,
-    ) if work_criteria and stored_embedding and stored_llm else {}
-
-    for c in criteria:
-        if isinstance(c, WorkEvidenceCriterion):
-            r, citations = assess_work_evidence(evidence.get(str(c.id)), blocks)
-            if citations:
-                r = replace(r, facts={**r.facts, "citations": [span.model_dump() for span in citations]})
-        elif isinstance(
-            c,
-            (
-                TotalWorkExperienceCriterion,
-                RoleRelevantExperienceCriterion,
-                IndustrySpecificExperienceCriterion,
-                SkillSpecificExperienceCriterion,
+    llm_provider = _resolve_llm_provider(ctx, stored_llm) if (uses_ai and stored_llm) else None
+    evidence = {}
+    if req_criteria and stored_embedding and generation_id is not None and llm_provider is not None:
+        embedding = _resolve_embedding_provider(ctx, stored_embedding)
+        evidence = search_work_evidence(
+            req_criteria,
+            blocks,
+            embedding,
+            llm_provider,
+            dimension,
+            attributes=candidate_attributes,
+            retrieve=passage_search(
+                ctx.factory, document_id, vacancy_id, generation_id, dimension, embedding
             ),
-        ):
-            # Experience scopes scan full structured list, never top-K
-            r = assess_fact(c, candidate_attributes, as_of_date=as_of_date)
-        else:
-            # Fact criteria: hybrid retrieval
-            retrieval_res = retrieval_service.retrieve(
-                profile_id,
-                c,
-                top_k=5,
-                pinned_generation_id=generation_id,
-                pinned_embedding_revision=embedding_revision,
-            )
-            # Merge structured with any semantic hits
-            eval_attrs = list(retrieval_res.structured)
-            seen_ids = {a.id for a in eval_attrs}
-            for hit in retrieval_res.semantic:
-                if hit.attribute_id not in seen_ids:
-                    # Find attribute from candidate_attributes
-                    matching_attr = next((a for a in candidate_attributes if a.id == hit.attribute_id), None)
-                    if matching_attr is not None:
-                        # Mark as semantic match
-                        facts_copy = dict(matching_attr.facts)
-                        facts_copy["semantic_only"] = True
-                        eval_attrs.append(
-                            matching_attr.model_copy(update={"facts": facts_copy})
-                        )
-                        seen_ids.add(hit.attribute_id)
+        )
+    experience_scopes = (
+        match_employment_scopes(scoped_dur_criteria, candidate_attributes, blocks, llm_provider)
+        if scoped_dur_criteria and llm_provider is not None
+        else None
+    )
 
-            r = assess_fact(c, eval_attrs, as_of_date=as_of_date)
+    grounded = ground_attributes(candidate_attributes, blocks)
+    by_id = {str(attr.id): attr for attr in grounded}
+    for c in criteria:
+        if isinstance(c, RequirementEvidenceCriterion):
+            r, citations = assess_work_evidence(evidence.get(str(c.id)), blocks)
+        else:
+            scope_matches = experience_scopes.get(str(c.id)) if experience_scopes is not None else None
+            r, citations = max(
+                (
+                    assess_grounded_criterion(
+                        variant,
+                        grounded,
+                        candidate_attributes,
+                        by_id,
+                        blocks,
+                        as_of_date,
+                        require_confirmation=True,
+                        scope_matches=scope_matches,
+                    )
+                    for variant in criterion_variants(c)
+                ),
+                key=lambda outcome: alternative_preference(outcome[0]),
+            )
+        if citations:
+            r = replace(r, facts={**r.facts, "citations": [span.model_dump() for span in citations]})
 
         weighted_results.append(WeightedResult(priority=c.priority, weight=c.weight, result=r))
         results_dict[str(c.id)] = {
@@ -252,11 +241,11 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
         setting_row = session.execute(
             select(AISetting).where(AISetting.id == 1).with_for_update()
         ).scalar_one_or_none()
-        if setting_row is None or setting_row.active_generation_id != generation_id:
+        if (setting_row.active_generation_id if setting_row and setting_row.embedding else None) != generation_id:
             raise AppError("obsolete_input", 409, "Embedding generation changed")
-        if embedding_revision is not None and setting_row.embedding_revision != embedding_revision:
+        if (setting_row.embedding_revision if setting_row else None) != embedding_revision:
             raise AppError("obsolete_input", 409, "Embedding revision changed")
-        if work_criteria and setting_row.llm_revision != lease.llm_revision:
+        if uses_ai and (setting_row.llm_revision if setting_row else None) != lease.llm_revision:
             raise AppError("stale_revision", 409, "Language model settings changed")
 
         vac_row = session.execute(
@@ -289,14 +278,10 @@ def handle_application_evaluate(first: Any, second: Any) -> None:
         if prof_row is None or prof_row.status != "approved":
             raise AppError("obsolete_input", 409, "Profile is not approved")
 
-        idx_row = session.scalar(
-            select(ProfileIndex).where(
-                ProfileIndex.profile_version_id == profile_id,
-                ProfileIndex.generation_id == generation_id,
-            )
-        )
-        if idx_row is None or idx_row.state != "ready":
-            raise AppError("obsolete_input", 409, "Profile index is not ready")
+        if generation_id is not None:
+            index = session.get(ProfileIndex, (profile_id, generation_id))
+            if index is None or index.state != "ready":
+                raise AppError("obsolete_input", 409, "Profile index is not ready")
 
     def write(session: Session) -> dict[str, Any]:
         existing_eval = session.scalar(

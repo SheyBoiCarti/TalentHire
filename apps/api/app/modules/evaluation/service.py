@@ -35,6 +35,11 @@ from app.modules.evaluation.scoring import (
 from app.modules.retrieval.models import EmbeddingGeneration
 from app.modules.retrieval.search import require_ready
 from app.modules.settings.models import AISetting
+from app.modules.vacancies.criteria import (
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
+    parse_stored_criteria,
+)
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 
@@ -72,8 +77,6 @@ class EvaluationService:
             if app_meta is None or (vacancy_id is not None and app_meta.vacancy_id != vacancy_id):
                 raise AppError("application_not_found", 404, "Application not found")
             vac_id, cand_id = app_meta
-            if setting is None or setting.active_generation_id is None:
-                raise AppError("not_configured", 400, "Embedding generation is not configured")
 
             vac = session.execute(
                 select(Vacancy).where(Vacancy.id == vac_id).with_for_update()
@@ -101,28 +104,37 @@ class EvaluationService:
             if app is None:
                 raise AppError("application_not_found", 404, "Application not found")
 
-            require_ready(session, cand.approved_profile_version_id, setting.active_generation_id)
+            generation_id = setting.active_generation_id if setting and setting.embedding else None
+            embedding_revision = setting.embedding_revision if setting else None
+            if generation_id is not None:
+                require_ready(session, cand.approved_profile_version_id, generation_id)
 
             prof_ver = session.get(ProfileVersion, cand.approved_profile_version_id)
             if prof_ver is None:
                 raise AppError("no_approved_profile", 409, "Approved profile version not found")
 
-            gen = session.get(EmbeddingGeneration, setting.active_generation_id)
-            if gen is None:
-                raise AppError("generation_not_found", 404, "Embedding generation not found")
+            gen = session.get(EmbeddingGeneration, generation_id) if generation_id else None
 
             active = session.get_one(CriteriaVersion, vac.active_criteria_version_id)
+            parsed_criteria = parse_stored_criteria(active.criteria)
             uses_work_evidence = any(
-                criterion.get("evaluation_strategy") == "work_evidence" and criterion.get("weight", 0) > 0
-                for criterion in active.criteria
+                (
+                    isinstance(criterion, RequirementEvidenceCriterion)
+                    or (
+                        isinstance(criterion, ExperienceDurationCriterion)
+                        and bool(criterion.evaluation_config.scope_description.strip())
+                    )
+                )
+                and criterion.weight > 0
+                for criterion in parsed_criteria
             )
             inputs = EvaluationInputs(
                 application_id=app.id,
                 profile_version_id=cand.approved_profile_version_id,
                 criteria_version_id=vac.active_criteria_version_id,
                 vacancy_id=vac.id,
-                embedding_generation_id=setting.active_generation_id,
-                embedding_identity=gen.identity_hash,
+                embedding_generation_id=generation_id,
+                embedding_identity=gen.identity_hash if gen else None,
                 extraction_provenance=dict(prof_ver.provenance) if prof_ver.provenance else {},
                 alias_revision=ALIAS_REVISION,
                 render_revision=RENDER_REVISION,
@@ -130,7 +142,7 @@ class EvaluationService:
                 scoring_version=SCORING_VERSION,
                 as_of_date=as_of,
                 desired_input_revision=app.desired_input_revision,
-                work_evidence_llm_revision=setting.llm_revision if uses_work_evidence else None,
+                work_evidence_llm_revision=setting.llm_revision if uses_work_evidence and setting else None,
             )
             fp = fingerprint(inputs)
 
@@ -150,20 +162,20 @@ class EvaluationService:
                 "candidate_id": str(cand.id),
                 "profile_id": str(cand.approved_profile_version_id),
                 "criteria_version_id": str(vac.active_criteria_version_id),
-                "generation_id": str(setting.active_generation_id),
+                "generation_id": str(generation_id) if generation_id else None,
                 "as_of_date": as_of.isoformat(),
                 "desired_input_revision": app.desired_input_revision,
-                "embedding_revision": setting.embedding_revision,
+                "embedding_revision": embedding_revision,
             }
 
             job = self.queue.enqueue(
                 session,
                 kind=KIND_APPLICATION_EVALUATE,
                 payload=payload,
-                key=f"{fp}:{setting.embedding_revision}",
+                key=f"{fp}:{embedding_revision}",
                 candidate_id=cand.id,
                 llm_revision=inputs.work_evidence_llm_revision,
-                embedding_revision=setting.embedding_revision,
+                embedding_revision=embedding_revision,
                 desired_input_revision=app.desired_input_revision,
             )
             return job
@@ -222,9 +234,9 @@ class EvaluationService:
                 app.current_evaluation_id == eval_row.id
                 and app.desired_input_revision == eval_row.inputs.get("desired_input_revision")
                 and eval_row.compatibility_key.get("rule_version") == RULE_VERSION
-                and setting is not None
-                and eval_row.embedding_generation_id == setting.active_generation_id
-                and (llm_revision is None or setting.llm_revision == llm_revision)
+                and eval_row.embedding_generation_id
+                == (setting.active_generation_id if setting and setting.embedding else None)
+                and (llm_revision is None or (setting is not None and setting.llm_revision == llm_revision))
             )
             return EvaluationRead.from_model(eval_row, current=is_current)
 

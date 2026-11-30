@@ -55,8 +55,8 @@ test('activates a demonstrated experience criterion', async ({ page }) => {
   await addSkillCriterion(page, 'Backend API experience');
   await page.getByRole('button', { name: 'Edit Backend API experience' }).click();
   const dialog = page.getByRole('dialog', { name: 'Edit criterion' });
-  await dialog.getByLabel('Criterion 1 strategy').selectOption('work_evidence');
-  await dialog.getByLabel('Work to look for').fill('Built or maintained backend APIs');
+  await dialog.getByLabel('Criterion 1 strategy').selectOption('requirement_evidence');
+  await dialog.getByLabel('Requirement to look for').fill('Built or maintained backend APIs');
   await dialog.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   const active = page.getByRole('region', { name: 'Active criteria · Version 1' });
@@ -65,8 +65,8 @@ test('activates a demonstrated experience criterion', async ({ page }) => {
   await page.reload();
   await page.getByRole('tab', { name: 'Criteria' }).click();
   await page.getByRole('button', { name: 'Edit Backend API experience' }).click();
-  await expect(dialog.getByLabel('Criterion 1 strategy')).toHaveValue('work_evidence');
-  await expect(dialog.getByLabel('Work to look for')).toHaveValue('Built or maintained backend APIs');
+  await expect(dialog.getByLabel('Criterion 1 strategy')).toHaveValue('requirement_evidence');
+  await expect(dialog.getByLabel('Requirement to look for')).toHaveValue('Built or maintained backend APIs');
 });
 
 test('adds suggestions once, dismisses individual suggestions, and preserves the draft when clearing', async ({ page }) => {

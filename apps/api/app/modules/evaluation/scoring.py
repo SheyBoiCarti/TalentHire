@@ -22,7 +22,7 @@ from app.modules.evaluation.types import RuleResult
 RENDER_REVISION: str = "attribute_render_v1"
 __all__ = ["ALIAS_REVISION"]
 
-RULE_VERSION: str = "rules_v5"
+RULE_VERSION: str = "rules_v6"
 SCORING_VERSION: str = "scoring_v1"
 
 
@@ -104,7 +104,7 @@ class CompatibilityKey(BaseModel):
 
     vacancy_id: UUID
     criteria_version_id: UUID
-    embedding_generation_id: UUID
+    embedding_generation_id: UUID | None
     rule_version: str
     scoring_version: str
 
@@ -118,8 +118,8 @@ class EvaluationInputs(BaseModel):
     profile_version_id: UUID
     criteria_version_id: UUID
     vacancy_id: UUID
-    embedding_generation_id: UUID
-    embedding_identity: str
+    embedding_generation_id: UUID | None
+    embedding_identity: str | None
     extraction_provenance: dict[str, Any]
     alias_revision: str
     render_revision: str

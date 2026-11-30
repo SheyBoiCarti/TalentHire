@@ -28,7 +28,6 @@ from uuid import UUID, uuid4
 
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.documents.schema import ClaimContext, EvidenceSpan
-from app.modules.evaluation.duration import DurationConfig, assess_duration, calculate_duration
 from app.modules.evaluation.experience import select_records
 from app.modules.evaluation.rules import assess_fact
 from app.modules.evaluation.scoring import (
@@ -39,16 +38,11 @@ from app.modules.evaluation.scoring import (
 )
 from app.modules.evaluation.types import canonical_skill
 from app.modules.vacancies.criteria import (
-    CertificationCriterion,
     Criterion,
-    CriterionSet,
-    IndustrySpecificExperienceCriterion,
-    QualificationCriterion,
-    RoleRelevantExperienceCriterion,
-    SkillContextCriterion,
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
     SkillPresenceCriterion,
-    SkillSpecificExperienceCriterion,
-    TotalWorkExperienceCriterion,
+    parse_stored_criteria,
 )
 from benchmarks.fixtures import write_frozen_datasets
 from benchmarks.labels import (
@@ -106,6 +100,10 @@ def get_criterion_query_text(criterion: dict[str, Any] | Criterion) -> str:
         strat = criterion.get("evaluation_strategy")
         if strat in ("skill_presence", "skill_context"):
             return str(cfg.get("skill", ""))
+        elif strat == "requirement_evidence":
+            return str(cfg.get("requirement", ""))
+        elif strat == "experience_duration":
+            return str(cfg.get("scope_description") or criterion.get("name", ""))
         elif strat in ("qualification", "certification"):
             return " ".join(cfg.get("accepted_names", []))
         elif strat == "role_relevant_experience":
@@ -116,12 +114,12 @@ def get_criterion_query_text(criterion: dict[str, Any] | Criterion) -> str:
             return str(cfg.get("skill", ""))
         return str(criterion.get("name", ""))
     else:
-        strat = criterion.evaluation_strategy
-        cfg_obj = criterion.evaluation_config
-        if strat in ("skill_presence", "skill_context"):
-            return str(getattr(cfg_obj, "skill", ""))
-        elif strat in ("qualification", "certification"):
-            return " ".join(getattr(cfg_obj, "accepted_names", []))
+        if isinstance(criterion, SkillPresenceCriterion):
+            return str(criterion.evaluation_config.skill)
+        if isinstance(criterion, RequirementEvidenceCriterion):
+            return str(criterion.evaluation_config.requirement)
+        if isinstance(criterion, ExperienceDurationCriterion):
+            return str(criterion.evaluation_config.scope_description or criterion.name)
         return str(criterion.name)
 
 
@@ -287,67 +285,33 @@ def match_structured_attributes(
     """Matches attributes using exact canonical rules identical to production."""
     matched: list[ReviewedAttributeRead] = []
 
-    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
+    if isinstance(criterion, SkillPresenceCriterion):
         target = canonical_skill(str(criterion.evaluation_config.skill))
         for a in attributes:
             if a.kind == "skill":
                 name = a.facts.get("name") or a.facts.get("canonical_name") or ""
                 if canonical_skill(str(name)) == target:
                     matched.append(a)
-    elif isinstance(criterion, QualificationCriterion):
-        accepted = {n.strip().casefold() for n in criterion.evaluation_config.accepted_names}
-        for a in attributes:
-            if a.kind in ("education", "certification"):
-                names = [
-                    str(a.facts.get("name", "")).strip().casefold(),
-                    str(a.facts.get("degree", "")).strip().casefold(),
-                    str(a.facts.get("field_of_study", "")).strip().casefold(),
-                ]
-                if any(n in accepted for n in names if n):
+    elif isinstance(criterion, RequirementEvidenceCriterion):
+        if criterion.evaluation_config.kind == "credential":
+            for a in attributes:
+                if a.kind in ("education", "certification"):
                     matched.append(a)
-    elif isinstance(criterion, CertificationCriterion):
-        accepted = {n.strip().casefold() for n in criterion.evaluation_config.accepted_names}
-        for a in attributes:
-            if a.kind == "certification":
-                name = str(a.facts.get("name", "")).strip().casefold()
-                if name in accepted:
-                    matched.append(a)
-    elif isinstance(
-        criterion,
-        (
-            TotalWorkExperienceCriterion,
-            RoleRelevantExperienceCriterion,
-            IndustrySpecificExperienceCriterion,
-            SkillSpecificExperienceCriterion,
-        ),
-    ):
+    elif isinstance(criterion, ExperienceDurationCriterion):
         for a in attributes:
             if a.kind == "employment":
                 matched.append(a)
     return matched
 
 
-def _evaluate_duration_records(
-    criterion: (
-        TotalWorkExperienceCriterion
-        | RoleRelevantExperienceCriterion
-        | IndustrySpecificExperienceCriterion
-        | SkillSpecificExperienceCriterion
-    ),
-    records_attrs: Sequence[ReviewedAttributeRead],
+def _assess_offline_criterion(
+    criterion: Criterion,
+    attrs: Sequence[ReviewedAttributeRead],
     as_of_date: date,
-) -> tuple[list[ReviewedAttributeRead], str]:
-    records = select_records(records_attrs, criterion)
-    cfg = criterion.evaluation_config
-    dur_cfg = DurationConfig(
-        minimum_months=cfg.minimum_months,
-        accepted_work_types=tuple(cfg.accepted_work_types),
-        duration_policy_version=cfg.duration_policy_version,
-    )
-    dur_res = calculate_duration(records, dur_cfg, as_of_date)
-    rule_res = assess_duration(dur_res, cfg.minimum_months)
-    retrieved = [a for a in records_attrs if str(a.id) in {r.id for r in records}]
-    return retrieved, rule_res.state
+) -> str:
+    if isinstance(criterion, RequirementEvidenceCriterion):
+        return "needs_review"
+    return assess_fact(criterion, attrs, as_of_date).state
 
 
 def evaluate_baseline_case(
@@ -364,15 +328,7 @@ def evaluate_baseline_case(
 
     Returns (retrieved_attributes, predicted_state, t_retrieval_ms, t_rules_ms).
     """
-    if isinstance(
-        criterion,
-        (
-            TotalWorkExperienceCriterion,
-            RoleRelevantExperienceCriterion,
-            IndustrySpecificExperienceCriterion,
-            SkillSpecificExperienceCriterion,
-        ),
-    ):
+    if isinstance(criterion, ExperienceDurationCriterion):
         if baseline_name in ("keyword", "tfidf", "whole_cv", "attribute_embedding"):
             t0 = time.perf_counter()
             if baseline_name == "keyword":
@@ -390,7 +346,7 @@ def evaluate_baseline_case(
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
 
             t0 = time.perf_counter()
-            _, state = _evaluate_duration_records(criterion, retrieved, as_of_date)
+            state = assess_fact(criterion, retrieved, as_of_date).state
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
             return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name in ("hybrid", "structured_only"):
@@ -401,16 +357,9 @@ def evaluate_baseline_case(
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
 
             t0 = time.perf_counter()
-            cfg = criterion.evaluation_config
-            dur_cfg = DurationConfig(
-                minimum_months=cfg.minimum_months,
-                accepted_work_types=tuple(cfg.accepted_work_types),
-                duration_policy_version=cfg.duration_policy_version,
-            )
-            dur_res = calculate_duration(records, dur_cfg, as_of_date)
-            rule_res = assess_duration(dur_res, cfg.minimum_months)
+            state = assess_fact(criterion, ret_dur, as_of_date).state
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
+            return retrieved, state, t_retrieval_ms, t_rules_ms
     else:
         # Fact criteria evaluation
         if baseline_name == "keyword":
@@ -418,17 +367,17 @@ def evaluate_baseline_case(
             retrieved = retrieve_keyword(criterion, candidate_attributes, top_k)
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, retrieved, as_of_date)
+            state = _assess_offline_criterion(criterion, retrieved, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
+            return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "tfidf":
             t0 = time.perf_counter()
             retrieved = retrieve_tfidf(criterion, candidate_attributes, top_k)
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, retrieved, as_of_date)
+            state = _assess_offline_criterion(criterion, retrieved, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
+            return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "whole_cv":
             t0 = time.perf_counter()
             retrieved = retrieve_whole_cv(
@@ -436,9 +385,9 @@ def evaluate_baseline_case(
             )
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, retrieved, as_of_date)
+            state = _assess_offline_criterion(criterion, retrieved, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
+            return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "attribute_embedding":
             t0 = time.perf_counter()
             retrieved = retrieve_attribute_embeddings(
@@ -446,9 +395,9 @@ def evaluate_baseline_case(
             )
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, retrieved, as_of_date)
+            state = _assess_offline_criterion(criterion, retrieved, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return retrieved, rule_res.state, t_retrieval_ms, t_rules_ms
+            return retrieved, state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "hybrid":
             t0 = time.perf_counter()
             structured = match_structured_attributes(criterion, candidate_attributes)
@@ -466,18 +415,18 @@ def evaluate_baseline_case(
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
 
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, eval_attrs, as_of_date)
+            state = _assess_offline_criterion(criterion, eval_attrs, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return eval_attrs[:top_k], rule_res.state, t_retrieval_ms, t_rules_ms
+            return eval_attrs[:top_k], state, t_retrieval_ms, t_rules_ms
         elif baseline_name == "structured_only":
             t0 = time.perf_counter()
             structured = match_structured_attributes(criterion, candidate_attributes)
             t_retrieval_ms = (time.perf_counter() - t0) * 1000.0
 
             t0 = time.perf_counter()
-            rule_res = assess_fact(criterion, structured, as_of_date)
+            state = _assess_offline_criterion(criterion, structured, as_of_date)
             t_rules_ms = (time.perf_counter() - t0) * 1000.0
-            return structured[:top_k], rule_res.state, t_retrieval_ms, t_rules_ms
+            return structured[:top_k], state, t_retrieval_ms, t_rules_ms
 
     raise ValueError(f"Unknown baseline: {baseline_name}")
 
@@ -538,8 +487,7 @@ def run_benchmark(
     # Validate criteria via domain schema
     typed_vacancies: list[tuple[dict[str, Any], list[Criterion]]] = []
     for v in vacancies_raw:
-        crit_set = CriterionSet.model_validate({"criteria": v["criteria"]})
-        typed_vacancies.append((v, list(crit_set.criteria)))
+        typed_vacancies.append((v, parse_stored_criteria(v["criteria"])))
 
     # Offline candidate representations and embeddings
     t0_embed = time.perf_counter()

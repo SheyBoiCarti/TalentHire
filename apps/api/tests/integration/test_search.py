@@ -22,10 +22,10 @@ from app.modules.retrieval.search import require_ready, search
 from app.modules.retrieval.service import RetrievalService
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import (
-    DurationConfig,
+    ExperienceDurationConfig,
+    ExperienceDurationCriterion,
     SkillConfig,
     SkillPresenceCriterion,
-    TotalWorkExperienceCriterion,
 )
 
 
@@ -489,13 +489,13 @@ def test_structured_employment_list_exceeds_k_remains_complete(db_factory: Any):
         p_id = p.id
 
     service = RetrievalService(db_factory, provider_factory=MockEmbeddingProvider(query_vec=[1.0, 0.0]))
-    criterion = TotalWorkExperienceCriterion(
+    criterion = ExperienceDurationCriterion(
         id=uuid.uuid4(),
         name="General Experience",
         priority="mandatory",
         weight=100,
-        evaluation_strategy="total_work_experience",
-        evaluation_config=DurationConfig(
+        evaluation_strategy="experience_duration",
+        evaluation_config=ExperienceDurationConfig(
             minimum_months=12,
             accepted_work_types=["full_time"],
             duration_policy_version="calendar_month_union_v1",

@@ -46,12 +46,13 @@ describe('fromProposal', () => {
     expect(row.clarifications).toEqual(['unspecified experience scope']);
   });
 
-  it('maps duration configurations correctly', () => {
+  it('maps experience_duration configurations correctly', () => {
     const row = fromProposal({
       name: 'Total Experience',
-      evaluation_strategy: 'total_work_experience',
+      evaluation_strategy: 'experience_duration',
       evaluation_config: {
         minimum_months: 60,
+        scope_description: 'Backend software engineering',
         accepted_work_types: ['full_time', 'contract'],
         duration_policy_version: 'calendar_month_union_v1',
       },
@@ -59,9 +60,28 @@ describe('fromProposal', () => {
       clarifications: [],
     }, 1);
 
-    expect(row.strategy).toBe('total_work_experience');
+    expect(row.strategy).toBe('experience_duration');
     expect(row.config.minimum_months).toBe(60);
+    expect(row.config.scope_description).toBe('Backend software engineering');
     expect(row.config.accepted_work_types).toEqual(['full_time', 'contract']);
+    expect(row.weight).toBe(0);
+  });
+
+  it('maps requirement_evidence configurations correctly', () => {
+    const row = fromProposal({
+      name: 'Computer Science Degree',
+      evaluation_strategy: 'requirement_evidence',
+      evaluation_config: {
+        requirement: "Bachelor's degree in Computer Science or a related field",
+        kind: 'credential',
+      },
+      source: { block_id: 'description:0', start: 0, end: 24, excerpt: "Bachelor's degree in CS" },
+      clarifications: [],
+    }, 1);
+
+    expect(row.strategy).toBe('requirement_evidence');
+    expect(row.config.requirement).toBe("Bachelor's degree in Computer Science or a related field");
+    expect(row.config.kind).toBe('credential');
     expect(row.weight).toBe(0);
   });
 });

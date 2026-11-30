@@ -21,20 +21,12 @@ from app.modules.retrieval.service import (
 )
 from app.modules.settings.models import AISetting
 from app.modules.vacancies.criteria import (
-    CertificationCriterion,
-    CredentialConfig,
-    DurationConfig,
-    IndustryConfig,
-    IndustrySpecificExperienceCriterion,
-    QualificationCriterion,
-    RoleConfig,
-    RoleRelevantExperienceCriterion,
-    ScopedSkillConfig,
+    ExperienceDurationConfig,
+    ExperienceDurationCriterion,
+    RequirementEvidenceConfig,
+    RequirementEvidenceCriterion,
     SkillConfig,
-    SkillContextCriterion,
     SkillPresenceCriterion,
-    SkillSpecificExperienceCriterion,
-    TotalWorkExperienceCriterion,
 )
 
 
@@ -158,123 +150,6 @@ def _make_attr(
     )
 
 
-def test_match_structured_role_relevant_handles_none_facts() -> None:
-    criterion = RoleRelevantExperienceCriterion(
-        id=uuid.uuid4(),
-        name="Role Requirement",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="role_relevant_experience",
-        evaluation_config=RoleConfig(
-            minimum_months=12,
-            accepted_work_types=["full_time"],
-            duration_policy_version="calendar_month_union_v1",
-            accepted_roles=["Software Engineer", "Backend Developer"],
-        ),
-    )
-
-    # 1. facts contains explicit None for role_labels, title, and skills
-    attr_null_fields = _make_attr(
-        "employment",
-        {"title": None, "role_labels": None, "skills": None, "industry": None},
-    )
-
-    # 2. role_labels contains None alongside valid string
-    attr_null_in_list = _make_attr(
-        "employment",
-        {"title": None, "role_labels": [None, "software engineer"]},
-    )
-
-    # 3. title is None but role_labels matches
-    attr_matched_role = _make_attr(
-        "employment",
-        {"title": None, "role_labels": ["Backend Developer"]},
-    )
-
-    # 4. empty facts dict
-    attr_empty = _make_attr("employment", {})
-
-    # 5. Non-employment kind
-    attr_skill = _make_attr("skill", {"name": "Python"})
-
-    matched = _match_structured(
-        criterion,
-        [attr_null_fields, attr_null_in_list, attr_matched_role, attr_empty, attr_skill],
-    )
-
-    matched_ids = {m.id for m in matched}
-    assert attr_null_fields.id not in matched_ids
-    assert attr_empty.id not in matched_ids
-    assert attr_skill.id not in matched_ids
-    assert attr_null_in_list.id in matched_ids
-    assert attr_matched_role.id in matched_ids
-    assert len(matched) == 2
-
-
-def test_match_structured_skill_specific_handles_none_facts() -> None:
-    criterion = SkillSpecificExperienceCriterion(
-        id=uuid.uuid4(),
-        name="Python Experience",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="skill_specific_experience",
-        evaluation_config=ScopedSkillConfig(
-            minimum_months=12,
-            accepted_work_types=["full_time"],
-            duration_policy_version="calendar_month_union_v1",
-            skill="python",
-        ),
-    )
-
-    # 1. facts contains explicit None for skills
-    attr_null_skills = _make_attr("employment", {"skills": None})
-
-    # 2. skills contains None alongside valid string
-    attr_null_in_skills = _make_attr("employment", {"skills": [None, "Python"]})
-
-    # 3. skill attribute with None name and canonical_name
-    attr_null_skill_name = _make_attr("skill", {"name": None, "canonical_name": None})
-
-    # 4. skill attribute matching target
-    attr_matching_skill = _make_attr("skill", {"name": "Python", "canonical_name": None})
-
-    matched = _match_structured(
-        criterion,
-        [attr_null_skills, attr_null_in_skills, attr_null_skill_name, attr_matching_skill],
-    )
-
-    matched_ids = {m.id for m in matched}
-    assert attr_null_skills.id not in matched_ids
-    assert attr_null_skill_name.id not in matched_ids
-    assert attr_null_in_skills.id in matched_ids
-    assert attr_matching_skill.id in matched_ids
-    assert len(matched) == 2
-
-
-def test_match_structured_industry_handles_none_facts() -> None:
-    criterion = IndustrySpecificExperienceCriterion(
-        id=uuid.uuid4(),
-        name="Fintech Experience",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="industry_specific_experience",
-        evaluation_config=IndustryConfig(
-            minimum_months=12,
-            accepted_work_types=["full_time"],
-            duration_policy_version="calendar_month_union_v1",
-            accepted_industries=["Fintech", "Banking"],
-        ),
-    )
-
-    attr_null_ind = _make_attr("employment", {"industry": None})
-    attr_match_ind = _make_attr("employment", {"industry": "Fintech"})
-    attr_nomatch = _make_attr("employment", {"industry": "Healthcare"})
-
-    matched = _match_structured(criterion, [attr_null_ind, attr_match_ind, attr_nomatch])
-    assert len(matched) == 1
-    assert matched[0].id == attr_match_ind.id
-
-
 def test_match_structured_skill_presence_handles_none_facts() -> None:
     criterion = SkillPresenceCriterion(
         id=uuid.uuid4(),
@@ -294,32 +169,14 @@ def test_match_structured_skill_presence_handles_none_facts() -> None:
     assert matched[0].id == attr_match_alias.id
 
 
-def test_match_structured_skill_context_handles_none_facts() -> None:
-    criterion = SkillContextCriterion(
-        id=uuid.uuid4(),
-        name="Postgres Context",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="skill_context",
-        evaluation_config=SkillConfig(skill="postgresql"),
-    )
-
-    attr_null_name = _make_attr("skill", {"name": None, "canonical_name": None})
-    attr_match = _make_attr("skill", {"canonical_name": "postgresql"})
-
-    matched = _match_structured(criterion, [attr_null_name, attr_match])
-    assert len(matched) == 1
-    assert matched[0].id == attr_match.id
-
-
-def test_match_structured_qualification_handles_none_facts() -> None:
-    criterion = QualificationCriterion(
+def test_match_structured_credential_retrieves_education_sections() -> None:
+    criterion = RequirementEvidenceCriterion(
         id=uuid.uuid4(),
         name="Degree",
         priority="mandatory",
         weight=10,
-        evaluation_strategy="qualification",
-        evaluation_config=CredentialConfig(accepted_names=["Bachelor of Science", "BSc"]),
+        evaluation_strategy="requirement_evidence",
+        evaluation_config=RequirementEvidenceConfig(requirement="Bachelor of Science", kind="credential"),
     )
 
     attr_null_fields = _make_attr(
@@ -331,27 +188,9 @@ def test_match_structured_qualification_handles_none_facts() -> None:
         {"name": None, "degree": "Bachelor of Science", "field_of_study": None},
     )
 
-    matched = _match_structured(criterion, [attr_null_fields, attr_match_degree])
-    assert len(matched) == 1
-    assert matched[0].id == attr_match_degree.id
-
-
-def test_match_structured_certification_handles_none_facts() -> None:
-    criterion = CertificationCriterion(
-        id=uuid.uuid4(),
-        name="Cert",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="certification",
-        evaluation_config=CredentialConfig(accepted_names=["AWS Architect"]),
-    )
-
-    attr_null_cert = _make_attr("certification", {"name": None})
-    attr_match_cert = _make_attr("certification", {"name": "AWS Architect"})
-
-    matched = _match_structured(criterion, [attr_null_cert, attr_match_cert])
-    assert len(matched) == 1
-    assert matched[0].id == attr_match_cert.id
+    unrelated = _make_attr("skill", {"name": "Python"})
+    matched = _match_structured(criterion, [attr_null_fields, attr_match_degree, unrelated])
+    assert [item.id for item in matched] == [attr_null_fields.id, attr_match_degree.id]
 
 
 def test_criterion_query_text_all_criterion_types() -> None:
@@ -365,23 +204,23 @@ def test_criterion_query_text_all_criterion_types() -> None:
     )
     assert _criterion_query_text(c_skill) == "Python"
 
-    c_qual = QualificationCriterion(
+    c_qual = RequirementEvidenceCriterion(
         id=uuid.uuid4(),
         name="Degree",
         priority="mandatory",
         weight=10,
-        evaluation_strategy="qualification",
-        evaluation_config=CredentialConfig(accepted_names=["BSc", "MSc"]),
+        evaluation_strategy="requirement_evidence",
+        evaluation_config=RequirementEvidenceConfig(requirement="BSc or MSc", kind="credential"),
     )
-    assert _criterion_query_text(c_qual) == "BSc, MSc"
+    assert _criterion_query_text(c_qual) == "BSc or MSc"
 
-    c_exp = TotalWorkExperienceCriterion(
+    c_exp = ExperienceDurationCriterion(
         id=uuid.uuid4(),
         name="Work Experience",
         priority="mandatory",
         weight=10,
-        evaluation_strategy="total_work_experience",
-        evaluation_config=DurationConfig(
+        evaluation_strategy="experience_duration",
+        evaluation_config=ExperienceDurationConfig(
             minimum_months=12,
             accepted_work_types=["full_time"],
             duration_policy_version="calendar_month_union_v1",
@@ -389,36 +228,20 @@ def test_criterion_query_text_all_criterion_types() -> None:
     )
     assert _criterion_query_text(c_exp) == "Work Experience"
 
-    c_role = RoleRelevantExperienceCriterion(
+    c_role = ExperienceDurationCriterion(
         id=uuid.uuid4(),
         name="Role",
         priority="mandatory",
         weight=10,
-        evaluation_strategy="role_relevant_experience",
-        evaluation_config=RoleConfig(
+        evaluation_strategy="experience_duration",
+        evaluation_config=ExperienceDurationConfig(
             minimum_months=12,
             accepted_work_types=["full_time"],
             duration_policy_version="calendar_month_union_v1",
-            accepted_roles=["Engineer", "Developer"],
+            scope_description="Engineer or Developer",
         ),
     )
-    assert _criterion_query_text(c_role) == "Engineer, Developer"
-
-    c_ind = IndustrySpecificExperienceCriterion(
-        id=uuid.uuid4(),
-        name="Industry",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="industry_specific_experience",
-        evaluation_config=IndustryConfig(
-            minimum_months=12,
-            accepted_work_types=["full_time"],
-            duration_policy_version="calendar_month_union_v1",
-            accepted_industries=["Fintech"],
-        ),
-    )
-    assert _criterion_query_text(c_ind) == "Fintech"
-
+    assert _criterion_query_text(c_role) == "Engineer or Developer"
 
 def test_retrieval_service_retrieve_full_flow_with_null_attributes() -> None:
     gen_id = uuid.uuid4()
@@ -461,17 +284,17 @@ def test_retrieval_service_retrieve_full_flow_with_null_attributes() -> None:
 
     service = RetrievalService(factory=factory, provider_factory=mock_provider)
 
-    criterion = RoleRelevantExperienceCriterion(
+    criterion = ExperienceDurationCriterion(
         id=uuid.uuid4(),
         name="Lead Role",
         priority="mandatory",
         weight=10,
-        evaluation_strategy="role_relevant_experience",
-        evaluation_config=RoleConfig(
+        evaluation_strategy="experience_duration",
+        evaluation_config=ExperienceDurationConfig(
             minimum_months=12,
             accepted_work_types=["full_time"],
             duration_policy_version="calendar_month_union_v1",
-            accepted_roles=["Lead Developer"],
+            scope_description="Lead Developer",
         ),
     )
 
@@ -533,23 +356,3 @@ def test_criterion_query_text_handles_null_skill() -> None:
         evaluation_config=SkillConfig.model_construct(skill=None),
     )
     assert _criterion_query_text(c_presence) == ""
-
-    c_context = SkillContextCriterion.model_construct(
-        id=uuid.uuid4(),
-        name="Skill Context",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="skill_context",
-        evaluation_config=SkillConfig.model_construct(skill=None),
-    )
-    assert _criterion_query_text(c_context) == ""
-
-    c_specific = SkillSpecificExperienceCriterion.model_construct(
-        id=uuid.uuid4(),
-        name="Skill Specific",
-        priority="mandatory",
-        weight=10,
-        evaluation_strategy="skill_specific_experience",
-        evaluation_config=ScopedSkillConfig.model_construct(skill=None),
-    )
-    assert _criterion_query_text(c_specific) == ""

@@ -31,8 +31,8 @@ class Evaluation(Base):
     criteria_version_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("criteria_versions.id", ondelete="CASCADE"), nullable=False
     )
-    embedding_generation_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("embedding_generations.id"), nullable=False
+    embedding_generation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("embedding_generations.id")
     )
     fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     compatibility_key: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)

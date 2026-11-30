@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Info, Plus, Sparkles, X } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
+import { STRATEGIES } from '@/components/criteria-editor';
 import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { ApiError, request } from '@/lib/api';
 
@@ -266,7 +267,7 @@ export function CriteriaSuggestions({
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs text-secondary">
-                      {proposal.evaluation_strategy.replaceAll('_', ' ')} · {proposal.priority === 'optional' ? 'Optional (nice to have)' :
+                      {(STRATEGIES.find((item) => item.value === proposal.evaluation_strategy)?.label ?? proposal.evaluation_strategy.replaceAll('_', ' '))} · {proposal.priority === 'optional' ? 'Optional (nice to have)' :
                         proposal.priority === 'mandatory' ? 'Required' :
                         proposal.priority === 'preferred' ? 'Preferred' : 'Review priority'}
                     </span>

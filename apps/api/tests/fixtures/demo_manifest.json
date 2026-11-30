@@ -99,6 +99,7 @@
         "Python",
         "Automated testing",
         "REST APIs",
+        "Mira Chen\nSYNTHETIC CV | TALENTVECTOR OFFLINE DEMO\nBackend Software Engineer | Glasswing Inventory | 2022-2026\nSelected work\nI built Python services that reconcile stock across three warehouses.\nI wrote automated testing suites for order retries and database rollbacks.\nI designed REST APIs for stock reservations and documented their failure modes.",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
@@ -172,6 +173,7 @@
         "Python",
         "Automated testing",
         "REST APIs",
+        "Noah Patel\nSYNTHETIC CV | TALENTVECTOR OFFLINE DEMO\nSoftware Developer | Lantern Workshop | 2023-2026\nSelected work\nI implemented Python workers that generate weekly inventory reports.\nSkills: automated testing.\nI built REST APIs for equipment bookings with input validation and audit logs.",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
         "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
@@ -245,6 +247,7 @@
         "Python",
         "Automated testing",
         "REST APIs",
+        "Elena Ruiz\nSYNTHETIC CV | TALENTVECTOR OFFLINE DEMO\nSoftware Engineer | Blue Fern Tools | 2022-2026\nSelected work\nI developed Python services to import and validate shipping data.\nI implemented automated testing for import errors and duplicate records.\nOur team delivered REST APIs for shipping quotes; my contribution is unspecified.",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"python\",\"name\":\"Python\"},\"kind\":\"skill\",\"name\":\"python\"}",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"automated testing\",\"name\":\"Automated testing\"},\"kind\":\"skill\",\"name\":\"automated testing\"}",
         "{\"context\":{\"claim_type\":\"contextual_evidence\",\"negated\":false,\"responsibility\":\"team\"},\"facts\":{\"canonical_name\":\"rest apis\",\"name\":\"REST APIs\"},\"kind\":\"skill\",\"name\":\"rest apis\"}"
@@ -272,6 +275,9 @@
   "vector_inputs": [
     "Built SQL reports.",
     "SQL",
+    "Built and operated Python backend services",
+    "Wrote automated testing suites",
+    "Designed and built REST APIs",
     "{\"context\":{\"claim_type\":\"self_reported_claim\",\"negated\":false,\"responsibility\":\"individual\"},\"facts\":{\"canonical_name\":\"sql\",\"name\":\"SQL\"},\"kind\":\"skill\",\"name\":\"sql\"}"
   ],
   "software_engineer": {
@@ -282,9 +288,10 @@
       {
         "id": "67f6e2f7-9732-50a1-bbca-2cb0ea4aef38",
         "name": "Python backend development",
-        "evaluation_strategy": "skill_context",
+        "evaluation_strategy": "requirement_evidence",
         "evaluation_config": {
-          "skill": "Python"
+          "requirement": "Built and operated Python backend services",
+          "kind": "work"
         },
         "priority": "mandatory",
         "weight": 40
@@ -292,9 +299,10 @@
       {
         "id": "4ba8c227-5bb1-5fec-86d5-937be55f6954",
         "name": "Automated testing",
-        "evaluation_strategy": "skill_context",
+        "evaluation_strategy": "requirement_evidence",
         "evaluation_config": {
-          "skill": "Automated testing"
+          "requirement": "Wrote automated testing suites",
+          "kind": "work"
         },
         "priority": "preferred",
         "weight": 30
@@ -302,9 +310,10 @@
       {
         "id": "814dfb06-a6b1-5418-a3bd-235dcb84b678",
         "name": "REST API development",
-        "evaluation_strategy": "skill_context",
+        "evaluation_strategy": "requirement_evidence",
         "evaluation_config": {
-          "skill": "REST APIs"
+          "requirement": "Designed and built REST APIs",
+          "kind": "work"
         },
         "priority": "mandatory",
         "weight": 30

@@ -2,7 +2,7 @@
 
 TalentVector is a single-user, local-first recruitment workspace. It combines structured manual recruitment workflows with optional, privacy-respecting AI capabilities.
 
-AI extracts job-related facts and supporting passages from candidate CVs. Deterministic rules apply the vacancy’s weighted criteria and rank the full applicant pool. Recruiters set the criteria, review the evidence, and make the shortlist decisions.
+TalentVector evaluates the vacancy’s weighted criteria against candidate CVs and ranks the full applicant pool. Skill checks use keywords and aliases. AI requirement checks cite verbatim CV evidence. Experience duration uses source-grounded employment dates and counts overlapping months once. Recruiters set the criteria, review the evidence, and make the shortlist decisions.
 
 ---
 
@@ -112,7 +112,7 @@ Open a vacancy on **Applicants** to upload PDFs or DOCX files. The worker evalua
 
 ### Match Work Described in Different Words
 
-Choose **Demonstrated experience** in the criteria editor and describe the work, for example, **Built or maintained backend APIs**. The embedding model finds related passages in each CV, and the language model assesses what the quoted passage shows the candidate did. Implementing Express routes can count as API work. A framework list is a lead for review. Open **View match** to see the result and the original quote.
+Choose **AI requirement check**, select **Work & skill usage**, and describe the work you want to see. For example, **Built or maintained backend APIs**. The embedding model finds related passages in each CV, and the language model assesses what the quoted passage shows the candidate did. Implementing Express routes can count as API work. A framework list is a lead for review. Open **View match** to see the result and the original quote.
 
 This strategy uses both configured AI providers. Use **Skill presence** or **Skill in context** for named technologies such as React or Angular.
 

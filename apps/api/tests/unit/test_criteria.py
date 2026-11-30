@@ -1,11 +1,17 @@
-"""T006 typed criteria: total weights, strict integers and scoped parameters."""
+"""Typed criteria: 3 consolidated strategies, total weights, strict integers, and legacy translation."""
 
 import uuid
 
 import pytest
 from pydantic import ValidationError
 
-from app.modules.vacancies.criteria import CredentialConfig, CriterionSet, validate_criteria
+from app.modules.vacancies.criteria import (
+    CriterionSet,
+    ExperienceDurationConfig,
+    RequirementEvidenceConfig,
+    parse_stored_criteria,
+    validate_criteria,
+)
 
 SQL_ID = "00000000-0000-0000-0000-000000000001"
 
@@ -26,6 +32,7 @@ def criterion(**overrides):
 def duration_config(**overrides):
     value = {
         "minimum_months": 36,
+        "scope_description": "",
         "accepted_work_types": ["full_time", "part_time", "contract"],
         "duration_policy_version": "calendar_month_union_v1",
     }
@@ -88,8 +95,20 @@ def test_optional_must_have_zero_weight():
         CriterionSet.model_validate(raw)
 
 
-def test_compound_and_legacy_discriminators_are_rejected():
-    for strategy in ("skill_presence_and_context", "relevant_experience", "unknown_strategy"):
+def test_compound_and_legacy_discriminators_are_rejected_on_write():
+    for strategy in (
+        "skill_presence_and_context",
+        "relevant_experience",
+        "unknown_strategy",
+        "skill_context",
+        "work_evidence",
+        "qualification",
+        "certification",
+        "total_work_experience",
+        "role_relevant_experience",
+        "industry_specific_experience",
+        "skill_specific_experience",
+    ):
         with pytest.raises(ValidationError):
             CriterionSet.model_validate({"criteria": [criterion(evaluation_strategy=strategy)]})
 
@@ -103,7 +122,6 @@ def test_duplicate_criterion_ids_are_rejected():
 @pytest.mark.parametrize(
     "config",
     [
-        duration_config(accepted_work_types=[]),
         duration_config(accepted_work_types=["unknown"]),
         duration_config(accepted_work_types=["full_time", "unpaid_trial"]),
         duration_config(minimum_months=-1),
@@ -119,7 +137,7 @@ def test_duration_config_is_typed(config):
             {
                 "criteria": [
                     criterion(
-                        evaluation_strategy="total_work_experience",
+                        evaluation_strategy="experience_duration",
                         evaluation_config=config,
                     )
                 ]
@@ -127,39 +145,33 @@ def test_duration_config_is_typed(config):
         )
 
 
-def test_scoped_duration_requires_scope_values():
-    for strategy, key in (
-        ("role_relevant_experience", "accepted_roles"),
-        ("industry_specific_experience", "accepted_industries"),
-        ("skill_specific_experience", "skill"),
-    ):
+def test_experience_duration_defaults_to_all_work_types_and_optional_scope():
+    parsed = CriterionSet.model_validate(
+        {
+            "criteria": [
+                criterion(
+                    evaluation_strategy="experience_duration",
+                    evaluation_config={"minimum_months": 24},
+                )
+            ]
+        }
+    )
+    cfg = parsed.criteria[0].evaluation_config
+    assert isinstance(cfg, ExperienceDurationConfig)
+    assert cfg.minimum_months == 24
+    assert cfg.scope_description == ""
+    assert cfg.accepted_work_types == []
+    assert cfg.duration_policy_version == "calendar_month_union_v1"
+
+
+@pytest.mark.parametrize("kind", ["work", "credential", "general"])
+def test_requirement_evidence_supports_intents_and_requires_non_empty_text(kind):
+    for bad in ({}, {"requirement": ""}, {"requirement": "   "}, {"requirement": "OK", "kind": "other"}):
         with pytest.raises(ValidationError):
             CriterionSet.model_validate(
                 {
                     "criteria": [
-                        criterion(
-                            evaluation_strategy=strategy,
-                            evaluation_config=duration_config(),
-                        )
-                    ]
-                }
-            )
-        config = duration_config()
-        config[key] = ["Inspector"] if key != "skill" else "SQL"
-        parsed = CriterionSet.model_validate(
-            {"criteria": [criterion(evaluation_strategy=strategy, evaluation_config=config)]}
-        )
-        assert parsed.criteria[0].evaluation_strategy == strategy
-
-
-@pytest.mark.parametrize("strategy", ["qualification", "certification"])
-def test_credential_strategies_require_accepted_names(strategy):
-    for config in ({"accepted_names": []}, {"accepted_names": [""]}, {}):
-        with pytest.raises(ValidationError):
-            CriterionSet.model_validate(
-                {
-                    "criteria": [
-                        criterion(evaluation_strategy=strategy, evaluation_config=config)
+                        criterion(evaluation_strategy="requirement_evidence", evaluation_config=bad)
                     ]
                 }
             )
@@ -167,15 +179,133 @@ def test_credential_strategies_require_accepted_names(strategy):
         {
             "criteria": [
                 criterion(
-                    evaluation_strategy=strategy,
-                    evaluation_config={"accepted_names": ["AWS Certified"]},
+                    evaluation_strategy="requirement_evidence",
+                    evaluation_config={
+                        "requirement": "Bachelor's degree in Computer Science",
+                        "kind": kind,
+                    },
                 )
             ]
         }
     )
-    config = parsed.criteria[0].evaluation_config
-    assert isinstance(config, CredentialConfig)
-    assert config.accepted_names == ["AWS Certified"]
+    cfg = parsed.criteria[0].evaluation_config
+    assert isinstance(cfg, RequirementEvidenceConfig)
+    assert cfg.kind == kind
+
+
+def test_parse_stored_criteria_translates_all_legacy_nine_strategies():
+    legacy = [
+        {
+            "id": str(uuid.uuid4()),
+            "name": "SQL",
+            "priority": "mandatory",
+            "weight": 10,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {"skill": "SQL"},
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Python context",
+            "priority": "mandatory",
+            "weight": 15,
+            "evaluation_strategy": "skill_context",
+            "evaluation_config": {"skill": "Python", "evidence_terms": [["production"]]},
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Backend APIs",
+            "priority": "mandatory",
+            "weight": 15,
+            "evaluation_strategy": "work_evidence",
+            "evaluation_config": {"requirement": "Built backend APIs"},
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "CS Degree",
+            "priority": "mandatory",
+            "weight": 10,
+            "evaluation_strategy": "qualification",
+            "evaluation_config": {"accepted_names": ["Computer Science"]},
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "AWS Cert",
+            "priority": "preferred",
+            "weight": 10,
+            "evaluation_strategy": "certification",
+            "evaluation_config": {"accepted_names": ["AWS Certified"]},
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Total exp",
+            "priority": "preferred",
+            "weight": 10,
+            "evaluation_strategy": "total_work_experience",
+            "evaluation_config": {
+                "minimum_months": 24,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+            },
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Role exp",
+            "priority": "preferred",
+            "weight": 10,
+            "evaluation_strategy": "role_relevant_experience",
+            "evaluation_config": {
+                "minimum_months": 24,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+                "accepted_roles": ["Backend Engineer"],
+            },
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Industry exp",
+            "priority": "preferred",
+            "weight": 10,
+            "evaluation_strategy": "industry_specific_experience",
+            "evaluation_config": {
+                "minimum_months": 12,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+                "accepted_industries": ["FinTech"],
+            },
+        },
+        {
+            "id": str(uuid.uuid4()),
+            "name": "Skill exp",
+            "priority": "preferred",
+            "weight": 10,
+            "evaluation_strategy": "skill_specific_experience",
+            "evaluation_config": {
+                "minimum_months": 12,
+                "accepted_work_types": ["full_time"],
+                "duration_policy_version": "calendar_month_union_v1",
+                "skill": "Python",
+            },
+        },
+    ]
+    translated = parse_stored_criteria(legacy)
+    assert [c.evaluation_strategy for c in translated] == [
+        "skill_presence",
+        "requirement_evidence",
+        "requirement_evidence",
+        "requirement_evidence",
+        "requirement_evidence",
+        "experience_duration",
+        "experience_duration",
+        "experience_duration",
+        "experience_duration",
+    ]
+    assert translated[1].evaluation_config.kind == "work"  # type: ignore[union-attr]
+    assert translated[3].evaluation_config.kind == "credential"  # type: ignore[union-attr]
+    assert translated[4].evaluation_config.kind == "credential"  # type: ignore[union-attr]
+    assert translated[5].evaluation_config.scope_description == ""  # type: ignore[union-attr]
+    assert "Backend Engineer" in translated[6].evaluation_config.scope_description  # type: ignore[union-attr]
+    assert "FinTech" in translated[7].evaluation_config.scope_description  # type: ignore[union-attr]
+    assert "Python" in translated[8].evaluation_config.scope_description  # type: ignore[union-attr]
 
 
 def test_config_rejects_extra_fields():

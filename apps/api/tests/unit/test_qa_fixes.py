@@ -20,11 +20,20 @@ from app.modules.documents.schema import ClaimContext, EvidenceSpan
 from app.modules.documents.schemas import SourceBlockDTO
 from app.modules.evaluation.ranking import RankingInputs
 from app.modules.evaluation.ranking_scoring import evaluate_cv
-from app.modules.evaluation.work_evidence import assess_work_evidence, search_work_evidence
+from app.modules.evaluation.work_evidence import (
+    SourceLocation,
+    WorkEvidenceResult,
+    assess_work_evidence,
+    search_work_evidence,
+)
 from app.modules.settings.schemas import ConfigWrite
 from app.modules.settings.schemas import TestWrite as ProviderTestWrite
 from app.modules.settings.service import probe_llm
-from app.modules.vacancies.criteria import CriterionSet, WorkEvidenceConfig, WorkEvidenceCriterion
+from app.modules.vacancies.criteria import (
+    RequirementEvidenceConfig,
+    RequirementEvidenceCriterion,
+    parse_stored_criteria,
+)
 
 
 class _StubLLM:
@@ -37,6 +46,14 @@ class _StubLLM:
             provenance=Provenance("openrouter", "https://openrouter.ai/api/v1", "test", "1", request.prompt_revision),
             usage={},
         )
+
+
+def _decision(blocks, anchor, quote, state="demonstrated"):
+    start = blocks[anchor].index(quote)
+    return WorkEvidenceResult(
+        state=state,
+        source=SourceLocation(block_id=anchor, start=start, end=start + len(quote)),
+    )
 
 
 def test_th01_ranking_inputs_separates_provider_failures_from_file_failures() -> None:
@@ -144,16 +161,14 @@ def test_th02_unrelated_citations_rejected_and_duplicates_collapsed() -> None:
     assert valid_alias is True and reason is None
 
     # Ranking never awards points on an unrelated citation even if scoreable=True
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
+    criteria = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "Python",
             "priority": "mandatory",
             "weight": 100,
             "evaluation_strategy": "skill_presence",
             "evaluation_config": {"skill": "Python"},
-        }]
-    }).criteria
+        }])
     forced_unrelated = ReviewedAttributeRead(
         id=uuid4(),
         kind="skill",
@@ -236,8 +251,7 @@ def test_th03_aria_dated_python_and_contextual_sql_earn_full_points() -> None:
     sql_attr = next(a for a in profile.attributes if a.kind == "skill" and a.facts.name == "SQL")
     assert sql_attr.claim_context.claim_type == "contextual_evidence"
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [
+    criteria = parse_stored_criteria([
             {
                 "id": str(uuid4()),
                 "name": "Applied Python duration",
@@ -263,15 +277,19 @@ def test_th03_aria_dated_python_and_contextual_sql_earn_full_points() -> None:
                     "evidence_terms": [["query optimization", "query tuning"], ["production"]],
                 },
             },
-        ]
-    }).criteria
+        ])
 
     reviewed = [
         ReviewedAttributeRead.from_model({"id": uuid4(), **attr.model_dump()})
         for attr in profile.attributes
     ]
+    sources = {"pdf:p1:b1": p1, "pdf:p2:b1": p2}
     breakdown, gaps, total = evaluate_cv(
-        criteria, reviewed, {"pdf:p1:b1": p1, "pdf:p2:b1": p2}, date(2026, 11, 27)
+        criteria, reviewed, sources, date(2026, 11, 27),
+        work_evidence={str(criteria[1].id): _decision(sources, "pdf:p1:b1", sql_line)},
+        experience_scopes={
+            str(criteria[0].id): {str(attr.id): "include" for attr in reviewed if attr.kind == "employment"}
+        },
     )
     assert total == Decimal(100)
     assert gaps == []
@@ -350,8 +368,7 @@ def test_th03_team_and_negated_skills_in_employment_earn_zero_duration_and_conte
     emp = next(a for a in profile.attributes if a.kind == "employment")
     assert emp.facts.skills == []
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [
+    criteria = parse_stored_criteria([
             {
                 "id": str(uuid4()),
                 "name": "Applied Python duration",
@@ -376,8 +393,7 @@ def test_th03_team_and_negated_skills_in_employment_earn_zero_duration_and_conte
                     "evidence_terms": [["ETL", "pipelines"]],
                 },
             },
-        ]
-    }).criteria
+        ])
 
     # Also verify direct evaluation of an employment attribute with negated/team Python citations
     # inside an otherwise individual employment record awards 0 points for duration and context.
@@ -395,7 +411,14 @@ def test_th03_team_and_negated_skills_in_employment_earn_zero_duration_and_conte
         claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
         scoreable=True,
     )
-    breakdown, gaps, total = evaluate_cv(criteria, [emp_only], {"b1": block_text}, date(2026, 11, 27))
+    sources = {"b1": block_text}
+    breakdown, gaps, total = evaluate_cv(
+        criteria, [emp_only], sources, date(2026, 11, 27),
+        work_evidence={str(criteria[1].id): _decision(
+            sources, "b1", "My team used Python for ETL pipelines.", "related"
+        )},
+        experience_scopes={str(criteria[0].id): {str(emp_only.id): "unresolved"}},
+    )
     assert total is None
     assert [b["earned_points"] for b in breakdown] == [0, 0]
     assert set(gaps) == {"Applied Python duration", "Python ETL context"}
@@ -416,16 +439,14 @@ def test_th04_repeated_short_citations_recover_qualified_cv_without_guessing_or_
     )
     assert (ambiguous.start, ambiguous.end) == (75, 80)
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
+    criteria = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "SQL presence",
             "priority": "mandatory",
             "weight": 100,
             "evaluation_strategy": "skill_presence",
             "evaluation_config": {"skill": "SQL"},
-        }]
-    }).criteria
+        }])
 
     # 1. Repeated-token fixture with invalid offsets recovers via exact verified source passages
     repeated_attr = ReviewedAttributeRead(
@@ -545,46 +566,6 @@ def test_th09_hosted_consent_errors_name_destination_and_control() -> None:
     assert local.hosted is False
 
 
-def test_th10_unknown_alternatives_preserve_verified_denial_citation() -> None:
-    denial = "I have never performed SQL query optimization."
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
-            "id": str(uuid4()),
-            "name": "SQL query optimization",
-            "priority": "mandatory",
-            "weight": 100,
-            "evaluation_strategy": "skill_context",
-            "evaluation_config": {
-                "skill": "SQL",
-                "alternative_skills": ["PostgreSQL", "MySQL"],
-                "evidence_terms": [["query optimization"], ["production"]],
-            },
-        }]
-    }).criteria
-    attrs = [
-        ReviewedAttributeRead(
-            id=uuid4(),
-            kind="skill",
-            facts={"name": "SQL"},
-            evidence=[EvidenceSpan(block_id="docx:p5", start=0, end=len(denial), excerpt=denial)],
-            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=True),
-            confirmed=True,
-            scoreable=True,
-        )
-    ]
-    breakdown, gaps, total = evaluate_cv(criteria, attrs, {"docx:p5": denial}, date(2026, 11, 27))
-    assert total is None
-    assert gaps == ["SQL query optimization"]
-    row = breakdown[0]
-    assert row["state"] == "not_demonstrated"
-    assert row["earned_points"] == 0
-    assert row["citations"][0]["excerpt"] == denial
-    assert row["facts"]["contradicted_skills"] == ["SQL"]
-    assert row["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
-    assert "SQL" in row["reason"]
-    assert "PostgreSQL" in row["reason"] and "MySQL" in row["reason"]
-
-
 def test_th11_mateo_team_work_passage_surfaces_as_related_with_zero_points() -> None:
     mateo_blocks = {
         "docx:p1": "MATEO RIVERS",
@@ -596,13 +577,13 @@ def test_th11_mateo_team_work_passage_surfaces_as_related_with_zero_points() -> 
         "docx:p7": "Bachelor of Arts in History, Cedar College, 2020",
         "docx:p8": "No AWS certifications.",
     }
-    criterion = WorkEvidenceCriterion(
+    criterion = RequirementEvidenceCriterion(
         id=uuid4(),
         name="Built production data APIs",
         priority="preferred",
         weight=20,
-        evaluation_strategy="work_evidence",
-        evaluation_config=WorkEvidenceConfig(requirement="Built and maintained production data APIs"),
+        evaluation_strategy="requirement_evidence",
+        evaluation_config=RequirementEvidenceConfig(requirement="Built and maintained production data APIs"),
     )
 
     class _Emb:
@@ -629,29 +610,12 @@ def test_th11_mateo_team_work_passage_surfaces_as_related_with_zero_points() -> 
             })
             return StructuredResult(val, Provenance("test", "local", "m", "1", "test"), {})
 
-    class _LLMNoEvidence:
-        def generate_structured_output(self, request: LLMRequest, schema: type[Any]) -> StructuredResult:
-            reqs = json.loads(request.blocks[0].text)
-            cid = reqs[0]["criterion_id"]
-            val = schema.model_validate({
-                "decisions": [{
-                    "criterion_id": cid,
-                    "state": "no_evidence",
-                    "passage_id": "",
-                    "quote": "",
-                    "action": "",
-                    "object": "",
-                }]
-            })
-            return StructuredResult(val, Provenance("test", "local", "m", "1", "test"), {})
-
-    for llm in (_LLMMisclassifiedTeam(), _LLMNoEvidence()):
-        res = search_work_evidence([criterion], mateo_blocks, _Emb(), llm, 2)
-        outcome, citations = assess_work_evidence(res[str(criterion.id)], mateo_blocks)
-        assert outcome.state == "needs_review"
-        assert outcome.points is None
-        assert outcome.reasons == ("work_evidence_related",)
-        assert citations and "My team maintained a production data API" in citations[0].excerpt
+    res = search_work_evidence([criterion], mateo_blocks, _Emb(), _LLMMisclassifiedTeam(), 2)
+    outcome, citations = assess_work_evidence(res[str(criterion.id)], mateo_blocks)
+    assert outcome.state == "needs_review"
+    assert outcome.points is None
+    assert outcome.reasons == ("work_evidence_related",)
+    assert citations and "My team maintained a production data API" in citations[0].excerpt
 
     # Individual ownership example (Aria) still earns full points
     aria_blocks = {"pdf:p1:b1": "I built and maintained production data APIs for account reconciliation."}
@@ -681,8 +645,7 @@ def test_th11_mateo_team_work_passage_surfaces_as_related_with_zero_points() -> 
 
 
 def _nine_criteria() -> list[Any]:
-    return CriterionSet.model_validate({
-        "criteria": [
+    return parse_stored_criteria([
             {
                 "id": str(uuid4()),
                 "name": "Applied Python duration",
@@ -778,8 +741,7 @@ def _nine_criteria() -> list[Any]:
                 "evaluation_strategy": "skill_presence",
                 "evaluation_config": {"skill": "Kubernetes"},
             },
-        ]
-    }).criteria
+        ])
 
 
 class _SequenceLLM:
@@ -799,7 +761,6 @@ class _SequenceLLM:
 
 def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span() -> None:
     from app.modules.documents.evidence import ungrounded_fact_fields
-    from app.modules.evaluation.work_evidence import SourceLocation, WorkEvidenceResult
 
     aria_p1 = (
         "ARIA BENNETT\n"
@@ -951,21 +912,25 @@ def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span(
     assert all(a.scoreable for a in profile1.attributes)
 
     criteria = _nine_criteria()
-    we_crit = next(c for c in criteria if c.evaluation_strategy == "work_evidence")
     api_line = "I built and maintained production data APIs for account reconciliation."
     aria_we = {
-        str(we_crit.id): WorkEvidenceResult(
-            state="demonstrated",
-            source=SourceLocation(
-                block_id="pdf:p1:b1",
-                start=aria_p1.index(api_line),
-                end=aria_p1.index(api_line) + len(api_line),
-            ),
+        str(criteria[index].id): _decision(aria_block_map, anchor, quote)
+        for index, anchor, quote in (
+            (1, "pdf:p1:b1", sql_line), (2, "pdf:p2:b1", deg_line),
+            (3, "pdf:p2:b1", cert_line), (4, "pdf:p1:b1", api_line),
         )
     }
 
+    def employment_matches(reviewed):
+        return {
+            str(criteria[index].id): {
+                str(attr.id): "include" for attr in reviewed if attr.kind == "employment"
+            }
+            for index in (0, 6, 7)
+        }
+
     reviewed1 = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile1.attributes]
-    bd1, gaps1, total1 = evaluate_cv(criteria, reviewed1, aria_block_map, date(2026, 11, 28), aria_we)
+    bd1, gaps1, total1 = evaluate_cv(criteria, reviewed1, aria_block_map, date(2026, 11, 28), aria_we, employment_matches(reviewed1))
     assert total1 == Decimal(100)
     assert gaps1 == []
     assert [row["earned_points"] for row in bd1] == [20, 25, 10, 10, 15, 5, 5, 5, 5]
@@ -1001,7 +966,7 @@ def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span(
     profile2 = extract_profile(aria_blocks, llm2)
     assert len(llm2.calls) == 1
     reviewed2 = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile2.attributes]
-    bd2, gaps2, total2 = evaluate_cv(criteria, reviewed2, aria_block_map, date(2026, 11, 28), aria_we)
+    bd2, gaps2, total2 = evaluate_cv(criteria, reviewed2, aria_block_map, date(2026, 11, 28), aria_we, employment_matches(reviewed2))
     assert total2 == Decimal(100)
     assert gaps2 == []
     assert [row["earned_points"] for row in bd2] == [20, 25, 10, 10, 15, 5, 5, 5, 5]
@@ -1075,19 +1040,15 @@ def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span(
     assert all(oscar_p1[s.start:s.end] == s.excerpt for s in oscar_emp.evidence)
     assert "Python" in oscar_emp.facts.skills
 
+    oscar_sources = {"pdf:p1:b1": oscar_p1}
     oscar_we = {
-        str(we_crit.id): WorkEvidenceResult(
-            state="demonstrated",
-            source=SourceLocation(
-                block_id="pdf:p1:b1",
-                start=oscar_p1.index(oscar_api_line),
-                end=oscar_p1.index(oscar_api_line) + len(oscar_api_line),
-            ),
-        )
+        str(criteria[index].id): _decision(oscar_sources, "pdf:p1:b1", quote)
+        for index, quote in ((1, oscar_py_line), (2, oscar_deg_line), (4, oscar_api_line))
     }
     oscar_reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in oscar_profile.attributes]
     oscar_bd, oscar_gaps, oscar_total = evaluate_cv(
-        criteria, oscar_reviewed, {"pdf:p1:b1": oscar_p1}, date(2026, 11, 28), oscar_we
+        criteria, oscar_reviewed, oscar_sources, date(2026, 11, 28), oscar_we,
+        employment_matches(oscar_reviewed)
     )
     assert oscar_total == Decimal(85)
     assert oscar_gaps == []
@@ -1114,6 +1075,7 @@ def test_th_l01_aria_imperfect_and_complete_shapes_and_oscar_noncontiguous_span(
         [short_emp],
         {"b1": "I used Python for reporting."},
         date(2026, 11, 28),
+        experience_scopes={str(criteria[0].id): {str(short_emp.id): "include"}},
     )
     assert short_total is None
     assert short_bd[0]["earned_points"] == 0
@@ -1181,8 +1143,7 @@ def test_th_l01_two_adjacent_jobs_keep_distinct_dates_and_skills() -> None:
     assert emps[0].facts.skills == ["SQL"]
     assert emps[1].facts.skills == ["Python"]
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
+    criteria = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "Full-time Python",
             "priority": "mandatory",
@@ -1194,26 +1155,29 @@ def test_th_l01_two_adjacent_jobs_keep_distinct_dates_and_skills() -> None:
                 "accepted_work_types": ["full_time"],
                 "duration_policy_version": "calendar_month_union_v1",
             },
-        }]
-    }).criteria
+        }])
     reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile.attributes]
-    bd, gaps, total = evaluate_cv(criteria, reviewed, {"b1": cv_text}, date(2026, 11, 28))
+    bd, gaps, total = evaluate_cv(
+        criteria, reviewed, {"b1": cv_text}, date(2026, 11, 28),
+        experience_scopes={str(criteria[0].id): {
+            str(attr.id): "include" if "Python" in attr.facts.get("skills", []) else "exclude"
+            for attr in reviewed if attr.kind == "employment"
+        }},
+    )
     assert total is None
     assert bd[0]["earned_points"] == 0
     assert gaps == ["Full-time Python"]
 
 
 def test_th_r01_clause_actor_attribution_controls_and_stored_profiles() -> None:
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
+    criteria = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "Python in production",
             "priority": "mandatory",
             "weight": 100,
             "evaluation_strategy": "skill_context",
             "evaluation_config": {"skill": "Python", "evidence_terms": [["production"]]},
-        }]
-    }).criteria
+        }])
 
     personal_sent = "I used Python to automate production reconciliation."
     colleague_sent = "I built dashboards, while a colleague used Python to automate production reconciliation."
@@ -1236,7 +1200,13 @@ def test_th_r01_clause_actor_attribution_controls_and_stored_profiles() -> None:
         )
         assert profile.attributes[0].claim_context.claim_type == expected_claim
         reviewed = [ReviewedAttributeRead.from_model({"id": uuid4(), **a.model_dump()}) for a in profile.attributes]
-        bd, gaps, total = evaluate_cv(criteria, reviewed, {"docx:p2": sent}, date(2026, 11, 28))
+        sources = {"docx:p2": sent}
+        bd, gaps, total = evaluate_cv(
+            criteria, reviewed, sources, date(2026, 11, 28),
+            work_evidence={str(criteria[0].id): _decision(
+                sources, "docx:p2", sent, "demonstrated" if expected_points else "related"
+            )},
+        )
         assert bd[0]["earned_points"] == expected_points
         if expected_points == 100:
             assert total == Decimal(100)
@@ -1245,105 +1215,19 @@ def test_th_r01_clause_actor_attribution_controls_and_stored_profiles() -> None:
             assert total is None
             assert gaps == ["Python in production"]
 
-    # 2. Already-extracted/stored profile with claim_type="contextual_evidence", responsibility="individual"
-    stored_colleague = ReviewedAttributeRead(
-        id=uuid4(),
-        kind="skill",
-        facts={"name": "Python"},
-        evidence=[EvidenceSpan(block_id="docx:p2", start=0, end=len(colleague_sent), excerpt=colleague_sent)],
-        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
-        scoreable=True,
-    )
-    bd_stored, gaps_stored, total_stored = evaluate_cv(
-        criteria, [stored_colleague], {"docx:p2": colleague_sent}, date(2026, 11, 28)
-    )
-    assert total_stored is None
-    assert bd_stored[0]["earned_points"] == 0
-    assert bd_stored[0]["reason_code"] == "ambiguous_responsibility"
-    assert gaps_stored == ["Python in production"]
-
-    # 3. Third-party, team, skills-list, denial vs individual-within-team clauses
-    for rejected in (
-        "I built dashboards and my teammate wrote Python scripts for production.",
-        "I worked with a colleague who used Python in production.",
-        "Python was used by a colleague in production.",
-        "My team used Python in production.",
-        "We used Python in production.",
-        "Skills: Python, production.",
-        "I never used Python in production.",
-    ):
-        attr = ReviewedAttributeRead(
-            id=uuid4(),
-            kind="skill",
-            facts={"name": "Python"},
-            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(rejected), excerpt=rejected)],
-            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
-            scoreable=True,
-        )
-        bd_r, _, _ = evaluate_cv(criteria, [attr], {"b1": rejected}, date(2026, 11, 28))
-        assert bd_r[0]["earned_points"] == 0, f"Expected 0 for: {rejected}"
-
-    for accepted in (
-        "Our team maintained the platform, and I used Python to automate production reconciliation.",
-        "Working with my team, I used Python in production.",
-        "My team built dashboards; I personally wrote Python scripts to automate production reconciliation.",
-    ):
-        attr = ReviewedAttributeRead(
-            id=uuid4(),
-            kind="skill",
-            facts={"name": "Python"},
-            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(accepted), excerpt=accepted)],
-            claim_context=ClaimContext(claim_type="self_reported_claim", responsibility="individual"),
-            scoreable=True,
-        )
-        bd_a, _, tot_a = evaluate_cv(criteria, [attr], {"b1": accepted}, date(2026, 11, 28))
-        assert bd_a[0]["earned_points"] == 100, f"Expected 100 for: {accepted}"
-        assert tot_a == Decimal(100)
-
-
-def test_th_l02_preserves_context_specific_denials_and_alternatives_with_inventory() -> None:
+def test_th_l02_context_specific_denials_do_not_contradict_skill_inventory() -> None:
     inv_line = "Skills inventory: Python, SQL, spreadsheets."
     denial_line = "I have never performed SQL query optimization."
     blocks = {"docx:p4": inv_line, "docx:p5": denial_line}
 
-    sql_context_with_alts = CriterionSet.model_validate({
-        "criteria": [{
-            "id": str(uuid4()),
-            "name": "SQL query optimization",
-            "priority": "mandatory",
-            "weight": 100,
-            "evaluation_strategy": "skill_context",
-            "evaluation_config": {
-                "skill": "SQL",
-                "alternative_skills": ["PostgreSQL", "MySQL"],
-                "evidence_terms": [["query optimization", "query tuning"], ["production"]],
-            },
-        }]
-    }).criteria
-    sql_context_no_alts = CriterionSet.model_validate({
-        "criteria": [{
-            "id": str(uuid4()),
-            "name": "SQL query optimization",
-            "priority": "mandatory",
-            "weight": 100,
-            "evaluation_strategy": "skill_context",
-            "evaluation_config": {
-                "skill": "SQL",
-                "alternative_skills": [],
-                "evidence_terms": [["query optimization", "query tuning"], ["production"]],
-            },
-        }]
-    }).criteria
-    sql_presence = CriterionSet.model_validate({
-        "criteria": [{
+    sql_presence = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "SQL familiarity",
             "priority": "mandatory",
             "weight": 100,
             "evaluation_strategy": "skill_presence",
             "evaluation_config": {"skill": "SQL"},
-        }]
-    }).criteria
+        }])
 
     inventory_attr = ReviewedAttributeRead(
         id=uuid4(),
@@ -1365,24 +1249,6 @@ def test_th_l02_preserves_context_specific_denials_and_alternatives_with_invento
         )
         attrs = [inventory_attr, denial_attr]
 
-        # 1. With alternatives -> 0 points, unresolved overall, denial linked, PostgreSQL/MySQL unresolved
-        bd_alts, gaps_alts, total_alts = evaluate_cv(sql_context_with_alts, attrs, blocks, date(2026, 11, 28))
-        assert total_alts is None
-        assert gaps_alts == ["SQL query optimization"]
-        assert bd_alts[0]["earned_points"] == 0
-        assert bd_alts[0]["state"] == "not_demonstrated"
-        assert [c["excerpt"] for c in bd_alts[0]["citations"]] == [denial_line]
-        assert bd_alts[0]["citations"][0]["block_id"] == "docx:p5"
-        assert bd_alts[0]["facts"]["contradicted_skills"] == ["SQL"]
-        assert bd_alts[0]["facts"]["unresolved_alternatives"] == ["PostgreSQL", "MySQL"]
-
-        # 2. Without alternatives -> verified contextual contradiction
-        bd_no_alts, _, total_no_alts = evaluate_cv(sql_context_no_alts, attrs, blocks, date(2026, 11, 28))
-        assert total_no_alts == Decimal(0)
-        assert bd_no_alts[0]["state"] == "contradicted"
-        assert bd_no_alts[0]["reason_code"] == "explicit_contrary"
-        assert bd_no_alts[0]["citations"][0]["excerpt"] == denial_line
-
         # 3. Separate SQL presence check still accepts the skills-list entry
         bd_pres, gaps_pres, total_pres = evaluate_cv(sql_presence, attrs, blocks, date(2026, 11, 28))
         assert total_pres == Decimal(100)
@@ -1390,40 +1256,6 @@ def test_th_l02_preserves_context_specific_denials_and_alternatives_with_invento
         assert bd_pres[0]["state"] == "supported"
         assert bd_pres[0]["citations"][0]["excerpt"] == inv_line
 
-        # 4. Verified PostgreSQL passage satisfying both context groups earns full points
-        pg_line = "I performed PostgreSQL query optimization for production reconciliation jobs."
-        pg_attr = ReviewedAttributeRead(
-            id=uuid4(),
-            kind="skill",
-            facts={"name": "PostgreSQL"},
-            evidence=[EvidenceSpan(block_id="docx:p6", start=0, end=len(pg_line), excerpt=pg_line)],
-            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
-            scoreable=True,
-        )
-        bd_pg, gaps_pg, total_pg = evaluate_cv(
-            sql_context_with_alts, [*attrs, pg_attr], {**blocks, "docx:p6": pg_line}, date(2026, 11, 28)
-        )
-        assert total_pg == Decimal(100)
-        assert gaps_pg == []
-        assert bd_pg[0]["earned_points"] == 100
-        assert bd_pg[0]["citations"][0]["excerpt"] == pg_line
-
-        # 5. Conflicting claims about the same use preserve conflicting-evidence handling
-        pos_sql = "I performed SQL query optimization in production."
-        pos_attr = ReviewedAttributeRead(
-            id=uuid4(),
-            kind="skill",
-            facts={"name": "SQL"},
-            evidence=[EvidenceSpan(block_id="docx:p7", start=0, end=len(pos_sql), excerpt=pos_sql)],
-            claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual", negated=False),
-            scoreable=True,
-        )
-        bd_conf, _, total_conf = evaluate_cv(
-            sql_context_no_alts, [*attrs, pos_attr], {**blocks, "docx:p7": pos_sql}, date(2026, 11, 28)
-        )
-        assert total_conf is None
-        assert bd_conf[0]["state"] == "conflicting_evidence"
-        assert bd_conf[0]["reason_code"] == "conflicting_claims"
 
 
 def test_th_r01_work_evidence_downgrades_colleague_clause_even_when_llm_says_demonstrated() -> None:
@@ -1432,13 +1264,13 @@ def test_th_r01_work_evidence_downgrades_colleague_clause_even_when_llm_says_dem
     colleague_blocks = {
         "docx:p2": "I built dashboards, while a colleague built production data APIs."
     }
-    criterion = WorkEvidenceCriterion(
+    criterion = RequirementEvidenceCriterion(
         id=uuid4(),
         name="Built production data APIs",
         priority="mandatory",
         weight=100,
-        evaluation_strategy="work_evidence",
-        evaluation_config=WorkEvidenceConfig(requirement="Built and maintained production data APIs"),
+        evaluation_strategy="requirement_evidence",
+        evaluation_config=RequirementEvidenceConfig(requirement="Built and maintained production data APIs"),
     )
 
     class _Emb:
@@ -1494,35 +1326,20 @@ def test_th_l02_general_denials_with_trailing_words_remain_contradicted(denial_t
     )
     assert is_context_specific_denial("SQL", attr) is False
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [
+    criteria = parse_stored_criteria([
             {
                 "id": str(uuid4()),
                 "name": "SQL presence",
                 "priority": "mandatory",
-                "weight": 50,
+                "weight": 100,
                 "evaluation_strategy": "skill_presence",
                 "evaluation_config": {"skill": "SQL"},
             },
-            {
-                "id": str(uuid4()),
-                "name": "SQL duration",
-                "priority": "mandatory",
-                "weight": 50,
-                "evaluation_strategy": "skill_specific_experience",
-                "evaluation_config": {
-                    "skill": "SQL",
-                    "minimum_months": 12,
-                    "accepted_work_types": ["full_time"],
-                    "duration_policy_version": "calendar_month_union_v1",
-                },
-            },
-        ]
-    }).criteria
+        ])
 
     bd, _, total = evaluate_cv(criteria, [attr], {"b1": denial_text}, date(2026, 11, 28))
     assert total == Decimal(0)
-    assert [row["state"] for row in bd] == ["contradicted", "contradicted"]
+    assert [row["state"] for row in bd] == ["contradicted"]
 
 
 @pytest.mark.parametrize("denial_name", ["SQL", "SQL query optimization"])
@@ -1533,16 +1350,14 @@ def test_th_l02_context_specific_denial_does_not_conflict_with_unrelated_skill_c
     denial_text = "I have never performed SQL query optimization."
     blocks = {"b1": reporting_text, "b2": denial_text}
 
-    criteria = CriterionSet.model_validate({
-        "criteria": [{
+    criteria = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "SQL reporting",
             "priority": "mandatory",
             "weight": 100,
             "evaluation_strategy": "skill_context",
             "evaluation_config": {"skill": "SQL", "evidence_terms": [["reporting"]]},
-        }]
-    }).criteria
+        }])
 
     attrs = [
         ReviewedAttributeRead(
@@ -1563,7 +1378,10 @@ def test_th_l02_context_specific_denial_does_not_conflict_with_unrelated_skill_c
         ),
     ]
 
-    bd, gaps, total = evaluate_cv(criteria, attrs, blocks, date(2026, 11, 28))
+    bd, gaps, total = evaluate_cv(
+        criteria, attrs, blocks, date(2026, 11, 28),
+        work_evidence={str(criteria[0].id): _decision(blocks, "b1", reporting_text)},
+    )
     assert total == Decimal(100)
     assert gaps == []
     assert bd[0]["state"] == "supported"
@@ -1594,8 +1412,7 @@ def test_th_l01_field_in_source_agreement_between_extraction_gaps_and_ranking_sc
     )
     assert ungrounded_fact_fields(emp) == []
 
-    role_criterion = CriterionSet.model_validate({
-        "criteria": [{
+    role_criterion = parse_stored_criteria([{
             "id": str(uuid4()),
             "name": "Data Engineer role",
             "priority": "mandatory",
@@ -1607,9 +1424,11 @@ def test_th_l01_field_in_source_agreement_between_extraction_gaps_and_ranking_sc
                 "accepted_work_types": ["full_time"],
                 "duration_policy_version": "calendar_month_union_v1",
             },
-        }]
-    }).criteria
-    bd, gaps, total = evaluate_cv(role_criterion, [emp], {"b1": excerpt}, date(2026, 11, 28))
+        }])
+    bd, gaps, total = evaluate_cv(
+        role_criterion, [emp], {"b1": excerpt}, date(2026, 11, 28),
+        experience_scopes={str(role_criterion[0].id): {str(emp.id): "include"}},
+    )
     assert total == Decimal(100)
     assert gaps == []
     assert bd[0]["earned_points"] == 100

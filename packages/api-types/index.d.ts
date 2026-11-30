@@ -870,29 +870,6 @@ export interface components {
             /** Supported Providers */
             supported_providers: string[];
         };
-        /** CertificationCriterion */
-        CertificationCriterion: {
-            evaluation_config: components["schemas"]["CredentialConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "certification";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
-        };
         /** ClaimContext */
         ClaimContext: {
             /**
@@ -928,11 +905,8 @@ export interface components {
              * Format: uuid
              */
             criteria_version_id: string;
-            /**
-             * Embedding Generation Id
-             * Format: uuid
-             */
-            embedding_generation_id: string;
+            /** Embedding Generation Id */
+            embedding_generation_id: string | null;
             /** Rule Version */
             rule_version: string;
             /** Scoring Version */
@@ -1013,15 +987,10 @@ export interface components {
             /** Query Mode */
             query_mode?: string | null;
         };
-        /** CredentialConfig */
-        CredentialConfig: {
-            /** Accepted Names */
-            accepted_names: string[];
-        };
         /** CriteriaDraftWrite */
         CriteriaDraftWrite: {
             /** Criteria */
-            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["WorkEvidenceCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["RequirementEvidenceCriterion"] | components["schemas"]["ExperienceDurationCriterion"])[];
             /** Expected Revision */
             expected_revision: number;
         };
@@ -1035,7 +1004,7 @@ export interface components {
              */
             created_at: string;
             /** Criteria */
-            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["SkillContextCriterion"] | components["schemas"]["WorkEvidenceCriterion"] | components["schemas"]["QualificationCriterion"] | components["schemas"]["CertificationCriterion"] | components["schemas"]["TotalWorkExperienceCriterion"] | components["schemas"]["RoleRelevantExperienceCriterion"] | components["schemas"]["IndustrySpecificExperienceCriterion"] | components["schemas"]["SkillSpecificExperienceCriterion"])[];
+            criteria: (components["schemas"]["SkillPresenceCriterion"] | components["schemas"]["RequirementEvidenceCriterion"] | components["schemas"]["ExperienceDurationCriterion"])[];
             /**
              * Id
              * Format: uuid
@@ -1094,18 +1063,6 @@ export interface components {
              * Format: uuid
              */
             vacancy_id: string;
-        };
-        /** DurationConfig */
-        DurationConfig: {
-            /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
-            /**
-             * Duration Policy Version
-             * @constant
-             */
-            duration_policy_version: "calendar_month_union_v1";
-            /** Minimum Months */
-            minimum_months: number;
         };
         /** DurationResult */
         DurationResult: {
@@ -1209,11 +1166,8 @@ export interface components {
             criteria_version_id: string;
             /** Current */
             current: boolean;
-            /**
-             * Embedding Generation Id
-             * Format: uuid
-             */
-            embedding_generation_id: string;
+            /** Embedding Generation Id */
+            embedding_generation_id: string | null;
             /** Fingerprint */
             fingerprint: string;
             /**
@@ -1243,6 +1197,47 @@ export interface components {
             /** Start */
             start: number;
         };
+        /** ExperienceDurationConfig */
+        ExperienceDurationConfig: {
+            /** Accepted Work Types */
+            accepted_work_types?: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
+            /**
+             * Duration Policy Version
+             * @default calendar_month_union_v1
+             * @constant
+             */
+            duration_policy_version: "calendar_month_union_v1";
+            /** Minimum Months */
+            minimum_months: number;
+            /**
+             * Scope Description
+             * @default
+             */
+            scope_description: string;
+        };
+        /** ExperienceDurationCriterion */
+        ExperienceDurationCriterion: {
+            evaluation_config: components["schemas"]["ExperienceDurationConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "experience_duration";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1262,43 +1257,6 @@ export interface components {
              * @constant
              */
             status: "ok";
-        };
-        /** IndustryConfig */
-        IndustryConfig: {
-            /** Accepted Industries */
-            accepted_industries: string[];
-            /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
-            /**
-             * Duration Policy Version
-             * @constant
-             */
-            duration_policy_version: "calendar_month_union_v1";
-            /** Minimum Months */
-            minimum_months: number;
-        };
-        /** IndustrySpecificExperienceCriterion */
-        IndustrySpecificExperienceCriterion: {
-            evaluation_config: components["schemas"]["IndustryConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "industry_specific_experience";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
         };
         /** JobRead */
         JobRead: {
@@ -1481,12 +1439,12 @@ export interface components {
             /** Clarifications */
             clarifications?: string[];
             /** Evaluation Config */
-            evaluation_config: components["schemas"]["RoleConfig"] | components["schemas"]["IndustryConfig"] | components["schemas"]["ScopedSkillConfig"] | components["schemas"]["DurationConfig"] | components["schemas"]["SkillContextConfig"] | components["schemas"]["SkillConfig"] | components["schemas"]["WorkEvidenceConfig"] | components["schemas"]["CredentialConfig"];
+            evaluation_config: components["schemas"]["SkillConfig"] | components["schemas"]["RequirementEvidenceConfig"] | components["schemas"]["ExperienceDurationConfig"];
             /**
              * Evaluation Strategy
              * @enum {string}
              */
-            evaluation_strategy: "skill_presence" | "skill_context" | "work_evidence" | "qualification" | "certification" | "total_work_experience" | "role_relevant_experience" | "industry_specific_experience" | "skill_specific_experience";
+            evaluation_strategy: "skill_presence" | "requirement_evidence" | "experience_duration";
             /**
              * Id
              * Format: uuid
@@ -1499,29 +1457,6 @@ export interface components {
             source: components["schemas"]["SourceSpan"];
             /** Weight */
             weight?: number | null;
-        };
-        /** QualificationCriterion */
-        QualificationCriterion: {
-            evaluation_config: components["schemas"]["CredentialConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "qualification";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
         };
         /** RankedApplicant */
         RankedApplicant: {
@@ -1688,6 +1623,40 @@ export interface components {
             /** Ordinal */
             ordinal: number;
         };
+        /** RequirementEvidenceConfig */
+        RequirementEvidenceConfig: {
+            /**
+             * Kind
+             * @default work
+             * @enum {string}
+             */
+            kind: "work" | "credential" | "general";
+            /** Requirement */
+            requirement: string;
+        };
+        /** RequirementEvidenceCriterion */
+        RequirementEvidenceCriterion: {
+            evaluation_config: components["schemas"]["RequirementEvidenceConfig"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            evaluation_strategy: "requirement_evidence";
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Priority
+             * @enum {string}
+             */
+            priority: "mandatory" | "preferred" | "optional";
+            /** Weight */
+            weight: number;
+        };
         /** ReviewCreate */
         ReviewCreate: {
             /**
@@ -1792,59 +1761,6 @@ export interface components {
             /** Unscoreable Reason */
             unscoreable_reason?: string | null;
         };
-        /** RoleConfig */
-        RoleConfig: {
-            /** Accepted Roles */
-            accepted_roles: string[];
-            /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
-            /**
-             * Duration Policy Version
-             * @constant
-             */
-            duration_policy_version: "calendar_month_union_v1";
-            /** Minimum Months */
-            minimum_months: number;
-        };
-        /** RoleRelevantExperienceCriterion */
-        RoleRelevantExperienceCriterion: {
-            evaluation_config: components["schemas"]["RoleConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "role_relevant_experience";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
-        };
-        /** ScopedSkillConfig */
-        ScopedSkillConfig: {
-            /** Accepted Work Types */
-            accepted_work_types: ("full_time" | "part_time" | "contract" | "freelance" | "self_employed" | "internship" | "volunteer" | "permanent")[];
-            /** Alternative Skills */
-            alternative_skills?: string[];
-            /**
-             * Duration Policy Version
-             * @constant
-             */
-            duration_policy_version: "calendar_month_union_v1";
-            /** Minimum Months */
-            minimum_months: number;
-            /** Skill */
-            skill: string;
-        };
         /** SettingsRead */
         SettingsRead: {
             /** Active Generation Id */
@@ -1859,38 +1775,6 @@ export interface components {
             /** Skill */
             skill: string;
         };
-        /** SkillContextConfig */
-        SkillContextConfig: {
-            /** Alternative Skills */
-            alternative_skills?: string[];
-            /** Evidence Terms */
-            evidence_terms?: string[][];
-            /** Skill */
-            skill: string;
-        };
-        /** SkillContextCriterion */
-        SkillContextCriterion: {
-            evaluation_config: components["schemas"]["SkillContextConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "skill_context";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
-        };
         /** SkillPresenceCriterion */
         SkillPresenceCriterion: {
             evaluation_config: components["schemas"]["SkillConfig"];
@@ -1899,29 +1783,6 @@ export interface components {
              * @enum {string}
              */
             evaluation_strategy: "skill_presence";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
-        };
-        /** SkillSpecificExperienceCriterion */
-        SkillSpecificExperienceCriterion: {
-            evaluation_config: components["schemas"]["ScopedSkillConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "skill_specific_experience";
             /**
              * Id
              * Format: uuid
@@ -2036,29 +1897,6 @@ export interface components {
             provider: string;
             /** Query Mode */
             query_mode?: string | null;
-        };
-        /** TotalWorkExperienceCriterion */
-        TotalWorkExperienceCriterion: {
-            evaluation_config: components["schemas"]["DurationConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "total_work_experience";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
         };
         /** UploadBatch */
         UploadBatch: {
@@ -2179,34 +2017,6 @@ export interface components {
             msg: string;
             /** Error Type */
             type: string;
-        };
-        /** WorkEvidenceConfig */
-        WorkEvidenceConfig: {
-            /** Requirement */
-            requirement: string;
-        };
-        /** WorkEvidenceCriterion */
-        WorkEvidenceCriterion: {
-            evaluation_config: components["schemas"]["WorkEvidenceConfig"];
-            /**
-             * @description discriminator enum property added by openapi-typescript
-             * @enum {string}
-             */
-            evaluation_strategy: "work_evidence";
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Priority
-             * @enum {string}
-             */
-            priority: "mandatory" | "preferred" | "optional";
-            /** Weight */
-            weight: number;
         };
         /** WorkerHealthRead */
         WorkerHealthRead: {

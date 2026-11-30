@@ -23,6 +23,7 @@ from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersi
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.documents.models import CVUploadBatch, CVUploadReceipt, Document, SourceBlock
 from app.modules.documents.schemas import SourceBlockDTO
+from app.modules.evaluation.duration import Relevance
 from app.modules.evaluation.ranking_models import RankingResult, RankingRun
 from app.modules.evaluation.ranking_schemas import (
     MatchDetail,
@@ -36,9 +37,18 @@ from app.modules.evaluation.ranking_schemas import (
     RejectedUpload,
 )
 from app.modules.evaluation.ranking_scoring import RANKING_VERSION, evaluate_cv
-from app.modules.evaluation.work_evidence import WORK_EVIDENCE_REVISION, WorkEvidenceResult
+from app.modules.evaluation.work_evidence import (
+    EXPERIENCE_SCOPE_REVISION,
+    WORK_EVIDENCE_REVISION,
+    WorkEvidenceResult,
+)
 from app.modules.settings.models import AISetting
-from app.modules.vacancies.criteria import Criterion, CriterionSet, WorkEvidenceCriterion
+from app.modules.vacancies.criteria import (
+    Criterion,
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
+    parse_stored_criteria,
+)
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 
 RANKING_BATCH_SIZE = 32
@@ -184,23 +194,42 @@ def _source_map(blocks: list[SourceBlock]) -> dict[str, str]:
     return {**{b.anchor: b.text for b in blocks}, **{str(b.id): b.text for b in blocks}}
 
 
-def _ranking_configuration(session: Session, vacancy: Vacancy) -> tuple[list[Criterion], AISetting | None, str]:
+def _ranking_configuration(
+    session: Session, vacancy: Vacancy
+) -> tuple[list[Criterion], AISetting | None, str, bool, bool]:
     if vacancy.active_criteria_version_id is None:
-        return [], None, RANKING_VERSION
+        return [], None, RANKING_VERSION, False, False
     version = session.get_one(CriteriaVersion, vacancy.active_criteria_version_id)
-    criteria = CriterionSet.model_validate({"criteria": version.criteria}).criteria
-    if not any(isinstance(c, WorkEvidenceCriterion) and c.weight > 0 for c in criteria):
-        return criteria, None, RANKING_VERSION
+    criteria = parse_stored_criteria(version.criteria)
+    needs_req = any(
+        isinstance(c, RequirementEvidenceCriterion) and c.weight > 0 for c in criteria
+    )
+    needs_scope = any(
+        isinstance(c, ExperienceDurationCriterion)
+        and c.weight > 0
+        and bool(c.evaluation_config.scope_description.strip())
+        for c in criteria
+    )
+    if not (needs_req or needs_scope):
+        return criteria, None, RANKING_VERSION, False, False
     setting = session.get(AISetting, 1)
     revisions = f"{setting.llm_revision}:{setting.embedding_revision}" if setting else "0:0"
-    return criteria, setting, f"{RANKING_VERSION}:{WORK_EVIDENCE_REVISION}:{revisions}"
+    return (
+        criteria,
+        setting,
+        f"{RANKING_VERSION}:{WORK_EVIDENCE_REVISION}:{EXPERIENCE_SCOPE_REVISION}:{revisions}",
+        needs_req,
+        needs_scope,
+    )
 
 
 def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
     criteria_id = vacancy.active_criteria_version_id
     if criteria_id is None:
         return False
-    criteria, setting, scoring_version = _ranking_configuration(session, vacancy)
+    criteria, setting, scoring_version, needs_req, needs_scope = _ranking_configuration(
+        session, vacancy
+    )
     run = _target(session, vacancy, scoring_version)
     if run is None:
         run = RankingRun(
@@ -233,8 +262,15 @@ def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
     ]
     batch = pending[:RANKING_BATCH_SIZE]
     evidence_by_app: dict[UUID, dict[str, WorkEvidenceResult]] = {}
+    scopes_by_app: dict[UUID, dict[str, dict[str, Relevance]]] = {}
     enqueued = False
-    if batch and setting is not None and setting.llm and setting.embedding and setting.active_generation_id:
+    can_retrieve = bool(
+        setting is not None and setting.embedding and setting.active_generation_id
+    )
+    ai_ready = setting is not None and bool(setting.llm) and (
+        needs_scope or (needs_req and can_retrieve)
+    )
+    if batch and ai_ready and setting is not None:
         from app.jobs.handlers.work_evidence import KIND_WORK_EVIDENCE, work_evidence_job_key
 
         keys = [work_evidence_job_key(run.id, i.app_id, i.profile_id) for i in batch if i.profile_id]
@@ -251,7 +287,8 @@ def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
                 try:
                     queue.enqueue(
                         session, kind=KIND_WORK_EVIDENCE, key=key, candidate_id=item.candidate_id,
-                        llm_revision=setting.llm_revision, embedding_revision=setting.embedding_revision,
+                        llm_revision=setting.llm_revision,
+                        embedding_revision=setting.embedding_revision if needs_req and can_retrieve else None,
                         payload={"run_id": str(run.id), "application_id": str(item.app_id),
                                  "profile_id": str(item.profile_id)},
                     )
@@ -266,6 +303,8 @@ def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
                         key: WorkEvidenceResult.model_validate(value)
                         for key, value in job.result.get("evidence", {}).items()
                     }
+                    if "experience_scopes" in job.result:
+                        scopes_by_app[item.app_id] = job.result["experience_scopes"]
                 ready.append(item)
         batch = ready
 
@@ -302,6 +341,7 @@ def _advance(session: Session, vacancy: Vacancy, queue: Queue) -> bool:
                 _source_map(blocks[profile.document_id]),
                 run.as_of_date,
                 evidence_by_app.get(item.app_id),
+                scopes_by_app.get(item.app_id),
             )
             session.add(
                 RankingResult(
@@ -376,7 +416,7 @@ def get_ranking(
     session.execute(text("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"))
     vacancy = _vacancy(session, vacancy_id)
     displayed = _published(session, vacancy)
-    _, _, scoring_version = _ranking_configuration(session, vacancy)
+    _, _, scoring_version, _, _ = _ranking_configuration(session, vacancy)
     target = _target(session, vacancy, scoring_version)
     inputs = [
         RankingInputs(*row)
@@ -580,7 +620,7 @@ def get_match_status(session: Session, vacancy_id: UUID, application_id: UUID) -
         raise AppError("not_found", 404, "Application not found")
     item = RankingInputs(*row)
     displayed = _published(session, vacancy)
-    _, _, scoring_version = _ranking_configuration(session, vacancy)
+    _, _, scoring_version, _, _ = _ranking_configuration(session, vacancy)
     target = _target(session, vacancy, scoring_version)
     eval_row = (
         session.execute(

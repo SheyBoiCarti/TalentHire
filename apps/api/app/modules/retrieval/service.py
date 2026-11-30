@@ -17,29 +17,17 @@ from app.integrations.ai.mock import synthetic_context
 from app.integrations.ai.ports import EmbeddingProvider, ProviderConfig
 from app.modules.candidates.profile_models import ProfileAttribute
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
-from app.modules.evaluation.matching import (
-    canonical_skill,
-    matches_certification,
-    matches_industry,
-    matches_qualification,
-    matches_role,
-    matches_skill,
-)
+from app.modules.evaluation.matching import matches_skill
 from app.modules.retrieval.models import EmbeddingGeneration
 from app.modules.retrieval.search import SearchHit, require_ready, search
 from app.modules.settings.models import AISetting
 from app.modules.settings.schemas import StoredCapability
 from app.modules.settings.secrets import SecretStore
 from app.modules.vacancies.criteria import (
-    CertificationCriterion,
     Criterion,
-    IndustrySpecificExperienceCriterion,
-    QualificationCriterion,
-    RoleRelevantExperienceCriterion,
-    SkillContextCriterion,
+    ExperienceDurationCriterion,
+    RequirementEvidenceCriterion,
     SkillPresenceCriterion,
-    SkillSpecificExperienceCriterion,
-    TotalWorkExperienceCriterion,
 )
 
 
@@ -53,16 +41,12 @@ class RetrievalResult(BaseModel):
 
 
 def _criterion_query_text(criterion: Criterion) -> str:
-    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion, SkillSpecificExperienceCriterion)):
+    if isinstance(criterion, SkillPresenceCriterion):
         return ", ".join(skill for skill in criterion.evaluation_config.skill_options if skill)
-    elif isinstance(criterion, (QualificationCriterion, CertificationCriterion)):
-        return ", ".join(criterion.evaluation_config.accepted_names or [])
-    elif isinstance(criterion, TotalWorkExperienceCriterion):
-        return str(criterion.name)
-    elif isinstance(criterion, RoleRelevantExperienceCriterion):
-        return ", ".join(criterion.evaluation_config.accepted_roles or [])
-    elif isinstance(criterion, IndustrySpecificExperienceCriterion):
-        return ", ".join(criterion.evaluation_config.accepted_industries or [])
+    if isinstance(criterion, RequirementEvidenceCriterion):
+        return str(criterion.evaluation_config.requirement)
+    if isinstance(criterion, ExperienceDurationCriterion):
+        return str(criterion.evaluation_config.scope_description or criterion.name)
     return str(criterion.name)
 
 
@@ -71,49 +55,20 @@ def _match_structured(
 ) -> list[ReviewedAttributeRead]:
     matched: list[ProfileAttribute] = []
 
-    if isinstance(criterion, (SkillPresenceCriterion, SkillContextCriterion)):
+    if isinstance(criterion, SkillPresenceCriterion):
         options = criterion.evaluation_config.skill_options
         for a in attributes:
             if any(matches_skill(skill, a) for skill in options):
                 matched.append(a)
-
-    elif isinstance(criterion, QualificationCriterion):
-        for a in attributes:
-            if matches_qualification(criterion.evaluation_config.accepted_names, a):
-                matched.append(a)
-
-    elif isinstance(criterion, CertificationCriterion):
-        for a in attributes:
-            if matches_certification(criterion.evaluation_config.accepted_names, a):
-                matched.append(a)
-
-    elif isinstance(criterion, TotalWorkExperienceCriterion):
+    elif isinstance(criterion, RequirementEvidenceCriterion):
+        if criterion.evaluation_config.kind == "credential":
+            for a in attributes:
+                if a.kind in ("education", "certification"):
+                    matched.append(a)
+    elif isinstance(criterion, ExperienceDurationCriterion):
         for a in attributes:
             if a.kind == "employment":
                 matched.append(a)
-
-    elif isinstance(criterion, RoleRelevantExperienceCriterion):
-        for a in attributes:
-            if matches_role(criterion.evaluation_config.accepted_roles, a):
-                matched.append(a)
-
-    elif isinstance(criterion, IndustrySpecificExperienceCriterion):
-        for a in attributes:
-            if matches_industry(criterion.evaluation_config.accepted_industries, a):
-                matched.append(a)
-
-    elif isinstance(criterion, SkillSpecificExperienceCriterion):
-        targets = {canonical_skill(skill) for skill in criterion.evaluation_config.skill_options}
-        for a in attributes:
-            facts = a.facts or {}
-            if a.kind == "employment":
-                skills = facts.get("skills") or []
-                if any(canonical_skill(str(s)) in targets for s in skills if s is not None):
-                    matched.append(a)
-            elif a.kind == "skill":
-                name = facts.get("name") or facts.get("canonical_name") or ""
-                if canonical_skill(str(name)) in targets:
-                    matched.append(a)
 
     return [ReviewedAttributeRead.from_model(a) for a in matched]
 

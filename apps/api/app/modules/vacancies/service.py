@@ -17,7 +17,7 @@ from app.jobs.models import Job
 from app.modules.applications.invalidation import invalidate_applications
 from app.modules.applications.models import Application
 from app.modules.evaluation.ranking_models import RankingRun
-from app.modules.vacancies.criteria import Criterion, CriterionSet
+from app.modules.vacancies.criteria import Criterion, CriterionSet, parse_stored_criteria
 from app.modules.vacancies.models import CriteriaVersion, Vacancy
 from app.modules.vacancies.schemas import CriteriaRead, VacancyList, VacancyRead
 from app.modules.vacancies.suggestion_models import SuggestionRun
@@ -39,7 +39,7 @@ def _validated(items: list[Criterion]) -> list[Criterion]:
 
 def _validated_stored(raw: list[dict[str, object]]) -> None:
     try:
-        CriterionSet.model_validate({"criteria": raw})
+        parse_stored_criteria(raw)
     except ValidationError:
         raise INVALID from None
 
@@ -51,7 +51,7 @@ def _criteria_read(version: CriteriaVersion) -> CriteriaRead:
         ordinal=version.ordinal,
         status=cast(Literal["draft", "approved"], version.status),
         revision=version.revision,
-        criteria=CriterionSet.model_validate({"criteria": version.criteria}).criteria if version.criteria else [],
+        criteria=parse_stored_criteria(version.criteria) if version.criteria else [],
         approved_at=version.approved_at,
         created_at=version.created_at,
     )

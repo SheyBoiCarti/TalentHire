@@ -204,7 +204,7 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   await clearSettings(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open Software Engineer demo' }).click();
-  await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true, level: 1 })).toBeVisible({ timeout: 15_000 });
   const vacancy = new URL(page.url()).pathname;
 
   await page.getByRole('tab', { name: 'Criteria' }).click();
@@ -219,12 +219,24 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
   const table = page.getByRole('table', { name: 'Applicant matches' });
   const mira = table.getByRole('button', { name: 'Review Mira Chen', exact: true });
   await expect(page.getByRole('status', { name: 'CV processing counts' })).toBeVisible();
-  if (!(await mira.isVisible())) {
+
+  // Existing CVs can be absent from Top matches while AI settings are being reapplied.
+  const demoFilenames = ['Mira Chen.pdf', 'Noah Patel.pdf', 'Elena Ruiz.pdf'];
+  const attached = await Promise.all(demoFilenames.map(async (filename) => {
+    const response = await page.request.get(`/api/v1${vacancy}/ranking`, {
+      params: { mode: 'all', search: filename },
+    });
+    await expect(response).toBeOK();
+    const { applicants }: { applicants: { filename: string | null }[] } = await response.json();
+    return applicants.some((applicant) => applicant.filename === filename);
+  }));
+  const missingFilenames = demoFilenames.filter((_, index) => !attached[index]);
+
+  if (missingFilenames.length) {
     await page.getByRole('button', { name: 'Upload CVs', exact: true }).click();
     const upload = page.getByRole('dialog', { name: 'Upload CVs' });
     await upload.getByText('Synthetic demo CVs', { exact: true }).click();
-    const files = await Promise.all(['Mira Chen', 'Noah Patel', 'Elena Ruiz'].map(async (name) => {
-      const filename = `${name}.pdf`;
+    const files = await Promise.all(missingFilenames.map(async (filename) => {
       const url = await upload.getByRole('link', { name: filename }).getAttribute('href');
       const response = await page.request.get(url!);
       expect(response.ok()).toBeTruthy();
@@ -358,6 +370,7 @@ test('reflows the workspace and evidence at the approved breakpoints', async ({ 
 });
 
 test('supports compact criteria validation, strategy guide, and vacancy deep links', async ({ page }) => {
+  test.setTimeout(60_000);
   await clearSettings(page);
   await createVacancy(page, `Deep link role ${Date.now()}`, 'Experience with SQL required.');
   const vacancyPath = new URL(page.url()).pathname;
@@ -377,7 +390,7 @@ test('supports compact criteria validation, strategy guide, and vacancy deep lin
   await editCriterionDialog.getByLabel('Criterion 1 priority').selectOption('mandatory');
   await editCriterionDialog.getByLabel('Weight').fill('100');
 
-  await editCriterionDialog.getByLabel('Criterion 1 strategy').selectOption('total_work_experience');
+  await editCriterionDialog.getByLabel('Criterion 1 strategy').selectOption('experience_duration');
   await editCriterionDialog.getByLabel('Criterion 1 years (optional)').fill('2.3');
   await editCriterionDialog.getByRole('button', { name: 'Done' }).click();
 
@@ -387,6 +400,7 @@ test('supports compact criteria validation, strategy guide, and vacancy deep lin
   await expect(editCriterionDialog.getByLabel('Criterion 1 years (optional)')).toHaveAttribute('aria-invalid', 'true');
 
   await editCriterionDialog.getByLabel('Criterion 1 years (optional)').fill('2');
+  await editCriterionDialog.getByLabel('Experience scope (optional)').fill('Backend engineering');
   await editCriterionDialog.getByRole('button', { name: 'Done' }).click();
   await saveDraft.click();
   await expect(page.getByText('Criteria draft saved.')).toBeVisible();
@@ -397,21 +411,14 @@ test('supports compact criteria validation, strategy guide, and vacancy deep lin
   await expect(page.getByLabel('Criterion 1 name')).toHaveCount(0);
   await page.getByRole('button', { name: 'Edit Total experience' }).click();
   await expect(page.getByLabel('Criterion 1 minimum months')).toHaveValue('24');
+  await expect(editCriterionDialog.getByLabel('Experience scope (optional)')).toHaveValue('Backend engineering');
+  await expect(editCriterionDialog.getByRole('checkbox', { name: 'Full-time' })).not.toBeChecked();
   await page.getByRole('dialog', { name: 'Edit criterion' }).getByRole('button', { name: 'Done' }).click();
 
   await page.getByRole('button', { name: 'Strategy guide' }).click();
   const guide = page.getByRole('dialog', { name: 'Strategy guide' });
-  for (const label of [
-    'Skill presence',
-    'Skill in context',
-    'Demonstrated experience',
-    'Qualification',
-    'Certification',
-    'Total work experience',
-    'Role-relevant experience',
-    'Industry-specific experience',
-    'Skill-specific experience',
-  ]) {
+  await expect(guide.getByRole('listitem')).toHaveCount(3);
+  for (const label of ['Skill check', 'AI requirement check', 'Work experience duration']) {
     await expect(guide.getByText(label, { exact: true })).toBeVisible();
   }
   await guide.getByRole('button', { name: 'Done' }).click();

@@ -7,31 +7,15 @@ import pytest
 from app.modules.candidates.profile_schemas import ReviewedAttributeRead
 from app.modules.documents.schema import ClaimContext, EvidenceSpan
 from app.modules.evaluation.rules import assess_fact
-from app.modules.evaluation.types import POINTS, RuleResult, result
+from app.modules.evaluation.types import POINTS, result
 from app.modules.vacancies.criteria import (
-    CertificationCriterion,
-    CredentialConfig,
-    QualificationCriterion,
     SkillConfig,
-    SkillContextConfig,
-    SkillContextCriterion,
     SkillPresenceCriterion,
 )
 
 FIXED_CRITERION_ID = UUID("00000000-0000-0000-0000-000000000001")
 FIXED_ATTR_ID_1 = UUID("11111111-1111-1111-1111-111111111111")
 FIXED_ATTR_ID_2 = UUID("22222222-2222-2222-2222-222222222222")
-
-
-def sql_context_criterion() -> SkillContextCriterion:
-    return SkillContextCriterion(
-        id=FIXED_CRITERION_ID,
-        name="SQL proficiency in production",
-        priority="mandatory",
-        weight=100,
-        evaluation_strategy="skill_context",
-        evaluation_config=SkillConfig(skill="SQL"),
-    )
 
 
 def sql_presence_criterion() -> SkillPresenceCriterion:
@@ -42,63 +26,6 @@ def sql_presence_criterion() -> SkillPresenceCriterion:
         weight=100,
         evaluation_strategy="skill_presence",
         evaluation_config=SkillConfig(skill="SQL"),
-    )
-
-
-@pytest.mark.parametrize(
-    ("excerpt", "state", "matched_count"),
-    [
-        ("I wrote Python scripts for Excel spreadsheets.", "needs_review", 1),
-        ("I built REST APIs with Python for a prototype.", "needs_review", 2),
-        ("I built REST APIs with Python, never in production.", "needs_review", 0),
-        ("I built a production REST API with Python.", "supported", 3),
-        ("Skills: Python, production REST API built.", "needs_review", 0),
-        ("I built REST APIs with Python. I used Python in production.", "needs_review", 2),
-    ],
-)
-def test_scoped_skill_context_requires_cited_work_example(
-    excerpt: str, state: str, matched_count: int
-) -> None:
-    criterion = sql_context_criterion().model_copy(update={
-        "name": "Build production REST APIs with Python",
-        "evaluation_config": SkillContextConfig(
-            skill="Python",
-            evidence_terms=[["built", "wrote"], ["REST API", "REST APIs"], ["production"]],
-        ),
-    })
-    attribute = skill("Python").model_copy(update={
-        "evidence": [EvidenceSpan(block_id="cv", start=0, end=len(excerpt), excerpt=excerpt)],
-    })
-    assessed = assess_fact(criterion, [attribute])
-    assert assessed.state == state
-    assert assessed.points == (100 if state == "supported" else None)
-    assert assessed.evidence_ids == (str(attribute.id),)
-    assert len(assessed.facts["matched_evidence_terms"]) == matched_count
-
-
-def cert_criterion(accepted_names: list[str] | None = None) -> CertificationCriterion:
-    return CertificationCriterion(
-        id=FIXED_CRITERION_ID,
-        name="Cloud Certification",
-        priority="mandatory",
-        weight=100,
-        evaluation_strategy="certification",
-        evaluation_config=CredentialConfig(
-            accepted_names=accepted_names or ["AWS Certified Solutions Architect"]
-        ),
-    )
-
-
-def qual_criterion(accepted_names: list[str] | None = None) -> QualificationCriterion:
-    return QualificationCriterion(
-        id=FIXED_CRITERION_ID,
-        name="Relevant Degree",
-        priority="mandatory",
-        weight=100,
-        evaluation_strategy="qualification",
-        evaluation_config=CredentialConfig(
-            accepted_names=accepted_names or ["Computer Science", "Software Engineering"]
-        ),
     )
 
 
@@ -131,48 +58,6 @@ def skill(
         confirmed=confirmed,
         scoreable=scoreable,
     )
-
-
-def credential(
-    name: str,
-    kind: str = "certification",
-    confirmed: bool = True,
-    scoreable: bool = True,
-    attr_id: UUID = FIXED_ATTR_ID_1,
-) -> ReviewedAttributeRead:
-    facts = {"name": name} if kind == "certification" else {"degree": name}
-    return ReviewedAttributeRead(
-        id=attr_id,
-        kind=kind,  # type: ignore[arg-type]
-        facts=facts,
-        evidence=[
-            EvidenceSpan(
-                block_id="block-1",
-                start=0,
-                end=len(name),
-                excerpt=name,
-            )
-        ],
-        claim_context=ClaimContext(
-            claim_type="contextual_evidence",
-            responsibility="individual",
-            negated=False,
-        ),
-        confirmed=confirmed,
-        scoreable=scoreable,
-    )
-
-
-def test_similarity_does_not_prove_context():
-    result = assess_fact(
-        sql_context_criterion(),
-        [skill("SQL", claim_type="ambiguous", responsibility="team")],
-    )
-    assert isinstance(result, RuleResult)
-    assert result.state == "needs_review"
-    assert result.points is None
-    assert result.reasons == ("ambiguous_responsibility",)
-    assert result.evidence_ids == (str(FIXED_ATTR_ID_1),)
 
 
 def test_absence_is_unknown_not_contradicted():
@@ -242,27 +127,12 @@ def test_positive_negative_conflict_null():
     assert res.evidence_ids == tuple(sorted([str(FIXED_ATTR_ID_1), str(FIXED_ATTR_ID_2)]))
 
 
-def test_self_report_presence_and_context():
+def test_self_report_satisfies_skill_presence():
     attr_self = skill("SQL", claim_type="self_reported_claim", responsibility="individual")
     res_presence = assess_fact(sql_presence_criterion(), [attr_self])
     assert res_presence.state == "supported"
     assert res_presence.points == 100
     assert res_presence.reasons == ("explicit_presence",)
-
-    res_context = assess_fact(sql_context_criterion(), [attr_self])
-    assert res_context.state == "partially_supported"
-    assert res_context.points == 50
-    assert res_context.reasons == ("claim_without_context",)
-
-
-def test_individual_contribution_context():
-    attr_contrib = skill("SQL", claim_type="contextual_evidence", responsibility="individual")
-    res = assess_fact(sql_context_criterion(), [attr_contrib])
-    assert res.state == "supported"
-    assert res.points == 100
-    assert res.reasons == ("individual_contribution",)
-    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
-
 
 def test_unconfirmed_evidence_unresolved():
     attr_unconfirmed = skill("SQL", confirmed=False)
@@ -279,33 +149,6 @@ def test_unsupported_no_anchor_unscoreable():
     assert res.state == "not_demonstrated"
     assert res.points is None
     assert res.reasons == ("unscoreable",)
-    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
-
-
-def test_certification_exact_match_supported():
-    attr_cert = credential("AWS Certified Solutions Architect", kind="certification")
-    res = assess_fact(cert_criterion(), [attr_cert])
-    assert res.state == "supported"
-    assert res.points == 100
-    assert res.reasons == ("accepted_credential",)
-    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
-
-
-def test_certification_unlisted_equivalence_unknown():
-    attr_cert = credential("Google Professional Cloud Architect", kind="certification")
-    res = assess_fact(cert_criterion(), [attr_cert])
-    assert res.state == "not_demonstrated"
-    assert res.points is None
-    assert res.reasons == ("no_evidence",)
-    assert res.evidence_ids == ()
-
-
-def test_qualification_exact_match_supported():
-    attr_qual = credential("Computer Science", kind="education")
-    res = assess_fact(qual_criterion(), [attr_qual])
-    assert res.state == "supported"
-    assert res.points == 100
-    assert res.reasons == ("accepted_credential",)
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
 
 
@@ -333,27 +176,6 @@ def test_evidence_ids_sorted_stable():
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1), str(FIXED_ATTR_ID_2))
 
 
-def test_semantic_only_skill_context_produces_needs_review():
-    """ISSUE-016: Semantic-only skill hit matches and triggers needs_review with reason='semantic_only'."""
-    attr = ReviewedAttributeRead(
-        id=FIXED_ATTR_ID_1,
-        kind="skill",
-        facts={"name": "Relational DBs", "semantic_only": True},
-        evidence=[
-            EvidenceSpan(block_id="b1", start=0, end=10, excerpt="Relational DBs experience")
-        ],
-        claim_context=ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
-        confirmed=True,
-        scoreable=True,
-    )
-    res = assess_fact(sql_context_criterion(), [attr])
-    assert res.state == "needs_review"
-    assert res.points is None
-    assert res.reasons == ("semantic_only",)
-    assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
-    assert res.facts.get("semantic_only_count") == 1
-
-
 def test_semantic_denial_cannot_contradict_or_conflict_with_exact_evidence():
     semantic_denial = ReviewedAttributeRead(
         id=FIXED_ATTR_ID_1,
@@ -371,7 +193,7 @@ def test_semantic_denial_cannot_contradict_or_conflict_with_exact_evidence():
         "facts": {"name": "SQL"},
         "claim_context": ClaimContext(claim_type="contextual_evidence", responsibility="individual"),
     })
-    criterion = sql_context_criterion()
+    criterion = sql_presence_criterion()
     review = assess_fact(criterion, [semantic_denial])
     assert review.state == "needs_review"
     assert review.points is None
@@ -400,7 +222,7 @@ def test_semantic_only_skill_presence_produces_needs_review():
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
 
 
-def test_exact_match_takes_precedence_over_semantic_only_in_context():
+def test_exact_match_takes_precedence_over_semantic_only():
     """When an exact contextual match is present, it is supported despite semantic-only hit."""
     attr_exact = skill("SQL", claim_type="contextual_evidence", responsibility="individual", attr_id=FIXED_ATTR_ID_1)
     attr_semantic = ReviewedAttributeRead(
@@ -414,44 +236,29 @@ def test_exact_match_takes_precedence_over_semantic_only_in_context():
         confirmed=True,
         scoreable=True,
     )
-    res = assess_fact(sql_context_criterion(), [attr_exact, attr_semantic])
+    res = assess_fact(sql_presence_criterion(), [attr_exact, attr_semantic])
     assert res.state == "supported"
     assert res.points == 100
-    assert res.reasons == ("individual_contribution",)
+    assert res.reasons == ("explicit_presence",)
     assert res.evidence_ids == (str(FIXED_ATTR_ID_1),)
 
 
 @pytest.mark.parametrize("kind", ["employment", "project"])
-def test_nested_work_skill_uses_cited_evidence_without_upgrading_a_bare_claim(kind):
+def test_nested_work_skill_matches_when_the_source_names_the_skill(kind):
     exemplar = skill("SQL").model_copy(
         update={"kind": kind, "facts": {"skills": ["SQL"]}}
     )
-    result_attributed = assess_fact(sql_context_criterion(), [exemplar])
-    assert result_attributed.reasons == ("individual_contribution",)
+    result_attributed = assess_fact(sql_presence_criterion(), [exemplar])
+    assert result_attributed.reasons == ("explicit_presence",)
     assert result_attributed.evidence_ids == (str(exemplar.id),)
 
     bare = exemplar.model_copy(update={
         "claim_context": ClaimContext(claim_type="self_reported_claim", responsibility="individual")
     })
-    assert assess_fact(sql_context_criterion(), [bare]).reasons == ("claim_without_context",)
+    assert assess_fact(sql_presence_criterion(), [bare]).reasons == ("explicit_presence",)
 
     unrelated = exemplar.model_copy(update={"evidence": skill("Python").evidence})
-    assert assess_fact(sql_context_criterion(), [unrelated]).reasons == ("no_evidence",)
-
-
-def test_work_record_citing_a_separate_skills_list_cannot_demonstrate_that_skill():
-    claim = skill("SQL").model_copy(update={
-        "kind": "employment",
-        "facts": {"skills": ["SQL"]},
-        "evidence": [
-            EvidenceSpan(
-                block_id="block-0", start=0, end=30,
-                excerpt="I wrote Python services. Skills: SQL.",
-            ),
-        ],
-    })
-    assert assess_fact(sql_context_criterion(), [claim]).reasons == ("claim_without_context",)
-
+    assert assess_fact(sql_presence_criterion(), [unrelated]).reasons == ("no_evidence",)
 
 
 def test_legacy_employment_claim_keeps_explicit_first_person_work_evidence():
@@ -465,4 +272,4 @@ def test_legacy_employment_claim_keeps_explicit_first_person_work_evidence():
             ),
         ],
     })
-    assert assess_fact(sql_context_criterion(), [claim]).reasons == ("individual_contribution",)
+    assert assess_fact(sql_presence_criterion(), [claim]).reasons == ("explicit_presence",)

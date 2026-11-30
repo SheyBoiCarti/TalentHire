@@ -276,10 +276,10 @@ def test_ambiguous_experience_scope_requires_scope_flag(suggestion_case):
 
     proposal = ProposedCriterion(
         name="Experience",
-        evaluation_strategy="total_work_experience",
+        evaluation_strategy="experience_duration",
         evaluation_config={
             "minimum_months": 36,
-            "accepted_work_types": ["full_time"],
+            "accepted_work_types": [],
             "duration_policy_version": "calendar_month_union_v1",
         },
         source=SourceSpan(
@@ -321,10 +321,10 @@ def test_explicit_distinct_durations_split_no_inferred_sum(suggestion_case):
     proposals = [
         ProposedCriterion(
             name="Total Experience",
-            evaluation_strategy="total_work_experience",
+            evaluation_strategy="experience_duration",
             evaluation_config={
                 "minimum_months": 60,
-                "accepted_work_types": ["full_time"],
+                "accepted_work_types": [],
                 "duration_policy_version": "calendar_month_union_v1",
             },
             source=SourceSpan(
@@ -337,11 +337,11 @@ def test_explicit_distinct_durations_split_no_inferred_sum(suggestion_case):
         ),
         ProposedCriterion(
             name="Software Experience",
-            evaluation_strategy="skill_specific_experience",
+            evaluation_strategy="experience_duration",
             evaluation_config={
                 "minimum_months": 24,
-                "skill": "software",
-                "accepted_work_types": ["full_time"],
+                "scope_description": "software",
+                "accepted_work_types": [],
                 "duration_policy_version": "calendar_month_union_v1",
             },
             source=SourceSpan(
@@ -513,14 +513,17 @@ def test_suggestion_preserves_priority_and_surfaces_uncovered_requirements(sugge
     )
     proposals = []
     for skill, strategy, excerpt in (
-        ("Python", "skill_context", "building production APIs with Python"),
+        ("Python", "requirement_evidence", "building production APIs with Python"),
         ("Git", "skill_presence", "Familiarity with Git."),
         ("Docker", "skill_presence", "Familiarity with Docker."),
     ):
         start = vacancy.description.index(excerpt)
         proposals.append(ProposedCriterion(
             name=skill, evaluation_strategy=strategy,
-            evaluation_config={"skill": skill},
+            evaluation_config=(
+                {"requirement": excerpt, "kind": "work"} if strategy == "requirement_evidence"
+                else {"skill": skill}
+            ),
             source=SourceSpan(
                 block_id=f"description:{vacancy.description_revision}", start=start,
                 end=start + len(excerpt), excerpt=excerpt,
@@ -531,11 +534,11 @@ def test_suggestion_preserves_priority_and_surfaces_uncovered_requirements(sugge
     assert job.status == "succeeded"
     draft = c.client.get(f"/api/v1/vacancies/{vacancy.id}/suggestions").json()["draft"]
     assert [(p["name"], p["priority"], p["weight"]) for p in draft["proposals"]] == [
+        ("Python", "mandatory", None),
         ("Git", "mandatory", None),
         ("Docker", "optional", None),
     ]
     assert [item["excerpt"] for item in draft["requirements_to_review"]] == [
-        "building production APIs with Python",
         "Work-order documentation.",
     ]
 

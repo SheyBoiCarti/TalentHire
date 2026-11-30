@@ -1,66 +1,41 @@
-"""T012 typed description suggestion schemas and source validation."""
+"""Typed description suggestion schemas and source validation."""
 
 from __future__ import annotations
 
 import re
 import uuid
 from datetime import datetime
-from typing import Any, Literal, cast
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, model_validator
+from pydantic_core import PydanticCustomError
 
 from app.errors import AppError
 from app.modules.documents.evidence import exact_span
 from app.modules.vacancies.criteria import (
-    CredentialConfig,
-    DurationConfig,
-    IndustryConfig,
+    ExperienceDurationConfig,
     Priority,
-    RoleConfig,
-    ScopedSkillConfig,
+    RequirementEvidenceConfig,
     ShortText,
     SkillConfig,
-    SkillContextConfig,
-    WorkEvidenceConfig,
 )
 
-SUGGESTION_PROMPT_REVISION = "draft_v5"
+SUGGESTION_PROMPT_REVISION = "draft_v6"
 
 Strategy = Literal[
     "skill_presence",
-    "skill_context",
-    "work_evidence",
-    "qualification",
-    "certification",
-    "total_work_experience",
-    "role_relevant_experience",
-    "industry_specific_experience",
-    "skill_specific_experience",
+    "requirement_evidence",
+    "experience_duration",
 ]
 
 STRATEGY_CONFIG_MAP: dict[str, type[BaseModel]] = {
     "skill_presence": SkillConfig,
-    "skill_context": SkillContextConfig,
-    "work_evidence": WorkEvidenceConfig,
-    "qualification": CredentialConfig,
-    "certification": CredentialConfig,
-    "total_work_experience": DurationConfig,
-    "role_relevant_experience": RoleConfig,
-    "industry_specific_experience": IndustryConfig,
-    "skill_specific_experience": ScopedSkillConfig,
+    "requirement_evidence": RequirementEvidenceConfig,
+    "experience_duration": ExperienceDurationConfig,
 }
 
-EvaluationConfig = (
-    RoleConfig
-    | IndustryConfig
-    | ScopedSkillConfig
-    | DurationConfig
-    | SkillContextConfig
-    | SkillConfig
-    | WorkEvidenceConfig
-    | CredentialConfig
-)
+EvaluationConfig = SkillConfig | RequirementEvidenceConfig | ExperienceDurationConfig
 
 
 class SourceSpan(BaseModel):
@@ -84,44 +59,15 @@ class ProposedCriterion(BaseModel):
     weight: StrictInt | None = None
     id: UUID = Field(default_factory=uuid.uuid4)
 
-    @model_validator(mode="before")
-    @classmethod
-    def parse_config_by_strategy(cls, data: Any) -> Any:
-        if isinstance(data, dict):
-            strategy = str(data.get("evaluation_strategy") or "")
-            cfg = data.get("evaluation_config")
-            target_cls = STRATEGY_CONFIG_MAP.get(strategy)
-            if target_cls and isinstance(cfg, dict):
-                data = dict(data)
-                cfg_copy = dict(cfg)
-                if issubclass(target_cls, DurationConfig):
-                    if "duration_policy_version" not in cfg_copy:
-                        cfg_copy["duration_policy_version"] = "calendar_month_union_v1"
-                    if "accepted_work_types" not in cfg_copy:
-                        cfg_copy["accepted_work_types"] = ["full_time"]
-                data["evaluation_config"] = target_cls.model_validate(cfg_copy)
-        return data
-
     @model_validator(mode="after")
     def validate_strategy_matches_config(self) -> ProposedCriterion:
-        expected_type = STRATEGY_CONFIG_MAP.get(self.evaluation_strategy)
-        if expected_type is not None and not isinstance(self.evaluation_config, expected_type):
-            if isinstance(self.evaluation_config, BaseModel):
-                object.__setattr__(
-                    self,
-                    "evaluation_config",
-                    cast(EvaluationConfig, expected_type.model_validate(self.evaluation_config.model_dump())),
-                )
-            elif isinstance(self.evaluation_config, dict):
-                object.__setattr__(
-                    self,
-                    "evaluation_config",
-                    cast(EvaluationConfig, expected_type.model_validate(self.evaluation_config)),
-                )
-            else:
-                raise ValueError(
-                    f"evaluation_config for {self.evaluation_strategy} must be {expected_type.__name__}"
-                )
+        expected = STRATEGY_CONFIG_MAP[self.evaluation_strategy]
+        if not isinstance(self.evaluation_config, expected):
+            raise PydanticCustomError(
+                "strategy_config_mismatch",
+                "evaluation_config for {strategy} must be {config}",
+                {"strategy": self.evaluation_strategy, "config": expected.__name__},
+            )
         return self
 
 
@@ -200,19 +146,13 @@ def validate_suggestion_sources(
     proposals: list[ProposedCriterion] = []
     for proposal in draft.proposals:
         proposal.source = validated(proposal.source)
-        if proposal.evaluation_strategy == "skill_context" and (
-            not isinstance(proposal.evaluation_config, SkillContextConfig)
-            or not proposal.evaluation_config.evidence_terms
-        ):
-            review.append(proposal.source)
-            continue
         for span, priority in listed:
             if span.start <= proposal.source.start < span.end:
                 if proposal.priority is None:
                     proposal.priority = priority
                 break
         if proposal.evaluation_strategy == "skill_presence":
-            clarification = "A skill listing can satisfy this strategy. Choose Skill in context if the job requires examples of using it."
+            clarification = "A skill listing can satisfy this strategy. Choose AI requirement check if the job requires examples of using it."
             if clarification not in proposal.clarifications:
                 proposal.clarifications.append(clarification)
         if proposal.priority is None:

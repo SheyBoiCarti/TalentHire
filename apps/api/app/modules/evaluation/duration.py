@@ -261,15 +261,22 @@ def calculate_duration(
             reasons[record.id] = "excluded_relevance"
             continue
 
-        if record.work_type != "unknown" and record.work_type not in config.accepted_work_types:
+        restrict_work_types = bool(config.accepted_work_types)
+        if (
+            restrict_work_types
+            and record.work_type != "unknown"
+            and record.work_type not in config.accepted_work_types
+        ):
             excluded_ids.append(record.id)
             reasons[record.id] = "unaccepted_work_type"
             continue
 
-        if record.work_type == "unknown" or record.relevance == "unresolved":
+        if (restrict_work_types and record.work_type == "unknown") or record.relevance == "unresolved":
             unresolved_ids.append(record.id)
             reasons[record.id] = (
-                "unknown_work_type" if record.work_type == "unknown" else "unresolved_relevance"
+                "unknown_work_type"
+                if (restrict_work_types and record.work_type == "unknown")
+                else "unresolved_relevance"
             )
             bounds = period_bounds(record, as_of_date)
             if bounds.upper is not None:

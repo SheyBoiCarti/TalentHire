@@ -31,7 +31,7 @@ from app.modules.documents.storage import DocumentStore
 from app.modules.evaluation.models import Evaluation
 from app.modules.evaluation.scoring import CompatibilityKey, comparable
 from app.modules.evaluation.service import EvaluationService
-from app.modules.retrieval.models import EmbeddingGeneration, ProfileIndex
+from app.modules.retrieval.models import DocumentPassageEmbedding, EmbeddingGeneration, ProfileIndex
 from app.modules.retrieval.reindex import ReindexService
 from app.modules.settings import service as settings_service
 from app.modules.settings.models import AISetting
@@ -578,6 +578,13 @@ def test_embedding_generation_change_reindex_and_invalidation(workflow_env: Any,
         p_idx = session.get(ProfileIndex, (pv.id, new_gen_id))
         assert p_idx is not None
         assert p_idx.state == "ready"
+        (passage,) = session.scalars(
+            select(DocumentPassageEmbedding).where(DocumentPassageEmbedding.document_id == doc_id)
+        ).all()
+        assert passage.embedding_generation_id == new_gen_id
+        assert len(passage.embedding) == 3
+        assert passage.passage_text == "Built SQL reports."
+
 
 
 def test_transient_adapter_error_retry_recovers_without_duplicates(client: Any, workflow_env: Any):

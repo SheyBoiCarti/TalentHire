@@ -397,55 +397,6 @@
         "title": "CapabilitySettings",
         "type": "object"
       },
-      "CertificationCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/CredentialConfig"
-          },
-          "evaluation_strategy": {
-            "const": "certification",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "CertificationCriterion",
-        "type": "object"
-      },
       "ClaimContext": {
         "additionalProperties": false,
         "properties": {
@@ -503,9 +454,16 @@
             "type": "string"
           },
           "embedding_generation_id": {
-            "format": "uuid",
-            "title": "Embedding Generation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Generation Id"
           },
           "rule_version": {
             "title": "Rule Version",
@@ -740,27 +698,6 @@
         "title": "ConfigWrite",
         "type": "object"
       },
-      "CredentialConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_names": {
-            "items": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Accepted Names",
-            "type": "array"
-          }
-        },
-        "required": [
-          "accepted_names"
-        ],
-        "title": "CredentialConfig",
-        "type": "object"
-      },
       "CriteriaDraftWrite": {
         "additionalProperties": false,
         "properties": {
@@ -768,15 +705,9 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "certification": "#/components/schemas/CertificationCriterion",
-                  "industry_specific_experience": "#/components/schemas/IndustrySpecificExperienceCriterion",
-                  "qualification": "#/components/schemas/QualificationCriterion",
-                  "role_relevant_experience": "#/components/schemas/RoleRelevantExperienceCriterion",
-                  "skill_context": "#/components/schemas/SkillContextCriterion",
-                  "skill_presence": "#/components/schemas/SkillPresenceCriterion",
-                  "skill_specific_experience": "#/components/schemas/SkillSpecificExperienceCriterion",
-                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion",
-                  "work_evidence": "#/components/schemas/WorkEvidenceCriterion"
+                  "experience_duration": "#/components/schemas/ExperienceDurationCriterion",
+                  "requirement_evidence": "#/components/schemas/RequirementEvidenceCriterion",
+                  "skill_presence": "#/components/schemas/SkillPresenceCriterion"
                 },
                 "propertyName": "evaluation_strategy"
               },
@@ -785,28 +716,10 @@
                   "$ref": "#/components/schemas/SkillPresenceCriterion"
                 },
                 {
-                  "$ref": "#/components/schemas/SkillContextCriterion"
+                  "$ref": "#/components/schemas/RequirementEvidenceCriterion"
                 },
                 {
-                  "$ref": "#/components/schemas/WorkEvidenceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/QualificationCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/CertificationCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/TotalWorkExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/RoleRelevantExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/IndustrySpecificExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/SkillSpecificExperienceCriterion"
+                  "$ref": "#/components/schemas/ExperienceDurationCriterion"
                 }
               ]
             },
@@ -850,15 +763,9 @@
             "items": {
               "discriminator": {
                 "mapping": {
-                  "certification": "#/components/schemas/CertificationCriterion",
-                  "industry_specific_experience": "#/components/schemas/IndustrySpecificExperienceCriterion",
-                  "qualification": "#/components/schemas/QualificationCriterion",
-                  "role_relevant_experience": "#/components/schemas/RoleRelevantExperienceCriterion",
-                  "skill_context": "#/components/schemas/SkillContextCriterion",
-                  "skill_presence": "#/components/schemas/SkillPresenceCriterion",
-                  "skill_specific_experience": "#/components/schemas/SkillSpecificExperienceCriterion",
-                  "total_work_experience": "#/components/schemas/TotalWorkExperienceCriterion",
-                  "work_evidence": "#/components/schemas/WorkEvidenceCriterion"
+                  "experience_duration": "#/components/schemas/ExperienceDurationCriterion",
+                  "requirement_evidence": "#/components/schemas/RequirementEvidenceCriterion",
+                  "skill_presence": "#/components/schemas/SkillPresenceCriterion"
                 },
                 "propertyName": "evaluation_strategy"
               },
@@ -867,28 +774,10 @@
                   "$ref": "#/components/schemas/SkillPresenceCriterion"
                 },
                 {
-                  "$ref": "#/components/schemas/SkillContextCriterion"
+                  "$ref": "#/components/schemas/RequirementEvidenceCriterion"
                 },
                 {
-                  "$ref": "#/components/schemas/WorkEvidenceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/QualificationCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/CertificationCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/TotalWorkExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/RoleRelevantExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/IndustrySpecificExperienceCriterion"
-                },
-                {
-                  "$ref": "#/components/schemas/SkillSpecificExperienceCriterion"
+                  "$ref": "#/components/schemas/ExperienceDurationCriterion"
                 }
               ]
             },
@@ -1037,48 +926,6 @@
           "cv_filenames"
         ],
         "title": "DemoRead",
-        "type": "object"
-      },
-      "DurationConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_work_types": {
-            "items": {
-              "enum": [
-                "full_time",
-                "part_time",
-                "contract",
-                "freelance",
-                "self_employed",
-                "internship",
-                "volunteer",
-                "permanent"
-              ],
-              "type": "string"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Accepted Work Types",
-            "type": "array"
-          },
-          "duration_policy_version": {
-            "const": "calendar_month_union_v1",
-            "title": "Duration Policy Version",
-            "type": "string"
-          },
-          "minimum_months": {
-            "maximum": 1200.0,
-            "minimum": 0.0,
-            "title": "Minimum Months",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "minimum_months",
-          "accepted_work_types",
-          "duration_policy_version"
-        ],
-        "title": "DurationConfig",
         "type": "object"
       },
       "DurationResult": {
@@ -1383,9 +1230,16 @@
             "type": "boolean"
           },
           "embedding_generation_id": {
-            "format": "uuid",
-            "title": "Embedding Generation Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Embedding Generation Id"
           },
           "fingerprint": {
             "title": "Fingerprint",
@@ -1458,52 +1312,9 @@
         "title": "EvidenceSpan",
         "type": "object"
       },
-      "HTTPValidationError": {
-        "properties": {
-          "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
-          }
-        },
-        "title": "HTTPValidationError",
-        "type": "object"
-      },
-      "HealthRead": {
+      "ExperienceDurationConfig": {
         "additionalProperties": false,
         "properties": {
-          "database": {
-            "const": "ready",
-            "default": "ready",
-            "title": "Database",
-            "type": "string"
-          },
-          "status": {
-            "const": "ok",
-            "default": "ok",
-            "title": "Status",
-            "type": "string"
-          }
-        },
-        "title": "HealthRead",
-        "type": "object"
-      },
-      "IndustryConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_industries": {
-            "items": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Accepted Industries",
-            "type": "array"
-          },
           "accepted_work_types": {
             "items": {
               "enum": [
@@ -1519,12 +1330,12 @@
               "type": "string"
             },
             "maxItems": 8,
-            "minItems": 1,
             "title": "Accepted Work Types",
             "type": "array"
           },
           "duration_policy_version": {
             "const": "calendar_month_union_v1",
+            "default": "calendar_month_union_v1",
             "title": "Duration Policy Version",
             "type": "string"
           },
@@ -1533,25 +1344,28 @@
             "minimum": 0.0,
             "title": "Minimum Months",
             "type": "integer"
+          },
+          "scope_description": {
+            "default": "",
+            "maxLength": 21000,
+            "title": "Scope Description",
+            "type": "string"
           }
         },
         "required": [
-          "minimum_months",
-          "accepted_work_types",
-          "duration_policy_version",
-          "accepted_industries"
+          "minimum_months"
         ],
-        "title": "IndustryConfig",
+        "title": "ExperienceDurationConfig",
         "type": "object"
       },
-      "IndustrySpecificExperienceCriterion": {
+      "ExperienceDurationCriterion": {
         "additionalProperties": false,
         "properties": {
           "evaluation_config": {
-            "$ref": "#/components/schemas/IndustryConfig"
+            "$ref": "#/components/schemas/ExperienceDurationConfig"
           },
           "evaluation_strategy": {
-            "const": "industry_specific_experience",
+            "const": "experience_duration",
             "title": "Evaluation Strategy",
             "type": "string"
           },
@@ -1590,7 +1404,39 @@
           "evaluation_strategy",
           "evaluation_config"
         ],
-        "title": "IndustrySpecificExperienceCriterion",
+        "title": "ExperienceDurationCriterion",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthRead": {
+        "additionalProperties": false,
+        "properties": {
+          "database": {
+            "const": "ready",
+            "default": "ready",
+            "title": "Database",
+            "type": "string"
+          },
+          "status": {
+            "const": "ok",
+            "default": "ok",
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "title": "HealthRead",
         "type": "object"
       },
       "JobRead": {
@@ -2136,28 +1982,13 @@
           "evaluation_config": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/RoleConfig"
-              },
-              {
-                "$ref": "#/components/schemas/IndustryConfig"
-              },
-              {
-                "$ref": "#/components/schemas/ScopedSkillConfig"
-              },
-              {
-                "$ref": "#/components/schemas/DurationConfig"
-              },
-              {
-                "$ref": "#/components/schemas/SkillContextConfig"
-              },
-              {
                 "$ref": "#/components/schemas/SkillConfig"
               },
               {
-                "$ref": "#/components/schemas/WorkEvidenceConfig"
+                "$ref": "#/components/schemas/RequirementEvidenceConfig"
               },
               {
-                "$ref": "#/components/schemas/CredentialConfig"
+                "$ref": "#/components/schemas/ExperienceDurationConfig"
               }
             ],
             "title": "Evaluation Config"
@@ -2165,14 +1996,8 @@
           "evaluation_strategy": {
             "enum": [
               "skill_presence",
-              "skill_context",
-              "work_evidence",
-              "qualification",
-              "certification",
-              "total_work_experience",
-              "role_relevant_experience",
-              "industry_specific_experience",
-              "skill_specific_experience"
+              "requirement_evidence",
+              "experience_duration"
             ],
             "title": "Evaluation Strategy",
             "type": "string"
@@ -2226,55 +2051,6 @@
           "source"
         ],
         "title": "ProposedCriterion",
-        "type": "object"
-      },
-      "QualificationCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/CredentialConfig"
-          },
-          "evaluation_strategy": {
-            "const": "qualification",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "QualificationCriterion",
         "type": "object"
       },
       "RankedApplicant": {
@@ -2692,6 +2468,81 @@
         "title": "RejectedUpload",
         "type": "object"
       },
+      "RequirementEvidenceConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "default": "work",
+            "enum": [
+              "work",
+              "credential",
+              "general"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "requirement": {
+            "maxLength": 21000,
+            "minLength": 1,
+            "title": "Requirement",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement"
+        ],
+        "title": "RequirementEvidenceConfig",
+        "type": "object"
+      },
+      "RequirementEvidenceCriterion": {
+        "additionalProperties": false,
+        "properties": {
+          "evaluation_config": {
+            "$ref": "#/components/schemas/RequirementEvidenceConfig"
+          },
+          "evaluation_strategy": {
+            "const": "requirement_evidence",
+            "title": "Evaluation Strategy",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "mandatory",
+              "preferred",
+              "optional"
+            ],
+            "title": "Priority",
+            "type": "string"
+          },
+          "weight": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Weight",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "priority",
+          "weight",
+          "evaluation_strategy",
+          "evaluation_config"
+        ],
+        "title": "RequirementEvidenceCriterion",
+        "type": "object"
+      },
       "ReviewCreate": {
         "additionalProperties": false,
         "properties": {
@@ -2938,168 +2789,6 @@
         "title": "ReviewedAttributeRead",
         "type": "object"
       },
-      "RoleConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_roles": {
-            "items": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "minItems": 1,
-            "title": "Accepted Roles",
-            "type": "array"
-          },
-          "accepted_work_types": {
-            "items": {
-              "enum": [
-                "full_time",
-                "part_time",
-                "contract",
-                "freelance",
-                "self_employed",
-                "internship",
-                "volunteer",
-                "permanent"
-              ],
-              "type": "string"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Accepted Work Types",
-            "type": "array"
-          },
-          "duration_policy_version": {
-            "const": "calendar_month_union_v1",
-            "title": "Duration Policy Version",
-            "type": "string"
-          },
-          "minimum_months": {
-            "maximum": 1200.0,
-            "minimum": 0.0,
-            "title": "Minimum Months",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "minimum_months",
-          "accepted_work_types",
-          "duration_policy_version",
-          "accepted_roles"
-        ],
-        "title": "RoleConfig",
-        "type": "object"
-      },
-      "RoleRelevantExperienceCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/RoleConfig"
-          },
-          "evaluation_strategy": {
-            "const": "role_relevant_experience",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "RoleRelevantExperienceCriterion",
-        "type": "object"
-      },
-      "ScopedSkillConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "accepted_work_types": {
-            "items": {
-              "enum": [
-                "full_time",
-                "part_time",
-                "contract",
-                "freelance",
-                "self_employed",
-                "internship",
-                "volunteer",
-                "permanent"
-              ],
-              "type": "string"
-            },
-            "maxItems": 8,
-            "minItems": 1,
-            "title": "Accepted Work Types",
-            "type": "array"
-          },
-          "alternative_skills": {
-            "items": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 10,
-            "title": "Alternative Skills",
-            "type": "array"
-          },
-          "duration_policy_version": {
-            "const": "calendar_month_union_v1",
-            "title": "Duration Policy Version",
-            "type": "string"
-          },
-          "minimum_months": {
-            "maximum": 1200.0,
-            "minimum": 0.0,
-            "title": "Minimum Months",
-            "type": "integer"
-          },
-          "skill": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Skill",
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill",
-          "minimum_months",
-          "accepted_work_types",
-          "duration_policy_version"
-        ],
-        "title": "ScopedSkillConfig",
-        "type": "object"
-      },
       "SettingsRead": {
         "additionalProperties": false,
         "properties": {
@@ -3156,96 +2845,6 @@
         "title": "SkillConfig",
         "type": "object"
       },
-      "SkillContextConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "alternative_skills": {
-            "items": {
-              "maxLength": 200,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 10,
-            "title": "Alternative Skills",
-            "type": "array"
-          },
-          "evidence_terms": {
-            "items": {
-              "items": {
-                "maxLength": 200,
-                "minLength": 1,
-                "type": "string"
-              },
-              "maxItems": 8,
-              "minItems": 1,
-              "type": "array"
-            },
-            "maxItems": 10,
-            "title": "Evidence Terms",
-            "type": "array"
-          },
-          "skill": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Skill",
-            "type": "string"
-          }
-        },
-        "required": [
-          "skill"
-        ],
-        "title": "SkillContextConfig",
-        "type": "object"
-      },
-      "SkillContextCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/SkillContextConfig"
-          },
-          "evaluation_strategy": {
-            "const": "skill_context",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "SkillContextCriterion",
-        "type": "object"
-      },
       "SkillPresenceCriterion": {
         "additionalProperties": false,
         "properties": {
@@ -3293,55 +2892,6 @@
           "evaluation_config"
         ],
         "title": "SkillPresenceCriterion",
-        "type": "object"
-      },
-      "SkillSpecificExperienceCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/ScopedSkillConfig"
-          },
-          "evaluation_strategy": {
-            "const": "skill_specific_experience",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "SkillSpecificExperienceCriterion",
         "type": "object"
       },
       "SourceBlockDTO": {
@@ -3595,55 +3145,6 @@
           "model"
         ],
         "title": "TestWrite",
-        "type": "object"
-      },
-      "TotalWorkExperienceCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/DurationConfig"
-          },
-          "evaluation_strategy": {
-            "const": "total_work_experience",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "TotalWorkExperienceCriterion",
         "type": "object"
       },
       "UploadBatch": {
@@ -4037,71 +3538,6 @@
           "type"
         ],
         "title": "ValidationError",
-        "type": "object"
-      },
-      "WorkEvidenceConfig": {
-        "additionalProperties": false,
-        "properties": {
-          "requirement": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Requirement",
-            "type": "string"
-          }
-        },
-        "required": [
-          "requirement"
-        ],
-        "title": "WorkEvidenceConfig",
-        "type": "object"
-      },
-      "WorkEvidenceCriterion": {
-        "additionalProperties": false,
-        "properties": {
-          "evaluation_config": {
-            "$ref": "#/components/schemas/WorkEvidenceConfig"
-          },
-          "evaluation_strategy": {
-            "const": "work_evidence",
-            "title": "Evaluation Strategy",
-            "type": "string"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "priority": {
-            "enum": [
-              "mandatory",
-              "preferred",
-              "optional"
-            ],
-            "title": "Priority",
-            "type": "string"
-          },
-          "weight": {
-            "maximum": 100.0,
-            "minimum": 0.0,
-            "title": "Weight",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "priority",
-          "weight",
-          "evaluation_strategy",
-          "evaluation_config"
-        ],
-        "title": "WorkEvidenceCriterion",
         "type": "object"
       },
       "WorkerHealthRead": {

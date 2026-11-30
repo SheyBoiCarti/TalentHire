@@ -7,11 +7,11 @@ import {
   type EditorConfig,
   type Strategy,
   type Priority,
+  type RequirementKind,
   type FieldError,
   STRATEGIES,
+  REQUIREMENT_KINDS,
   WORK_TYPES,
-  DURATION_STRATEGIES,
-  SKILL_STRATEGIES,
   inputClass,
   monthsFromYears,
 } from './criteria-editor';
@@ -43,8 +43,9 @@ export function CriteriaRow({
   onRemove,
 }: CriteriaRowProps) {
   const prefix = `Criterion ${index + 1}`;
-  const duration = DURATION_STRATEGIES.includes(row.strategy);
+  const duration = row.strategy === 'experience_duration';
   const yearsInvalid = row.config.years !== '' && monthsFromYears(row.config.years) === null;
+  const selectedKind = REQUIREMENT_KINDS.find((item) => item.value === row.config.kind) ?? REQUIREMENT_KINDS[0];
 
   const errorFor = (fieldId: string) => (fieldError?.fieldId === fieldId ? fieldError.message : null);
 
@@ -161,37 +162,66 @@ export function CriteriaRow({
           </Button>
         </div>
       </div>
-      {row.strategy === 'work_evidence' && (
-        <div className="grid gap-1">
-          <label className="field-label" htmlFor={`criterion-${index}-requirement`}>
-            Work to look for
-          </label>
-          <textarea
-            id={`criterion-${index}-requirement`}
-            className={inputClass}
-            rows={2}
-            maxLength={200}
-            aria-invalid={errorFor(`criterion-${index}-requirement`) ? true : undefined}
-            aria-describedby={
-              errorFor(`criterion-${index}-requirement`)
-                ? `criterion-${index}-requirement-error criterion-${index}-requirement-help`
-                : `criterion-${index}-requirement-help`
-            }
-            value={row.config.requirement}
-            placeholder="e.g. Built or maintained backend APIs"
-            onChange={(event) => onUpdateConfig(index, { requirement: event.target.value })}
-          />
-          {errorFor(`criterion-${index}-requirement`) && (
-            <p id={`criterion-${index}-requirement-error`} role="alert" className="text-xs text-danger">
-              {errorFor(`criterion-${index}-requirement`)}
+      {row.strategy === 'requirement_evidence' && (
+        <div className="grid gap-3">
+          <div className="grid gap-1">
+            <label className="field-label" htmlFor={`criterion-${index}-kind`}>
+              Requirement type
+            </label>
+            <select
+              id={`criterion-${index}-kind`}
+              className={inputClass}
+              value={row.config.kind}
+              aria-describedby={`criterion-${index}-kind-help`}
+              onChange={(event) => onUpdateConfig(index, { kind: event.target.value as RequirementKind })}
+            >
+              {REQUIREMENT_KINDS.map((kind) => (
+                <option key={kind.value} value={kind.value}>
+                  {kind.label}
+                </option>
+              ))}
+            </select>
+            <p id={`criterion-${index}-kind-help`} className="text-xs text-secondary">
+              {selectedKind.description}
             </p>
-          )}
-          <p id={`criterion-${index}-requirement-help`} className="text-xs text-secondary">
-            Uses your language and embedding models to find work examples described in different words.
-          </p>
+          </div>
+          <div className="grid gap-1">
+            <label className="field-label" htmlFor={`criterion-${index}-requirement`}>
+              Requirement to look for
+            </label>
+            <textarea
+              id={`criterion-${index}-requirement`}
+              className={inputClass}
+              rows={2}
+              maxLength={21000}
+              aria-invalid={errorFor(`criterion-${index}-requirement`) ? true : undefined}
+              aria-describedby={
+                errorFor(`criterion-${index}-requirement`)
+                  ? `criterion-${index}-requirement-error criterion-${index}-requirement-help`
+                  : `criterion-${index}-requirement-help`
+              }
+              value={row.config.requirement}
+              placeholder={
+                row.config.kind === 'credential'
+                  ? "e.g. Bachelor's degree in Computer Science or related field"
+                  : row.config.kind === 'general'
+                  ? 'e.g. Experience in regulated healthcare environments'
+                  : 'e.g. Built or maintained backend APIs in Python'
+              }
+              onChange={(event) => onUpdateConfig(index, { requirement: event.target.value })}
+            />
+            {errorFor(`criterion-${index}-requirement`) && (
+              <p id={`criterion-${index}-requirement-error`} role="alert" className="text-xs text-danger">
+                {errorFor(`criterion-${index}-requirement`)}
+              </p>
+            )}
+            <p id={`criterion-${index}-requirement-help`} className="text-xs text-secondary">
+              Uses your language and embedding models to match CV passages and cite verbatim evidence.
+            </p>
+          </div>
         </div>
       )}
-      {SKILL_STRATEGIES.includes(row.strategy) && (
+      {row.strategy === 'skill_presence' && (
         <div className="grid gap-1">
           <label className="field-label" htmlFor={`criterion-${index}-skill`}>
             {prefix} skill
@@ -235,38 +265,6 @@ export function CriteriaRow({
           <p id={`criterion-${index}-alternative-skills-help`} className="text-xs text-secondary">
             Enter one alternative per line. Any listed skill can satisfy this criterion.
           </p>
-        </div>
-      )}
-      {row.strategy === 'skill_context' && (
-        <div className="grid gap-1">
-          <label className="field-label" htmlFor={`criterion-${index}-evidence-terms`}>
-            {prefix} required evidence phrases
-          </label>
-          <textarea
-            id={`criterion-${index}-evidence-terms`}
-            className={inputClass}
-            rows={3}
-            aria-describedby={`criterion-${index}-evidence-help`}
-            value={row.config.evidence_terms}
-            onChange={(event) => onUpdateConfig(index, { evidence_terms: event.target.value })}
-          />
-          <p id={`criterion-${index}-evidence-help`} className="text-xs text-secondary">
-            Put each requirement on its own line and separate equivalent phrases with commas. One cited work example must match a phrase from each line. Leave blank to assess general use of the skill.
-          </p>
-        </div>
-      )}
-      {(row.strategy === 'qualification' || row.strategy === 'certification') && (
-        <div className="grid gap-1">
-          <label className="field-label" htmlFor={`criterion-${index}-names`}>
-            {prefix} accepted names
-          </label>
-          <input
-            id={`criterion-${index}-names`}
-            className={inputClass}
-            value={row.config.accepted_names}
-            placeholder="Comma-separated exact names"
-            onChange={(event) => onUpdateConfig(index, { accepted_names: event.target.value })}
-          />
         </div>
       )}
       {duration && (
@@ -329,13 +327,30 @@ export function CriteriaRow({
             </div>
           </div>
           <div className="grid gap-1">
-            <span id={`criterion-${index}-work-types-label`} className="field-label">{prefix} accepted work types</span>
+            <label className="field-label" htmlFor={`criterion-${index}-scope`}>
+              Experience scope (optional)
+            </label>
+            <input
+              id={`criterion-${index}-scope`}
+              className={inputClass}
+              value={row.config.scope_description}
+              maxLength={21000}
+              placeholder="Leave blank for all employment, or e.g. Backend software engineering"
+              aria-describedby={`criterion-${index}-scope-help`}
+              onChange={(event) => onUpdateConfig(index, { scope_description: event.target.value })}
+            />
+            <p id={`criterion-${index}-scope-help`} className="text-xs text-secondary">
+              Leave blank to count all dated employment, or describe the target role, industry, or skill.
+            </p>
+          </div>
+          <div className="grid gap-1">
+            <span id={`criterion-${index}-work-types-label`} className="field-label">{prefix} accepted work types (optional)</span>
             <div
               id={`criterion-${index}-work-types`}
               role="group"
               aria-labelledby={`criterion-${index}-work-types-label`}
               className="flex flex-wrap gap-3 text-sm"
-              aria-describedby={errorFor(`criterion-${index}-work-type-0`) ? `criterion-${index}-work-types-error` : undefined}
+              aria-describedby={`criterion-${index}-work-types-help`}
             >
               {WORK_TYPES.map((type, typeIdx) => (
                 <label key={type.value} className="flex cursor-pointer items-center gap-1.5 max-md:min-h-11">
@@ -343,12 +358,6 @@ export function CriteriaRow({
                     id={typeIdx === 0 ? `criterion-${index}-work-type-0` : undefined}
                     type="checkbox"
                     checked={row.config.accepted_work_types.includes(type.value)}
-                    aria-invalid={errorFor(`criterion-${index}-work-type-0`) ? true : undefined}
-                    aria-describedby={
-                      typeIdx === 0 && errorFor(`criterion-${index}-work-type-0`)
-                        ? `criterion-${index}-work-types-error`
-                        : undefined
-                    }
                     onChange={(event) =>
                       onUpdateConfig(index, {
                         accepted_work_types: event.target.checked
@@ -361,40 +370,10 @@ export function CriteriaRow({
                 </label>
               ))}
             </div>
-            {errorFor(`criterion-${index}-work-type-0`) && (
-              <p id={`criterion-${index}-work-types-error`} role="alert" className="text-xs text-danger">
-                {errorFor(`criterion-${index}-work-type-0`)}
-              </p>
-            )}
+            <p id={`criterion-${index}-work-types-help`} className="text-xs text-secondary">
+              Leave all unchecked to count all work types, including jobs without an explicit full-time or part-time label.
+            </p>
           </div>
-          {row.strategy === 'role_relevant_experience' && (
-            <div className="grid gap-1">
-              <label className="field-label" htmlFor={`criterion-${index}-roles`}>
-                {prefix} accepted roles
-              </label>
-              <input
-                id={`criterion-${index}-roles`}
-                className={inputClass}
-                value={row.config.accepted_roles}
-                placeholder="Comma-separated roles"
-                onChange={(event) => onUpdateConfig(index, { accepted_roles: event.target.value })}
-              />
-            </div>
-          )}
-          {row.strategy === 'industry_specific_experience' && (
-            <div className="grid gap-1">
-              <label className="field-label" htmlFor={`criterion-${index}-industries`}>
-                {prefix} accepted industries
-              </label>
-              <input
-                id={`criterion-${index}-industries`}
-                className={inputClass}
-                value={row.config.accepted_industries}
-                placeholder="Comma-separated industries"
-                onChange={(event) => onUpdateConfig(index, { accepted_industries: event.target.value })}
-              />
-            </div>
-          )}
         </>
       )}
     </fieldset>

@@ -16,7 +16,7 @@ from app.jobs.worker import WorkerContext, run_once
 from app.modules.candidates.profile_models import ProfileAttribute, ProfileVersion
 from app.modules.evaluation.ranking import advance_rankings
 from app.modules.evaluation.work_evidence import WorkEvidenceDecisions
-from app.modules.retrieval.models import EmbeddingGeneration
+from app.modules.retrieval.models import DocumentPassageEmbedding, EmbeddingGeneration
 from app.modules.settings.models import AISetting
 from tests.fixtures.synthetic_documents import make_pdf
 
@@ -51,11 +51,16 @@ class SyntheticExtractor:
 
 
 class SyntheticWorkEvidenceProvider(SyntheticExtractor):
+    def __init__(self):
+        self.document_inputs = []
+        self.query_inputs = []
+
     def embed_documents(self, texts):
+        self.document_inputs.extend(texts)
         return [[1.0, 0.0] if "Express" in text else [0.0, 1.0] for text in texts]
 
     def embed_query(self, text):
-        assert text == "Built or maintained backend APIs"
+        self.query_inputs.append(text)
         return [1.0, 0.0]
 
     def generate_structured_output(self, request, schema):
@@ -150,7 +155,8 @@ def _drain(ctx):
 
 def test_semantic_work_criterion_ranks_paraphrased_work_and_cites_the_cv(client, db_factory):
     ctx = _worker(db_factory)
-    ctx.provider_factory = SyntheticWorkEvidenceProvider()
+    provider = SyntheticWorkEvidenceProvider()
+    ctx.provider_factory = provider
     vacancy = _vacancy(client)
     base = f"/api/v1/vacancies/{vacancy}"
     statement = "Implemented authenticated routes in Express.js for order creation and status updates."
@@ -164,14 +170,14 @@ def test_semantic_work_criterion_ranks_paraphrased_work_and_cites_the_cv(client,
         "expected_revision": revision,
         "criteria": [{
             "id": str(uuid4()), "name": "Backend API experience", "priority": "mandatory",
-            "weight": 100, "evaluation_strategy": "work_evidence",
+            "weight": 100, "evaluation_strategy": "requirement_evidence",
             "evaluation_config": {"requirement": "Built or maintained backend APIs"},
         }],
     })
     assert activated.status_code == 200, activated.text
     _drain(ctx)
     match_path = f"{base}/applications/{files[0]['application_id']}/match"
-    assert client.get(match_path).json()["criteria"][0]["reason_code"] == "work_evidence_unavailable"
+    assert client.get(match_path).json()["criteria"][0]["reason_code"] == "ai_provider_required"
 
     with db_factory.begin() as session:
         generation = EmbeddingGeneration(identity_hash="semantic-fixture", dimension=2, identity={})
@@ -201,6 +207,33 @@ def test_semantic_work_criterion_ranks_paraphrased_work_and_cites_the_cv(client,
     assert listed["criteria"][0]["reason_code"] == "work_evidence_related"
     unrelated = client.get(f"{base}/applications/{files[2]['application_id']}/match").json()
     assert unrelated["criteria"][0]["citations"] == []
+
+
+    assert len(provider.document_inputs) == len(files)
+    assert provider.query_inputs == ["Built or maintained backend APIs"]
+    with db_factory() as session:
+        assert session.scalar(select(func.count(DocumentPassageEmbedding.id))) == len(files)
+
+    original = activated.json()["criteria"][0]
+    original_requirement = original["evaluation_config"]["requirement"]
+    new_requirement = "Implemented backend endpoints"
+    for requirement, expected_queries in (
+        (original_requirement, [original_requirement]),
+        (new_requirement, [original_requirement, new_requirement]),
+    ):
+        revised = {**original, "name": "Backend development", "evaluation_config": {
+            **original["evaluation_config"], "requirement": requirement,
+        }}
+        revision = client.get(base).json()["revision"]
+        response = client.post(f"{base}/criteria/draft/approve", json={
+            "expected_revision": revision, "criteria": [revised],
+        })
+        assert response.status_code == 200, response.text
+        assert advance_rankings(ctx.factory)
+        _drain(ctx)
+        assert client.get(match_path).json()["score"] == 100
+        assert len(provider.document_inputs) == len(files)
+        assert provider.query_inputs == expected_queries
 
 
 @pytest.mark.ranking_scale
