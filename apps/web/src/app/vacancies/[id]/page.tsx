@@ -9,7 +9,7 @@ import type { components } from '@api-types';
 import { ArrowRight, Pencil, Plus, Trash2, Upload, Users } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { WorkspacePage } from '@/components/workspace-page';
-import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { WorkspaceStatus } from '@/components/workspace-ui';
 import { CriteriaEditor } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
@@ -17,6 +17,8 @@ import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { UploadPanel } from '@/components/upload-panel';
 import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
+import { requestAllRanking } from '@/lib/dashboard';
+import { formatDisplayDate } from '@/lib/format';
 import { notifyWorkspaceSync } from '@/lib/polling';
 import { readVacancyLocation, vacancyHref, type VacancyTab } from '@/lib/vacancy-location';
 
@@ -54,6 +56,8 @@ function VacancyDescriptionForm({
   const queryClient = useQueryClient();
   const [title, setTitle] = useState(vacancy.title);
   const [description, setDescription] = useState(vacancy.description);
+  const [confirmingClose, setConfirmingClose] = useState(false);
+
   const save = useMutation({
     mutationFn: () =>
       request<VacancyRead>(`/vacancies/${vacancy.id}`, {
@@ -72,6 +76,7 @@ function VacancyDescriptionForm({
       if (isConflict(failure)) onConflict();
     },
   });
+
   const changeStatus = useMutation({
     mutationFn: () =>
       request<VacancyRead>(`/vacancies/${vacancy.id}`, {
@@ -85,68 +90,110 @@ function VacancyDescriptionForm({
     onSuccess: (updated) => {
       queryClient.setQueryData(['vacancy', vacancy.id], updated);
       void queryClient.invalidateQueries({ queryKey: ['vacancies'] });
+      setConfirmingClose(false);
+      if (updated.status === 'closed') {
+        onSaved('Vacancy closed.');
+        onClose();
+      } else {
+        onSaved('Vacancy reopened.');
+      }
     },
     onError: (failure) => {
+      setConfirmingClose(false);
       if (isConflict(failure)) onConflict();
     },
   });
+
   const busy = save.isPending || changeStatus.isPending;
   const titleInput = useRef<HTMLInputElement>(null);
   if (!open) return null;
+
   return (
-    <WorkspaceDialog label="Edit vacancy" initialFocus={titleInput} dismissible={!busy} onClose={onClose}>
-      <div className="flex items-center justify-between gap-3 border-b border-border px-[22px] py-[18px]">
-        <Dialog.Title className="text-[17px] font-semibold">Edit vacancy</Dialog.Title>
-        <Dialog.Close render={<Button variant="ghost" size="sm" disabled={busy} />}>Close</Dialog.Close>
-      </div>
-      <form
-        className="grid gap-4 p-[22px]"
-        aria-label="Vacancy description"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!busy) save.mutate();
-        }}
-      >
-        <div className="grid gap-1">
-          <label className="field-label" htmlFor="detail-title">Vacancy title</label>
-          <input ref={titleInput} id="detail-title" className={inputClass} value={title} maxLength={200} disabled={busy} onChange={(event) => setTitle(event.target.value)} required />
-        </div>
-        <div className="grid gap-1">
-          <label className="field-label" htmlFor="detail-description">Description</label>
-          <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
-          <p className="text-xs text-secondary">Apply any changes to ranking requirements on the Criteria tab.</p>
-        </div>
-        {savedMessage && <p role="status" className="feedback feedback-success">{savedMessage}</p>}
-        {save.isError && <p role="alert" className="feedback feedback-error">{save.error.message}</p>}
-        {changeStatus.isSuccess && (
-          <p role="status" className="feedback feedback-success">
-            {changeStatus.data.status === 'open' ? 'Vacancy reopened.' : 'Vacancy closed.'}
-          </p>
-        )}
-        {changeStatus.isError && <p role="alert" className="feedback feedback-error">{changeStatus.error.message}</p>}
-        <div className="action-row">
-          <Button
-            type="submit"
-            aria-label="Save description"
-            disabled={busy || title.trim() === ''}
-          >
-            {save.isPending ? 'Saving…' : 'Save description'}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={busy}
-            onClick={() => {
-              if (vacancy.status === 'closed' || window.confirm('Close this vacancy? You can reopen it at any time.')) {
-                changeStatus.mutate();
-              }
-            }}
-          >
-            {changeStatus.isPending ? 'Updating status…' : vacancy.status === 'open' ? 'Close vacancy' : 'Reopen vacancy'}
-          </Button>
-        </div>
-      </form>
-    </WorkspaceDialog>
+    <>
+      <WorkspaceDialog label="Edit vacancy" initialFocus={titleInput} dismissible={!busy && !confirmingClose} onClose={onClose}>
+        <WorkspaceDialogHeader title="Edit vacancy" disabled={busy} />
+        <form
+          className="flex min-h-0 flex-1 flex-col"
+          aria-label="Vacancy description"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!busy) save.mutate();
+          }}
+        >
+          <div className="flex-1 space-y-4 overflow-y-auto px-[22px] py-5">
+            <div className="grid gap-1">
+              <label className="field-label" htmlFor="detail-title">Vacancy title</label>
+              <input ref={titleInput} id="detail-title" className={inputClass} value={title} maxLength={200} disabled={busy} onChange={(event) => setTitle(event.target.value)} required />
+            </div>
+            <div className="grid gap-1">
+              <label className="field-label" htmlFor="detail-description">Description</label>
+              <textarea id="detail-description" className={inputClass} rows={5} value={description} maxLength={20000} disabled={busy} onChange={(event) => setDescription(event.target.value)} />
+              <p className="text-xs text-secondary">Apply any changes to ranking requirements on the Criteria tab.</p>
+            </div>
+            {savedMessage && <p role="status" className="feedback feedback-success">{savedMessage}</p>}
+            {save.isError && <p role="alert" className="feedback feedback-error">{save.error.message}</p>}
+            {changeStatus.isError && <p role="alert" className="feedback feedback-error">{changeStatus.error.message}</p>}
+          </div>
+          <WorkspaceDialogFooter className="justify-between">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={() => {
+                if (vacancy.status === 'closed') {
+                  changeStatus.mutate();
+                } else {
+                  setConfirmingClose(true);
+                }
+              }}
+            >
+              {changeStatus.isPending ? 'Updating status…' : vacancy.status === 'open' ? 'Close vacancy' : 'Reopen vacancy'}
+            </Button>
+            <div className="action-row">
+              <Dialog.Close render={<Button type="button" variant="outline" disabled={busy} />}>
+                Cancel
+              </Dialog.Close>
+              <Button
+                type="submit"
+                aria-label="Save description"
+                disabled={busy || title.trim() === ''}
+              >
+                {save.isPending ? 'Saving…' : 'Save description'}
+              </Button>
+            </div>
+          </WorkspaceDialogFooter>
+        </form>
+      </WorkspaceDialog>
+
+      {confirmingClose && (
+        <WorkspaceDialog
+          label="Close vacancy?"
+          size="max-w-md"
+          dismissible={!changeStatus.isPending}
+          onClose={() => setConfirmingClose(false)}
+        >
+          <WorkspaceDialogHeader title="Close vacancy?" disabled={changeStatus.isPending} />
+          <div className="px-[22px] py-5">
+            <Dialog.Description className="text-sm text-secondary">
+              Close <strong className="text-foreground">{vacancy.title}</strong>? New uploads and criteria changes are paused while closed, and you can reopen it at any time.
+            </Dialog.Description>
+          </div>
+          <WorkspaceDialogFooter>
+            <Dialog.Close render={<Button type="button" variant="outline" disabled={changeStatus.isPending} />}>
+              Cancel
+            </Dialog.Close>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={changeStatus.isPending}
+              onClick={() => changeStatus.mutate()}
+            >
+              {changeStatus.isPending ? 'Closing…' : 'Confirm close vacancy'}
+            </Button>
+          </WorkspaceDialogFooter>
+        </WorkspaceDialog>
+      )}
+    </>
   );
 }
 
@@ -234,6 +281,11 @@ function VacancyWorkspaceContent() {
     queryFn: ({ signal }) => requestAll<CandidateRead>('/candidates', signal),
     enabled: manual,
   });
+  const attachedRanking = useQuery({
+    queryKey: ['ranking', vacancyId, 'attached-candidates'],
+    queryFn: ({ signal }) => requestAllRanking(vacancyId, '', signal),
+    enabled: manual && vacancy.isSuccess,
+  });
   const overview = useRanking(vacancyId, 'top', '', 0, tab === 'overview' && vacancy.isSuccess);
   const shortlistSummary = useRanking(vacancyId, 'shortlist', '', 0, vacancy.isSuccess);
   const applicantSummary = useQuery({
@@ -298,6 +350,7 @@ function VacancyWorkspaceContent() {
       setManualMessage('Candidate attached to this vacancy.');
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancy-applicant-counts'] });
     },
     onMutate: () => setManualMessage(null),
   });
@@ -315,6 +368,7 @@ function VacancyWorkspaceContent() {
       setManualMessage('Candidate created and attached to this vacancy.');
       void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
       void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+      void queryClient.invalidateQueries({ queryKey: ['vacancy-applicant-counts'] });
     },
     onMutate: () => setManualMessage(null),
   });
@@ -331,10 +385,19 @@ function VacancyWorkspaceContent() {
     { label: 'Shortlisted', value: shortlistSummary.data?.total_matching, detail: 'Reviewed' },
   ];
   const draftCriteria = data?.latest_draft?.criteria ?? data?.active_criteria?.criteria ?? [];
-  const candidateList = candidates.data ?? [];
-  const activeCandidate = candidateList.some((candidate) => candidate.id === selectedCandidate)
+  const attachedCandidateIds = new Set(
+    (attachedRanking.data?.applicants ?? []).map((applicant) => applicant.candidate_id),
+  );
+  const allCandidates = candidates.data ?? [];
+  const candidatesLoading = candidates.isPending || attachedRanking.isPending;
+  const availableCandidates = attachedRanking.isPending
+    ? []
+    : attachedRanking.isSuccess
+      ? allCandidates.filter((candidate) => !attachedCandidateIds.has(candidate.id))
+      : allCandidates;
+  const activeCandidate = availableCandidates.some((candidate) => candidate.id === selectedCandidate)
     ? selectedCandidate
-    : candidateList[0]?.id ?? '';
+    : availableCandidates[0]?.id ?? '';
   const editorKey = data?.latest_draft ? `${data.latest_draft.id}:${data.latest_draft.revision}` : `initial:${data?.active_criteria?.id ?? 'none'}`;
 
   return (
@@ -350,14 +413,14 @@ function VacancyWorkspaceContent() {
             {data && <p>Evaluate applicants against the vacancy’s approved criteria.</p>}
           </div>
           {data && tab === 'overview' && (
-            <Button type="button" variant="outline" onClick={() => setEditDescription(true)}>
+            <Button type="button" variant="outline" onClick={() => { setDescriptionMessage(null); setEditDescription(true); }}>
               <Pencil className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Edit vacancy
             </Button>
           )}
           {data && tab === 'criteria' && <div className="action-row" ref={setCriteriaActions} />}
           {data && tab === 'applicants' && (
             <div className="action-row">
-              <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => setManual(true)}>
+              <Button type="button" variant="outline" aria-haspopup="dialog" onClick={() => { setManualMessage(null); setManual(true); }}>
                 <Plus className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Add a candidate manually
               </Button>
               <Button ref={uploadButtonRef} type="button" aria-expanded={pickerOpen} onClick={() => setPickerOpen(true)}>
@@ -371,7 +434,7 @@ function VacancyWorkspaceContent() {
             <WorkspaceStatus tone={data.status === 'open' ? 'good' : undefined}>{data.status === 'open' ? 'Open' : 'Closed'}</WorkspaceStatus>
             <span>Criteria <strong>{data.active_criteria ? `Version ${data.active_criteria.ordinal} active` : 'Needed'}</strong></span>
             <span>Applicants <strong className="tabular-nums">{applicantSummary.data ?? (applicantSummary.isPending ? '…' : '—')}</strong></span>
-            <span>Created <strong>{new Date(data.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</strong></span>
+            <span>Created <strong>{formatDisplayDate(data.created_at)}</strong></span>
           </div>
         )}
       {!data && vacancy.isPending && <p role="status" className="feedback">Loading vacancy…</p>}
@@ -410,6 +473,9 @@ function VacancyWorkspaceContent() {
           </Tabs.List>
 
           <Tabs.Panel value="overview" keepMounted>
+            {descriptionMessage && !editDescription && (
+              <p role="status" className="feedback feedback-success mb-4">{descriptionMessage}</p>
+            )}
             <div className="workspace-split">
               <div className="section-stack">
                 <section aria-labelledby="description-title">
@@ -559,17 +625,34 @@ function VacancyWorkspaceContent() {
               <h2 ref={applicantsHeadingRef} tabIndex={-1} className="sr-only">Applicants</h2>
               {manual && tab === 'applicants' && (
                 <WorkspaceDialog label="Add a candidate manually" onClose={() => setManual(false)} dismissible={!attach.isPending && !createAndAttach.isPending}>
-                  <div className="flex items-center justify-between gap-3 border-b border-border px-[22px] py-[18px]">
-                    <Dialog.Title className="text-[17px] font-semibold">Add a candidate manually</Dialog.Title>
-                    <Dialog.Close render={<Button variant="ghost" size="sm" disabled={attach.isPending || createAndAttach.isPending} />}>Close</Dialog.Close>
-                  </div>
-                  <section className="grid gap-3 p-[22px]" aria-label="Manual candidate intake">
+                  <WorkspaceDialogHeader
+                    title="Add a candidate manually"
+                    description="Attach an existing workspace candidate or create a new manual applicant."
+                    disabled={attach.isPending || createAndAttach.isPending}
+                  />
+                  <section className="grid gap-4 px-[22px] py-5" aria-label="Manual candidate intake">
                     {data.status === 'closed' && <p className="metadata">Reopen the vacancy to add candidates.</p>}
                     <div className="grid gap-4 md:grid-cols-2">
                       <div className="grid content-start justify-items-start gap-2">
                         <label className="field-label" htmlFor="attach-candidate">Candidate</label>
-                        <select id="attach-candidate" className={inputClass} value={activeCandidate} onChange={(event) => setSelectedCandidate(event.target.value)} disabled={candidateList.length === 0 || data.status !== 'open'}>
-                          {candidateList.map((candidate) => <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>)}
+                        <select
+                          id="attach-candidate"
+                          className={inputClass}
+                          value={activeCandidate}
+                          onChange={(event) => setSelectedCandidate(event.target.value)}
+                          disabled={candidatesLoading || availableCandidates.length === 0 || data.status !== 'open'}
+                        >
+                          {candidatesLoading ? (
+                            <option value="">Loading candidates…</option>
+                          ) : availableCandidates.length === 0 ? (
+                            <option value="">
+                              {allCandidates.length > 0 ? 'All existing candidates are attached' : 'No existing candidates'}
+                            </option>
+                          ) : (
+                            availableCandidates.map((candidate) => (
+                              <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>
+                            ))
+                          )}
                         </select>
                         {candidates.isPending && <p role="status">Loading candidates…</p>}
                         {candidates.isError && (
@@ -592,7 +675,7 @@ function VacancyWorkspaceContent() {
                         }}
                       >
                         <label className="field-label" htmlFor="new-candidate-name">New candidate name</label>
-                        <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} onChange={(event) => setNewCandidate(event.target.value)} disabled={data.status !== 'open'} />
+                        <input id="new-candidate-name" className={inputClass} value={newCandidate} maxLength={200} placeholder="e.g. Jordan Blake" onChange={(event) => setNewCandidate(event.target.value)} disabled={data.status !== 'open'} />
                         <Button type="submit" disabled={createAndAttach.isPending || attach.isPending || !newCandidate.trim() || data.status !== 'open'}>
                           {createAndAttach.isPending ? 'Creating…' : 'Create and attach'}
                         </Button>
@@ -601,6 +684,11 @@ function VacancyWorkspaceContent() {
                     </div>
                     {manualMessage && <p role="status" className="feedback feedback-success">{manualMessage}</p>}
                   </section>
+                  <WorkspaceDialogFooter>
+                    <Dialog.Close render={<Button type="button" variant="outline" disabled={attach.isPending || createAndAttach.isPending} />}>
+                      Done
+                    </Dialog.Close>
+                  </WorkspaceDialogFooter>
                 </WorkspaceDialog>
               )}
 
@@ -616,7 +704,13 @@ function VacancyWorkspaceContent() {
                     { scroll: false },
                   );
                 }}
-                directApplicationId={vacancyLocation.applicationId}
+                directApplicationId={tab === 'applicants' ? vacancyLocation.applicationId : undefined}
+                onOpenDirectApplication={(applicationId) => {
+                  router.replace(
+                    vacancyHref(vacancyId, { tab: 'applicants', filter: vacancyLocation.filter, applicationId }),
+                    { scroll: false },
+                  );
+                }}
                 onCloseDirectApplication={() => {
                   router.replace(
                     vacancyHref(vacancyId, { tab: 'applicants', filter: vacancyLocation.filter }),
@@ -637,6 +731,7 @@ function VacancyWorkspaceContent() {
                 onUploadSuccess={() => {
                   void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
                   void queryClient.invalidateQueries({ queryKey: ['candidates'] });
+                  void queryClient.invalidateQueries({ queryKey: ['vacancy-applicant-counts'] });
                 }}
               >
                 {demo.data?.vacancy_id === vacancyId && (
@@ -662,6 +757,19 @@ function VacancyWorkspaceContent() {
               closed={data.status === 'closed'}
               enabled={tab === 'shortlist'}
               shortlist
+              directApplicationId={tab === 'shortlist' ? vacancyLocation.applicationId : undefined}
+              onOpenDirectApplication={(applicationId) => {
+                router.replace(
+                  vacancyHref(vacancyId, { tab: 'shortlist', applicationId }),
+                  { scroll: false },
+                );
+              }}
+              onCloseDirectApplication={() => {
+                router.replace(
+                  vacancyHref(vacancyId, { tab: 'shortlist' }),
+                  { scroll: false },
+                );
+              }}
               onOpenApplicants={() => openTab('applicants')}
             />
           </Tabs.Panel>

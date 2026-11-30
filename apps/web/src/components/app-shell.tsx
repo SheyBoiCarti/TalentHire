@@ -34,7 +34,9 @@ function VacancyNavigation({ pathname }: { pathname: string }) {
   const candidate = pathname.startsWith('/candidates/');
   const vacancyId = detail?.[1] ?? (candidate ? params.get('vacancy_id') : null);
   if (!vacancyId || !/^[\da-f-]{36}$/i.test(vacancyId)) return null;
-  const activeTab = candidate ? 'applicants' : readVacancyLocation(params).tab;
+  const activeTab = candidate
+    ? (params.get('from') === 'shortlist' ? 'shortlist' : 'applicants')
+    : readVacancyLocation(params).tab;
   return (
     <div className="rail-context">
       <p className="rail-heading">Current vacancy</p>

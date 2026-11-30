@@ -1,17 +1,18 @@
 'use client';
 
 import Link from 'next/link';
-import { useDeferredValue, useRef, useState, type RefObject } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Dialog } from '@base-ui/react/dialog';
 import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, Columns2, Ellipsis, X } from 'lucide-react';
+import { ArrowRight, Columns2, Ellipsis, Upload } from 'lucide-react';
 import type { components } from '@api-types';
 import { assessmentStates, MatchDialog, scoreText } from '@/components/match-dialog';
 import { Button } from '@/components/ui/button';
 import { cvError, cvFileTypes } from '@/components/upload-panel';
-import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { WorkspaceAvatar, WorkspaceScore, WorkspaceSearch, WorkspaceStatus } from '@/components/workspace-ui';
 import { request } from '@/lib/api';
+import { requestAllRanking } from '@/lib/dashboard';
 import type { ApplicantFilter } from '@/lib/vacancy-location';
 
 type RankingPage = components['schemas']['RankingPage'];
@@ -21,7 +22,7 @@ type RankedCriterion = components['schemas']['RankedCriterion'];
 type WorkerHealthRead = components['schemas']['WorkerHealthRead'];
 type ReviewRead = components['schemas']['ReviewRead'];
 type CompareApplicant = Pick<Applicant, 'application_id' | 'name'>;
-type Mode = 'top' | 'all' | 'shortlist' | 'needs_file' | 'extraction_failed' | 'insufficient';
+type Mode = 'top' | 'all' | 'shortlist' | 'no_cv' | 'needs_file' | 'extraction_failed' | 'insufficient';
 
 const PAGE_SIZE = 20;
 const statusLabels: Record<Applicant['state'], string> = {
@@ -34,10 +35,17 @@ const statusLabels: Record<Applicant['state'], string> = {
   no_cv: 'No CV uploaded',
 };
 
-export function useRanking(vacancyId: string, mode: Mode, search: string, offset: number, enabled = true) {
-  const query = new URLSearchParams({ mode, search, offset: String(offset), limit: String(PAGE_SIZE) });
+export function useRanking(
+  vacancyId: string,
+  mode: Exclude<Mode, 'no_cv'>,
+  search: string,
+  offset: number,
+  enabled = true,
+  limit = PAGE_SIZE,
+) {
+  const query = new URLSearchParams({ mode, search, offset: String(offset), limit: String(limit) });
   return useQuery({
-    queryKey: ['ranking', vacancyId, mode, search, offset],
+    queryKey: ['ranking', vacancyId, mode, search, offset, limit],
     queryFn: ({ signal }) => request<RankingPage>(`/vacancies/${vacancyId}/ranking?${query}`, { signal }),
     enabled,
     placeholderData: keepPreviousData,
@@ -57,12 +65,19 @@ export function RankingProgress({ ranking, showVersion = true }: { ranking: Rank
     refetchInterval: processing ? 5000 : false,
   });
   const extractionFailedCount = counts.extraction_failed ?? 0;
+  const demoRejectedOnly =
+    ranking.rejected_uploads.length > 0 &&
+    ranking.rejected_uploads.every((file) => file.error === 'demo_file_not_allowed') &&
+    ranking.applicants.every((applicant) => applicant.state !== 'needs_file');
   return (
     <div className="grid gap-2 text-secondary">
       <p role="status" className="flex flex-wrap gap-x-4 gap-y-1 tabular-nums" aria-label="CV processing counts">
         <span><strong>{counts.ranked}</strong> ranked</span>
         <span><strong>{counts.processing}</strong> processing</span>
-        <span><strong>{counts.needs_file}</strong> need a readable file</span>
+        <span>
+          <strong>{counts.needs_file}</strong>{' '}
+          {demoRejectedOnly ? 'rejected in demo mode' : 'need a readable file'}
+        </span>
         {extractionFailedCount > 0 && <span><strong>{extractionFailedCount}</strong> failed extraction</span>}
         {counts.insufficient > 0 && <span><strong>{counts.insufficient}</strong> with insufficient evidence</span>}
         {counts.awaiting_criteria > 0 && <span><strong>{counts.awaiting_criteria}</strong> awaiting criteria</span>}
@@ -143,6 +158,84 @@ function FileRecovery({ replacement, retry, allowReplace = true, onChanged }: {
   );
 }
 
+function ApplicantCvDialog({
+  vacancyId,
+  applicant,
+  onClose,
+  onUploaded,
+}: {
+  vacancyId: string;
+  applicant: Applicant;
+  onClose: () => void;
+  onUploaded: () => void;
+}) {
+  const [file, setFile] = useState<File>();
+  const isAdd = applicant.state === 'no_cv';
+  const mutation = useMutation({
+    mutationFn: () => {
+      if (!file) throw new Error('Choose a PDF or DOCX CV file.');
+      const body = new FormData();
+      body.append('files', file);
+      return request(`/vacancies/${vacancyId}/applications/${applicant.application_id}/cv`, {
+        method: 'POST',
+        body,
+      });
+    },
+    onSuccess: () => {
+      onUploaded();
+      onClose();
+    },
+  });
+
+  return (
+    <WorkspaceDialog
+      label={isAdd ? `Add CV for ${applicant.name}` : `Replace CV for ${applicant.name}`}
+      size="max-w-md"
+      dismissible={!mutation.isPending}
+      onClose={onClose}
+    >
+      <WorkspaceDialogHeader
+        title={isAdd ? 'Add CV' : 'Replace CV'}
+        description={`Upload a PDF or DOCX CV for ${applicant.name}.`}
+        disabled={mutation.isPending}
+      />
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (file && !mutation.isPending) mutation.mutate();
+        }}
+      >
+        <div className="grid gap-3 px-[22px] py-5">
+          <div className="grid gap-1.5">
+            <label htmlFor="applicant-cv-file" className="field-label">CV file</label>
+            <input
+              id="applicant-cv-file"
+              aria-label="CV file"
+              type="file"
+              accept={cvFileTypes}
+              disabled={mutation.isPending}
+              className="cv-file-input min-w-0 max-w-full"
+              onChange={(event) => setFile(event.target.files?.[0])}
+            />
+            <p className="metadata">PDF or DOCX · up to 10 MiB and 20 PDF pages.</p>
+          </div>
+          {mutation.isError && <p role="alert" className="feedback feedback-error">{mutation.error.message}</p>}
+        </div>
+        <WorkspaceDialogFooter>
+          <Dialog.Close render={<Button type="button" variant="outline" disabled={mutation.isPending} />}>
+            Cancel
+          </Dialog.Close>
+          <Button type="submit" disabled={!file || mutation.isPending}>
+            <Upload className="size-4" strokeWidth={1.65} aria-hidden="true" />
+            {mutation.isPending ? 'Uploading…' : isAdd ? 'Upload CV' : 'Upload replacement'}
+          </Button>
+        </WorkspaceDialogFooter>
+      </form>
+    </WorkspaceDialog>
+  );
+}
+
 function ComparisonAssessment({ criterion }: { criterion: RankedCriterion }) {
   return (
     <details className="comparison-assessment">
@@ -183,10 +276,7 @@ function CompareDialog({ vacancyId, applicants, onClose }: {
 
   return (
     <WorkspaceDialog label="Compare applicants" onClose={onClose} fullHeightOnPhone>
-      <div className="section-header mb-0 border-b border-border px-[22px] py-[18px]">
-        <Dialog.Title className="text-[17px] font-semibold">Compare applicants</Dialog.Title>
-        <Dialog.Close render={<Button variant="ghost" size="icon-sm" aria-label="Close" />}><X className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /></Dialog.Close>
-      </div>
+      <WorkspaceDialogHeader title="Compare applicants" />
       <div className="min-h-0 overflow-y-auto p-[22px] [overflow-wrap:anywhere]">
         {matches.some((match) => match.isPending) && <p className="workspace-section" role="status">Loading matches…</p>}
         {columns.filter(({ query }) => query.isError).map(({ applicant, query }) => (
@@ -253,9 +343,9 @@ function CompareDialog({ vacancyId, applicants, onClose }: {
           </div>
         )}
       </div>
-      <div className="flex justify-end border-t border-border px-[22px] py-[15px]">
+      <WorkspaceDialogFooter>
         <Dialog.Close render={<Button />}>Done</Dialog.Close>
-      </div>
+      </WorkspaceDialogFooter>
     </WorkspaceDialog>
   );
 }
@@ -269,6 +359,7 @@ export function RankingWorkspace({
   initialFilter,
   onClearFilter,
   directApplicationId,
+  onOpenDirectApplication,
   onCloseDirectApplication,
   applicantsHeadingRef,
   onSetCriteria,
@@ -282,6 +373,7 @@ export function RankingWorkspace({
   initialFilter?: ApplicantFilter;
   onClearFilter?: () => void;
   directApplicationId?: string;
+  onOpenDirectApplication?: (applicationId: string) => void;
   onCloseDirectApplication?: () => void;
   applicantsHeadingRef?: RefObject<HTMLHeadingElement | null>;
   onSetCriteria?: () => void;
@@ -311,20 +403,91 @@ export function RankingWorkspace({
   const [openMatch, setOpenMatch] = useState<string>();
   const [removing, setRemoving] = useState<Applicant>();
   const [removed, setRemoved] = useState<Applicant>();
+  const [openMenuId, setOpenMenuId] = useState<string>();
+  const [cvUploadApplicant, setCvUploadApplicant] = useState<Applicant>();
   const tableRef = useRef<HTMLTableElement>(null);
+  const menuContainerRef = useRef<HTMLDivElement>(null);
   const queryClient = useQueryClient();
-  const effectiveMode = mode === 'top' && querySearch ? 'all' : mode;
-  const query = useRanking(vacancyId, effectiveMode, querySearch, offset, enabled);
+
+  const isNoCvMode = !shortlist && mode === 'no_cv';
+  const effectiveBackendMode: Exclude<Mode, 'no_cv'> =
+    isNoCvMode ? 'all' : mode === 'top' && querySearch ? 'all' : (mode as Exclude<Mode, 'no_cv'>);
+
+  const pagedQuery = useRanking(vacancyId, effectiveBackendMode, querySearch, offset, enabled && !isNoCvMode, PAGE_SIZE);
+  const noCvQuery = useQuery({
+    queryKey: ['ranking', vacancyId, 'no_cv', querySearch],
+    queryFn: ({ signal }) => requestAllRanking(vacancyId, querySearch, signal),
+    enabled: enabled && isNoCvMode,
+    placeholderData: keepPreviousData,
+    refetchInterval: ({ state }) => state.data?.in_progress ? 1500 : false,
+  });
+  const query = isNoCvMode ? noCvQuery : pagedQuery;
   const result = query.data;
-  const activeMatchId = openMatch ?? (!shortlist ? directApplicationId : undefined);
+
+  const visibleApplicants = useMemo(() => {
+    if (!result) return [];
+    if (!isNoCvMode) return result.applicants;
+    const onlyNoCv = result.applicants.filter((applicant) => applicant.state === 'no_cv');
+    return onlyNoCv.slice(offset, offset + PAGE_SIZE);
+  }, [isNoCvMode, offset, result]);
+
+  const totalMatching = useMemo(() => {
+    if (!result) return 0;
+    if (!isNoCvMode) return result.total_matching;
+    return result.applicants.filter((applicant) => applicant.state === 'no_cv').length;
+  }, [isNoCvMode, result]);
+
+  // Fetch MatchDetail for visible scored/evaluated rows on Applicants to display Criteria met
+  const matchQueries = useQueries({
+    queries: !shortlist && enabled
+      ? visibleApplicants.map((applicant) => {
+          const hasMatch = applicant.score !== null || applicant.state === 'ranked' || applicant.state === 'insufficient';
+          return {
+            queryKey: ['match', vacancyId, applicant.application_id],
+            queryFn: ({ signal }: { signal: AbortSignal }) =>
+              request<MatchDetail>(`/vacancies/${vacancyId}/applications/${applicant.application_id}/match`, { signal }),
+            enabled: hasMatch,
+            staleTime: 30_000,
+          };
+        })
+      : [],
+  });
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function handlePointerDown(event: PointerEvent) {
+      if (!menuContainerRef.current?.contains(event.target as Node)) {
+        setOpenMenuId(undefined);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        const trigger = menuContainerRef.current?.querySelector<HTMLElement>('.applicant-menu');
+        setOpenMenuId(undefined);
+        requestAnimationFrame(() => trigger?.focus());
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [openMenuId]);
+
+  const activeMatchId = directApplicationId ?? openMatch;
   const applicantCount = result
     ? result.counts.ranked + result.counts.insufficient + result.counts.processing + result.counts.needs_file + (result.counts.extraction_failed ?? 0) + result.counts.awaiting_criteria + result.counts.no_cv
     : 0;
+
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ['ranking', vacancyId] });
     void queryClient.invalidateQueries({ queryKey: ['match', vacancyId] });
     void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
+    void queryClient.invalidateQueries({ queryKey: ['vacancy-applicant-counts'] });
   };
+
   const remove = useMutation({
     mutationFn: (applicant: Applicant) => request(`/vacancies/${vacancyId}/applications/${applicant.application_id}`, { method: 'DELETE' }),
     onSuccess: (_, applicant) => {
@@ -341,8 +504,37 @@ export function RankingWorkspace({
     setOffset(0);
     setSearch('');
     setMode(next);
+    setOpenMenuId(undefined);
     if (initialFilter && next !== initialFilter) onClearFilter?.();
   }
+
+  function openMatchReview(applicationId: string) {
+    setOpenMenuId(undefined);
+    if (onOpenDirectApplication) {
+      onOpenDirectApplication(applicationId);
+    } else {
+      setOpenMatch(applicationId);
+    }
+  }
+
+  const demoRejectedUploads = result?.rejected_uploads.filter((file) => file.error === 'demo_file_not_allowed') ?? [];
+  const unreadableRejectedUploads = result?.rejected_uploads.filter((file) => file.error !== 'demo_file_not_allowed') ?? [];
+
+  const hasSecondToolbarMetadata = !shortlist && result?.displayed_criteria != null;
+  const compareControls = (
+    <div className="action-row">
+      {selected.length > 0 && (
+        <>
+          <p className="metadata tabular-nums" role="status">{selected.length} of 3 selected</p>
+          <Button variant="ghost" onClick={() => setSelected([])}>Clear selection</Button>
+        </>
+      )}
+      <Button variant="outline" disabled={selected.length < 2} onClick={() => setComparing(true)}>
+        <Columns2 className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+        Compare{selected.length > 0 && <span aria-hidden="true">({selected.length})</span>}
+      </Button>
+    </div>
+  );
 
   return (
     <section aria-label={shortlist ? 'Shortlist' : 'Applicant ranking'}>
@@ -356,12 +548,13 @@ export function RankingWorkspace({
         {!shortlist && result?.active_criteria === null && !closed && (
           <Button type="button" className="justify-self-start" onClick={onSetCriteria}>Set criteria to start ranking</Button>
         )}
-        <div className="workspace-toolbar mb-0">
+        <div className={`workspace-toolbar ${hasSecondToolbarMetadata ? 'mb-0' : ''}`}>
           {shortlist && <h2>Shortlisted applicants</h2>}
           {!shortlist && (
             <div role="group" className="workspace-segment" aria-label="Applicant filters">
               <Button variant={mode === 'top' ? 'secondary' : 'outline'} aria-pressed={mode === 'top'} onClick={() => changeMode('top')}>Top matches</Button>
               <Button variant={mode === 'all' ? 'secondary' : 'outline'} aria-pressed={mode === 'all'} onClick={() => changeMode('all')}>View all applicants</Button>
+              <Button variant={mode === 'no_cv' ? 'secondary' : 'outline'} aria-pressed={mode === 'no_cv'} onClick={() => changeMode('no_cv')}>Needs a CV</Button>
               {result && (result.counts.insufficient > 0 || mode === 'insufficient') && (
                 <Button variant={mode === 'insufficient' ? 'secondary' : 'outline'} aria-pressed={mode === 'insufficient'} onClick={() => changeMode('insufficient')}>Insufficient evidence</Button>
               )}
@@ -373,25 +566,19 @@ export function RankingWorkspace({
               )}
             </div>
           )}
-          <WorkspaceSearch label={shortlist ? 'Search shortlist' : 'Search applicants'} maxLength={200} value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} />
-        </div>
-        <div className="workspace-toolbar">
-          <p className="metadata">
-            {!shortlist && result?.displayed_criteria != null && `Ranked against criteria · Version ${result.displayed_criteria}`}
-          </p>
           <div className="action-row">
-            {selected.length > 0 && (
-              <>
-                <p className="metadata tabular-nums" role="status">{selected.length} of 3 selected</p>
-                <Button variant="ghost" onClick={() => setSelected([])}>Clear selection</Button>
-              </>
-            )}
-            <Button variant="outline" disabled={selected.length < 2} onClick={() => setComparing(true)}>
-              <Columns2 className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
-              Compare{selected.length > 0 && <span aria-hidden="true">({selected.length})</span>}
-            </Button>
+            <WorkspaceSearch label={shortlist ? 'Search shortlist' : 'Search applicants'} maxLength={200} value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0); }} />
+            {!hasSecondToolbarMetadata && compareControls}
           </div>
         </div>
+        {hasSecondToolbarMetadata && (
+          <div className="workspace-toolbar">
+            <p className="metadata">
+              Ranked against criteria · Version {result.displayed_criteria}
+            </p>
+            {compareControls}
+          </div>
+        )}
         {result && (query.isPlaceholderData || (!result.in_progress && query.isFetching)) && (
           <p role="status" className="metadata">Updating results…</p>
         )}
@@ -402,7 +589,7 @@ export function RankingWorkspace({
             <Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}>Try again</Button>
           </div>
         )}
-        {!query.isPlaceholderData && result && result.applicants.length === 0 && result.rejected_uploads.length === 0 && (
+        {!query.isPlaceholderData && result && visibleApplicants.length === 0 && (isNoCvMode || result.rejected_uploads.length === 0) && (
           <div className="grid justify-items-start gap-2 pb-3 text-secondary">
             {querySearch ? <p>No applicants match this search.</p>
               : shortlist ? (
@@ -413,12 +600,13 @@ export function RankingWorkspace({
                 </>
               )
               : applicantCount === 0 ? <p>No applicants yet. Upload CVs or add a candidate manually.</p>
-              : effectiveMode === 'top' ? <p>No ranked matches yet.</p>
+              : isNoCvMode ? <p>No applicants are waiting for a CV.</p>
+              : mode === 'top' && !querySearch ? <p>No ranked matches yet.</p>
               : <p>No applicants in this view.</p>}
           </div>
         )}
       </div>
-      {!!result?.applicants.length && (
+      {visibleApplicants.length > 0 && (
         <div className="workspace-table-wrap">
           <table ref={tableRef} aria-label={shortlist ? 'Shortlisted applicants' : 'Applicant matches'} role="table" className={`workspace-table stacked-table applicant-table ${shortlist ? 'shortlist-table' : ''}`}>
             <thead role="rowgroup">
@@ -429,6 +617,7 @@ export function RankingWorkspace({
                 <th role="columnheader" scope="col" className="score-column">Match / 100</th>
                 {shortlist ? <th role="columnheader" scope="col" className="rationale-column">Reviewer rationale</th> : (
                   <>
+                    <th role="columnheader" scope="col" className="criteria-column">Criteria met</th>
                     <th role="columnheader" scope="col" className="gaps-column">Required gaps</th>
                     <th role="columnheader" scope="col" className="review-column">Review status</th>
                   </>
@@ -437,9 +626,16 @@ export function RankingWorkspace({
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {result.applicants.map((applicant) => {
+              {visibleApplicants.map((applicant, rowIndex) => {
                 const chosen = selected.some(({ application_id }) => application_id === applicant.application_id);
                 const base = `/vacancies/${vacancyId}/applications/${applicant.application_id}`;
+                const profileHref = `/candidates/${applicant.candidate_id}?vacancy_id=${vacancyId}&application=${applicant.application_id}${shortlist ? '&from=shortlist' : ''}`;
+                const menuOpen = openMenuId === applicant.application_id;
+                const matchData = !shortlist ? matchQueries[rowIndex]?.data : undefined;
+                const totalCriteria = matchData?.criteria.length ?? 0;
+                const metCriteria = matchData?.criteria.filter(({ state }) => state === 'supported').length ?? 0;
+                const needsCvUpload = !shortlist && !closed && (applicant.state === 'no_cv' || applicant.state === 'needs_file');
+
                 return (
                   <tr role="row" key={applicant.application_id}>
                     <td role="cell" className="applicant-select">
@@ -458,9 +654,9 @@ export function RankingWorkspace({
                       <div className="flex items-center gap-[9px]">
                         <WorkspaceAvatar name={applicant.name} />
                         <div className="min-w-0">
-                          <button type="button" data-application-id={applicant.application_id} className="row-action text-link text-left font-semibold" onClick={() => setOpenMatch(applicant.application_id)}>
+                          <Link href={profileHref} className="row-action text-link text-left font-semibold">
                             {applicant.name}
-                          </button>
+                          </Link>
                           {applicant.filename && <p className="text-[11px] text-secondary">{applicant.filename}</p>}
                         </div>
                       </div>
@@ -470,13 +666,19 @@ export function RankingWorkspace({
                       {applicant.score !== null ? (
                         <WorkspaceScore score={applicant.score}>
                           <button type="button" className="row-action text-link text-left text-foreground font-semibold tabular-nums"
-                            aria-label={`${scoreText(applicant.score)} · Match score for ${applicant.name}`} onClick={() => setOpenMatch(applicant.application_id)}>
+                            aria-label={`${scoreText(applicant.score)} · Match score for ${applicant.name}`} onClick={() => openMatchReview(applicant.application_id)}>
                             <span aria-hidden="true">{applicant.score}</span>
                             <span className="sr-only">{scoreText(applicant.score)}</span>
                           </button>
                         </WorkspaceScore>
                       ) : <span aria-label="No score">—</span>}
                     </td>
+                    {!shortlist && (
+                      <td role="cell" className="applicant-criteria tabular-nums">
+                        <span className="cell-label" aria-hidden="true">Criteria met</span>
+                        {totalCriteria > 0 ? `${metCriteria} / ${totalCriteria}` : <span className="text-secondary">—</span>}
+                      </td>
+                    )}
                     <td role="cell" className="applicant-gaps">
                       <span className="cell-label" aria-hidden="true">{shortlist ? 'Reviewer rationale' : 'Required gaps'}</span>
                       {shortlist ? <ShortlistRationale applicant={applicant} /> :
@@ -495,32 +697,90 @@ export function RankingWorkspace({
                     )}
                     <td role="cell" className="applicant-actions">
                       <div className="applicant-row-controls">
-                      <Button variant="ghost" size="sm" type="button" aria-label={`Review ${applicant.name}`} onClick={() => setOpenMatch(applicant.application_id)}>
-                        <ArrowRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Review
-                      </Button>
-                      <details className="text-secondary">
-                        <summary className="applicant-menu" aria-label="Applicant actions" title="Applicant actions">
-                          <Ellipsis className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
-                        </summary>
-                        <div className="grid gap-1 pt-2">
-                          <Link className="row-action text-link" href={`/candidates/${applicant.candidate_id}?vacancy_id=${vacancyId}&application=${applicant.application_id}`}>Candidate profile</Link>
-                          <button type="button" className="row-action text-left text-danger underline" onClick={() => { remove.reset(); setRemoving(applicant); }}>Remove from this vacancy</button>
-                          {applicant.job_id && <details className="metadata">
-                            <summary>Processing details</summary>
-                            <p>Job ID {applicant.job_id}</p>
-                            {applicant.error && <p>{applicant.error}</p>}
-                            {result.scoring_version && <p>{result.scoring_version}</p>}
-                          </details>}
-                          {!closed && (applicant.state === 'needs_file' || applicant.state === 'no_cv' || applicant.state === 'extraction_failed') && (
-                            <FileRecovery
-                              replacement={`${base}/cv`}
-                              retry={applicant.filename ? `${base}/cv/retry` : undefined}
-                              allowReplace={applicant.state !== 'extraction_failed'}
-                              onChanged={invalidate}
-                            />
+                        {needsCvUpload ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            data-application-id={applicant.application_id}
+                            aria-label={`${applicant.state === 'no_cv' ? 'Add CV' : 'Replace CV'} for ${applicant.name}`}
+                            onClick={() => setCvUploadApplicant(applicant)}
+                          >
+                            <Upload className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                            {applicant.state === 'no_cv' ? 'Add CV' : 'Replace CV'}
+                          </Button>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            type="button"
+                            data-application-id={applicant.application_id}
+                            aria-label={`Review ${applicant.name}`}
+                            onClick={() => openMatchReview(applicant.application_id)}
+                          >
+                            <ArrowRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" /> Review
+                          </Button>
+                        )}
+                        <div className="applicant-menu-anchor" ref={menuOpen ? menuContainerRef : undefined}>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            className="applicant-menu"
+                            aria-label="Applicant actions"
+                            title="Applicant actions"
+                            aria-expanded={menuOpen}
+                            onClick={() => setOpenMenuId((current) => current === applicant.application_id ? undefined : applicant.application_id)}
+                          >
+                            <Ellipsis className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
+                          </Button>
+                          {menuOpen && (
+                            <div className="applicant-popover">
+                              <Link className="row-action text-link" href={profileHref} onClick={() => setOpenMenuId(undefined)}>
+                                Candidate profile
+                              </Link>
+                              <button
+                                type="button"
+                                className="row-action text-link text-left"
+                                onClick={() => openMatchReview(applicant.application_id)}
+                              >
+                                Review match
+                              </button>
+                              <button
+                                type="button"
+                                className="row-action text-left text-danger underline"
+                                onClick={() => {
+                                  setOpenMenuId(undefined);
+                                  remove.reset();
+                                  setRemoving(applicant);
+                                }}
+                              >
+                                Remove from this vacancy
+                              </button>
+                              {applicant.job_id && (
+                                <details className="metadata border-t border-border pt-1">
+                                  <summary>Processing details</summary>
+                                  <p>Job ID {applicant.job_id}</p>
+                                  {applicant.error && <p>{applicant.error}</p>}
+                                  {result?.scoring_version && <p>{result.scoring_version}</p>}
+                                </details>
+                              )}
+                              {!closed && (applicant.state === 'needs_file' || applicant.state === 'no_cv' || applicant.state === 'extraction_failed') && (
+                                <div className="border-t border-border pt-1">
+                                  <FileRecovery
+                                    replacement={`${base}/cv`}
+                                    retry={applicant.filename ? `${base}/cv/retry` : undefined}
+                                    allowReplace={applicant.state !== 'extraction_failed'}
+                                    onChanged={() => {
+                                      setOpenMenuId(undefined);
+                                      invalidate();
+                                    }}
+                                  />
+                                </div>
+                              )}
+                            </div>
                           )}
                         </div>
-                      </details>
                       </div>
                     </td>
                   </tr>
@@ -531,11 +791,11 @@ export function RankingWorkspace({
         </div>
       )}
       {!shortlist && result && <div className="mt-3"><RankingProgress ranking={result} showVersion={result.displayed_criteria == null} /></div>}
-      {!!result?.rejected_uploads.length && (
+      {!isNoCvMode && unreadableRejectedUploads.length > 0 && (
         <section className="workspace-section grid gap-2 border-t border-border" aria-label="Rejected uploads">
-          <h3>Rejected uploads</h3>
+          <h3>Needs a readable file</h3>
           <ul className="divide-y divide-border">
-            {result.rejected_uploads.map((file) => (
+            {unreadableRejectedUploads.map((file) => (
               <li key={`${file.batch_id}:${file.ordinal}`}>
                 <article className="grid gap-2 py-2">
                   <h4>{file.filename}</h4>
@@ -547,15 +807,31 @@ export function RankingWorkspace({
           </ul>
         </section>
       )}
-      {result && effectiveMode !== 'top' && (result.total_matching > PAGE_SIZE || offset > 0) && (
+      {!isNoCvMode && demoRejectedUploads.length > 0 && (
+        <section className="workspace-section grid gap-2 border-t border-border" aria-label="Rejected demo uploads">
+          <h3>Not available in synthetic demo</h3>
+          <ul className="divide-y divide-border">
+            {demoRejectedUploads.map((file) => (
+              <li key={`${file.batch_id}:${file.ordinal}`}>
+                <article className="grid gap-2 py-2">
+                  <h4>{file.filename}</h4>
+                  <p className="text-sm font-medium text-danger">{cvError(file.error)}</p>
+                  {!closed && <FileRecovery replacement={`/vacancies/${vacancyId}/uploads/${file.batch_id}/${file.ordinal}/replacement`} onChanged={invalidate} />}
+                </article>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {result && (mode !== 'top' || Boolean(querySearch)) && (totalMatching > PAGE_SIZE || offset > 0) && (
         <nav className="action-row workspace-section justify-end border-t border-border tabular-nums" aria-label="Applicant pages">
           <Button variant="outline" disabled={offset === 0 || query.isPlaceholderData} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>Previous</Button>
-          <span>{result.total_matching ? `${Math.min(offset + 1, result.total_matching)}–${Math.min(offset + PAGE_SIZE, result.total_matching)} of ${result.total_matching}` : '0 applicants'}</span>
-          <Button variant="outline" disabled={offset + PAGE_SIZE >= result.total_matching || query.isPlaceholderData} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</Button>
+          <span>{totalMatching ? `${Math.min(offset + 1, totalMatching)}–${Math.min(offset + PAGE_SIZE, totalMatching)} of ${totalMatching}` : '0 applicants'}</span>
+          <Button variant="outline" disabled={offset + PAGE_SIZE >= totalMatching || query.isPlaceholderData} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</Button>
         </nav>
       )}
-      {result && effectiveMode === 'top' && result.total_matching > PAGE_SIZE && (
-        <p className="workspace-section metadata border-t border-border">Showing the top {Math.min(PAGE_SIZE, result.total_matching)} of {result.total_matching} ranked applicants.</p>
+      {result && mode === 'top' && !querySearch && totalMatching > PAGE_SIZE && (
+        <p className="workspace-section metadata border-t border-border">Showing the top {Math.min(PAGE_SIZE, totalMatching)} of {totalMatching} ranked applicants.</p>
       )}
       {activeMatchId && (
         <MatchDialog
@@ -563,34 +839,49 @@ export function RankingWorkspace({
           vacancyId={vacancyId}
           vacancyTitle={vacancyTitle}
           applicationId={activeMatchId}
+          backLabel={shortlist ? 'Back to shortlist' : 'Back to applicants'}
           onClose={() => {
+            const targetId = activeMatchId;
             if (openMatch) {
               setOpenMatch(undefined);
-              return;
             }
             if (directApplicationId) {
-              const targetId = directApplicationId;
               onCloseDirectApplication?.();
-              requestAnimationFrame(() => {
-                const rowButton = tableRef.current?.querySelector<HTMLElement>(`[data-application-id="${targetId}"]`);
-                (rowButton ?? applicantsHeadingRef?.current)?.focus();
-              });
             }
+            requestAnimationFrame(() => {
+              const rowButton = tableRef.current?.querySelector<HTMLElement>(`[data-application-id="${targetId}"]`);
+              (rowButton ?? applicantsHeadingRef?.current)?.focus();
+            });
           }}
         />
       )}
       {comparing && <CompareDialog vacancyId={vacancyId} applicants={selected} onClose={() => setComparing(false)} />}
+      {cvUploadApplicant && (
+        <ApplicantCvDialog
+          vacancyId={vacancyId}
+          applicant={cvUploadApplicant}
+          onClose={() => setCvUploadApplicant(undefined)}
+          onUploaded={invalidate}
+        />
+      )}
       {removing && (
         <WorkspaceDialog label="Remove from this vacancy" onClose={() => setRemoving(undefined)} dismissible={!remove.isPending} size="max-w-md">
-          <div className="grid gap-3 p-5">
-            <Dialog.Title className="text-lg font-semibold">Remove {removing.name} from this vacancy?</Dialog.Title>
-            <p className="text-sm">Their candidate profile, CV and other applications will remain available.</p>
-            {remove.isError && <p role="alert">{remove.error.message}</p>}
-            <div className="flex flex-wrap gap-2">
-              <Dialog.Close render={<Button variant="outline" disabled={remove.isPending} />}>Cancel</Dialog.Close>
-              <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(removing)}>Remove from this vacancy</Button>
-            </div>
+          <WorkspaceDialogHeader title="Remove from this vacancy" disabled={remove.isPending} />
+          <div className="grid gap-3 px-[22px] py-5">
+            <p className="font-semibold text-foreground [overflow-wrap:anywhere]">
+              Remove {removing.name} from this vacancy?
+            </p>
+            <Dialog.Description className="text-sm text-secondary">
+              Their candidate profile, CV and other applications will remain available.
+            </Dialog.Description>
+            {remove.isError && <p role="alert" className="feedback feedback-error">{remove.error.message}</p>}
           </div>
+          <WorkspaceDialogFooter>
+            <Dialog.Close render={<Button variant="outline" disabled={remove.isPending} />}>Cancel</Dialog.Close>
+            <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate(removing)}>
+              {remove.isPending ? 'Removing…' : 'Remove from this vacancy'}
+            </Button>
+          </WorkspaceDialogFooter>
         </WorkspaceDialog>
       )}
     </section>

@@ -321,12 +321,23 @@ export default function VacanciesPage() {
                 </tr>
               </thead>
               <tbody role="rowgroup">
-                {filteredVacancies.map((vacancy) => (
-                  <tr role="row" key={vacancy.id}>
+                {filteredVacancies.map((vacancy) => {
+                  const overviewUrl = vacancyHref(vacancy.id, { tab: 'overview' });
+                  return (
+                  <tr
+                    role="row"
+                    key={vacancy.id}
+                    className="cursor-pointer"
+                    onClick={(event) => {
+                      const target = event.target as HTMLElement;
+                      if (target.closest('a, button, input, select, textarea')) return;
+                      router.push(overviewUrl);
+                    }}
+                  >
                     <td role="cell">
                       <Link
                         ref={created?.id === vacancy.id ? newRow : null}
-                        href={`/vacancies/${vacancy.id}`}
+                        href={overviewUrl}
                         className="inline-flex items-center font-semibold hover:text-primary max-md:min-h-11"
                       >
                         {vacancy.title}
@@ -343,7 +354,7 @@ export default function VacanciesPage() {
                       {applicantCounts.data?.[vacancy.id] ?? (applicantCounts.isPending ? '…' : '—')}
                     </td>
                     <td role="cell">
-                      <span className="cell-label" aria-hidden="true">Criteria </span>
+                      <span className="cell-label" aria-hidden="true">Evaluation criteria </span>
                       <WorkspaceStatus tone={vacancy.active_criteria ? 'good' : 'warning'}>
                         {vacancy.active_criteria ? `Version ${vacancy.active_criteria.ordinal} active` : 'Criteria needed'}
                       </WorkspaceStatus>
@@ -362,13 +373,14 @@ export default function VacanciesPage() {
                         >
                           <Trash2 className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
                         </Button>
-                        <Link href={vacancyHref(vacancy.id, { tab: 'overview' })} className="row-action justify-center" aria-label={`View overview for ${vacancy.title}`}>
+                        <Link href={overviewUrl} className="row-action justify-center" aria-label={`View overview for ${vacancy.title}`}>
                           <ChevronRight className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
                         </Link>
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
 

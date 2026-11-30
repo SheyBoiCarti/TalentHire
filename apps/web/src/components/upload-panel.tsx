@@ -9,6 +9,7 @@ import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { WorkspaceDialog } from '@/components/workspace-dialog';
 import { ApiError, request } from '@/lib/api';
+import { formatDisplayDateTime } from '@/lib/format';
 
 type UploadBatch = components['schemas']['UploadBatch'];
 type UploadHistory = components['schemas']['UploadHistory'];
@@ -41,6 +42,23 @@ const errors: Record<string, string> = {
 
 export function cvError(code: string | null | undefined) {
   return (code && errors[code]) || 'This CV could not be processed. Retry or choose a readable file.';
+}
+
+function summarizeUploadCounts(
+  accepted: number,
+  duplicates: number,
+  receipts: readonly { receipt: UploadReceipt }[],
+  rejectedCount?: number,
+) {
+  const rejectedReceipts = receipts.filter(({ receipt }) => receipt.status === 'rejected');
+  const demoDisallowed = rejectedReceipts.filter(({ receipt }) => receipt.error === 'demo_file_not_allowed').length;
+  const totalRejected = rejectedCount ?? rejectedReceipts.length;
+  const unreadable = Math.max(0, totalRejected - demoDisallowed);
+  const parts = [`${accepted} uploaded`];
+  if (duplicates > 0) parts.push(`${duplicates} duplicate`);
+  if (demoDisallowed > 0) parts.push(`${demoDisallowed} not allowed in demo mode`);
+  if (unreadable > 0 || demoDisallowed === 0) parts.push(`${unreadable} need a readable file`);
+  return parts.join(' · ');
 }
 
 function makeBatchId(): string {
@@ -200,11 +218,7 @@ export function UploadPanel({
         setHasCommittedBatches(true);
         onUploadSuccess?.();
       }
-      const summary = [
-        `${current.accepted} uploaded`,
-        ...(current.duplicates > 0 ? [`${current.duplicates} duplicate`] : []),
-        `${current.rejected} need a readable file`,
-      ].join(' · ');
+      const summary = summarizeUploadCounts(current.accepted, current.duplicates, receiptsCollected, current.rejected);
       setAnnouncement(summary);
       overrideBatchIds.current = {};
       setBatchReceipts(receiptsCollected);
@@ -219,7 +233,7 @@ export function UploadPanel({
     } catch (failure) {
       const uncertain = isUncertainUploadFailure(failure);
       setError(uncertain ? 'The upload response was lost. Choose Upload CVs to resume this selection.' : (failure instanceof ApiError ? failure.message : 'Upload failed.'));
-      setAnnouncement(`${current.accepted} uploaded · ${current.rejected} need a readable file so far`);
+      setAnnouncement(`${summarizeUploadCounts(current.accepted, current.duplicates, receiptsCollected, current.rejected)} so far`);
       if (receiptsCollected.length) setBatchReceipts(receiptsCollected);
     } finally {
       void queryClient.invalidateQueries({ queryKey: ['upload-history', vacancyId] });
@@ -493,12 +507,14 @@ export function UploadPanel({
           {history.data.items.map((batch) => {
             const accepted = batch.receipts.filter((receipt) => receipt.status === 'accepted').length;
             const duplicates = batch.receipts.filter((receipt) => receipt.status === 'duplicate').length;
-            const rejected = batch.receipts.filter((receipt) => receipt.status === 'rejected').length;
+            const demoDisallowed = batch.receipts.filter((receipt) => receipt.status === 'rejected' && receipt.error === 'demo_file_not_allowed').length;
+            const unreadable = batch.receipts.filter((receipt) => receipt.status === 'rejected' && receipt.error !== 'demo_file_not_allowed').length;
             return <li key={batch.id}>
-              <time dateTime={batch.created_at}>{new Date(batch.created_at).toLocaleString()}</time>
+              <time dateTime={batch.created_at}>{formatDisplayDateTime(batch.created_at)}</time>
               {' · '}{accepted} accepted
               {duplicates > 0 ? ` · ${duplicates} duplicate` : ''}
-              {' · '}{rejected} need a readable file
+              {demoDisallowed > 0 ? ` · ${demoDisallowed} not allowed in demo mode` : ''}
+              {(unreadable > 0 || demoDisallowed === 0) ? ` · ${unreadable} need a readable file` : ''}
               <ul className="mt-1 border-t border-border pt-1">
                 {batch.receipts.map((receipt) => (
                   <li key={receipt.ordinal}>

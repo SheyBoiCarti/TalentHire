@@ -1,11 +1,13 @@
 'use client';
 import { useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Shield } from 'lucide-react';
 import type { components } from '@api-types';
 import { Button } from '@/components/ui/button';
 import { ApiError, request } from '@/lib/api';
 import { ReindexConfirmationModal } from '@/components/embedding-status';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 
 type CapabilitySettings = components['schemas']['CapabilitySettings'];
 type ProbeResult = components['schemas']['ProbeResult'];
@@ -19,6 +21,17 @@ const PRESET_DESTINATIONS: Record<string, string> = {
   gemini: 'https://generativelanguage.googleapis.com',
   nvidia: 'https://integrate.api.nvidia.com/v1',
   ollama: 'http://localhost:11434',
+};
+
+const MODEL_PLACEHOLDERS: Record<string, { llm: string; embedding: string }> = {
+  openai: { llm: 'e.g. gpt-4o-mini', embedding: 'e.g. text-embedding-3-small' },
+  openrouter: { llm: 'e.g. openai/gpt-4o-mini', embedding: 'e.g. text-embedding-3-small' },
+  anthropic: { llm: 'e.g. claude-3-5-sonnet-latest', embedding: 'e.g. text-embedding-3-small' },
+  gemini: { llm: 'e.g. gemini-2.5-flash', embedding: 'e.g. text-embedding-004' },
+  nvidia: { llm: 'e.g. meta/llama-3.1-8b-instruct', embedding: 'e.g. nvidia/nemotron-embed-8b' },
+  ollama: { llm: 'e.g. llama3.1:8b', embedding: 'e.g. nomic-embed-text' },
+  mock: { llm: 'synthetic-v1', embedding: 'synthetic-v1' },
+  custom: { llm: 'e.g. meta/llama-3.1-8b-instruct', embedding: 'e.g. text-embedding-3-small' },
 };
 
 const inputClass = 'field';
@@ -38,6 +51,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
   const [messages, setMessages] = useState<{ kind: 'ok' | 'error' | 'conflict'; text: string } | null>(null);
   const [consentError, setConsentError] = useState<string | null>(null);
   const [confirmModalCount, setConfirmModalCount] = useState<number | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const consentInputRef = useRef<HTMLInputElement>(null);
   const [prevRevision, setPrevRevision] = useState(state.revision);
   if (state.revision !== prevRevision) {
@@ -167,6 +181,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       }),
     onMutate: () => setMessages(null),
     onSuccess: (updated) => {
+      setConfirmClear(false);
       const configured = updated[capability].config;
       setProvider(configured?.provider ?? 'openai');
       setModel(configured?.model ?? '');
@@ -179,6 +194,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
       setMessages({ kind: 'ok', text: 'Configuration cleared.' });
     },
     onError: (error) => {
+      setConfirmClear(false);
       setApiKey('');
       setMessages(
         conflict(error)
@@ -190,9 +206,9 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
 
   const busy = save.isPending || test.isPending || clearConfiguration.isPending;
   const label = capability === 'llm' ? 'Language model' : 'Embedding model';
-
   const modelInputId = `${capability}-model-input`;
   const consentErrorId = `${capability}-consent-error`;
+  const modelPlaceholder = (MODEL_PLACEHOLDERS[provider] ?? MODEL_PLACEHOLDERS.custom)[capability];
 
   return (
     <form
@@ -217,7 +233,7 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           {state.supported_providers.map((name) => <option key={name} value={name}>{name === 'mock' ? 'Mock (offline demo)' : name}</option>)}
         </select>
         <label className="field-label mt-2" htmlFor={modelInputId}>Model</label>
-        <input id={modelInputId} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={capability === 'llm' ? 'e.g. meta/llama-3.1-8b-instruct' : 'e.g. nvidia/nemotron-embed-8b'} required />
+        <input id={modelInputId} className={inputClass} disabled={busy} value={model} maxLength={256} onChange={(e) => setModel(e.target.value)} placeholder={modelPlaceholder} required />
         {['custom', 'ollama'].includes(provider) && (
           <>
             <label className="field-label" htmlFor={`${capability}-base-url`}>Base URL</label>
@@ -279,9 +295,9 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
         </Button>
         <Button type="submit" disabled={busy}>{save.isPending ? 'Saving…' : 'Save and activate'}</Button>
         {(state.ready || state.has_key) && (
-          <Button type="button" variant="ghost" className="text-danger" disabled={busy} onClick={() => {
-            if (window.confirm(`Clear the ${label.toLowerCase()} configuration and its stored key?`)) clearConfiguration.mutate();
-          }}>Clear configuration</Button>
+          <Button type="button" variant="ghost" className="text-danger" disabled={busy} onClick={() => setConfirmClear(true)}>
+            Clear configuration
+          </Button>
         )}
       </div>
       {busy && <p role="status" className="metadata">
@@ -302,6 +318,34 @@ export function AiProviderForm({ capability, state }: { capability: 'llm' | 'emb
           onCancel={() => setConfirmModalCount(null)}
           isPending={save.isPending}
         />
+      )}
+      {confirmClear && (
+        <WorkspaceDialog
+          label="Clear configuration?"
+          size="max-w-md"
+          dismissible={!clearConfiguration.isPending}
+          onClose={() => setConfirmClear(false)}
+        >
+          <WorkspaceDialogHeader title="Clear configuration?" disabled={clearConfiguration.isPending} />
+          <div className="px-[22px] py-5">
+            <Dialog.Description className="text-sm text-secondary">
+              Clear the {label.toLowerCase()} configuration and its stored key?
+            </Dialog.Description>
+          </div>
+          <WorkspaceDialogFooter>
+            <Dialog.Close render={<Button type="button" variant="outline" disabled={clearConfiguration.isPending} />}>
+              Cancel
+            </Dialog.Close>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={clearConfiguration.isPending}
+              onClick={() => clearConfiguration.mutate()}
+            >
+              {clearConfiguration.isPending ? 'Clearing…' : 'Confirm clear'}
+            </Button>
+          </WorkspaceDialogFooter>
+        </WorkspaceDialog>
       )}
     </form>
   );

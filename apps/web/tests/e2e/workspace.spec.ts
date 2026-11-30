@@ -6,6 +6,7 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await clearSettings(page);
   await createVacancy(page, 'Workspace batch recovery', 'Looking for SQL skills.');
   const vacancy = new URL(page.url()).pathname;
+  await page.getByRole('tab', { name: 'Applicants' }).click();
   const uploadTrigger = page.getByRole('button', { name: 'Upload CVs', exact: true });
   await uploadTrigger.click();
   const initialDialog = page.getByRole('dialog', { name: 'Upload CVs' });
@@ -15,7 +16,7 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await expect(uploadTrigger).toBeFocused();
 
   await activateLanguageModel(page);
-  await page.goto(vacancy);
+  await page.goto(`${vacancy}?tab=applicants`);
   await uploadTrigger.click();
   const upload = page.getByRole('dialog', { name: 'Upload CVs' });
   const file = upload.getByLabel('CV files');
@@ -53,7 +54,7 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await submit.click();
   await expect(upload.getByText(/upload response was lost/)).toBeVisible();
   await submit.click();
-  await expect(upload.getByText('1 uploaded · 1 need a readable file', { exact: true })).toBeVisible();
+  await expect(upload.getByText('1 uploaded · 1 not allowed in demo mode', { exact: true })).toBeVisible();
   // Rejected receipt keeps the upload dialog open for immediate review/recovery.
   await expect(upload).toBeVisible();
   expect(batchIds).toHaveLength(2);
@@ -85,7 +86,7 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await expect(page.getByText('1 uploaded · 0 need a readable file', { exact: true })).toBeVisible();
 
   await page.getByText('Upload receipts', { exact: true }).click();
-  await expect(page.getByText(/1 accepted · 1 need a readable file/)).toBeVisible();
+  await expect(page.getByText(/1 accepted · 1 not allowed in demo mode/)).toBeVisible();
   await page.getByText('Upload receipts', { exact: true }).click();
   const counts = page.getByRole('status', { name: 'CV processing counts' });
   await expect(counts).toContainText('2 awaiting criteria', { timeout: 20_000 });
@@ -108,8 +109,10 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   await page.getByRole('button', { name: 'Set criteria to start ranking' }).click();
   await expect(page.getByRole('tab', { name: 'Criteria' })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Add a criterion' }).click();
-  await page.getByLabel('Criterion 1 name').fill('SQL');
-  await page.getByLabel('Criterion 1 skill').fill('SQL');
+  const critModal = page.getByRole('dialog', { name: 'Add criterion' });
+  await critModal.getByLabel('Criterion 1 name').fill('SQL');
+  await critModal.getByLabel('Criterion 1 skill').fill('SQL');
+  await critModal.getByRole('button', { name: 'Done' }).click();
   await page.getByRole('button', { name: 'Use these criteria' }).click();
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await expect(counts).toContainText('3 ranked', { timeout: 20_000 });
@@ -128,17 +131,16 @@ test('handles CVs before active criteria, mixed uploads, dropped batch, replacem
   // Closed vacancy disables upload submission while preserving stored upload receipts
   await page.getByRole('tab', { name: 'Overview' }).click();
   await page.getByRole('button', { name: 'Edit vacancy', exact: true }).click();
-  page.once('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Close vacancy' }).click();
+  await page.getByRole('dialog', { name: 'Close vacancy?' }).getByRole('button', { name: 'Confirm close vacancy' }).click();
   await expect(page.getByText('Vacancy closed.')).toBeVisible();
-  await page.keyboard.press('Escape');
   await page.getByRole('tab', { name: 'Applicants' }).click();
   await uploadTrigger.click();
   await expect(upload.getByText('Reopen the vacancy to upload CVs.')).toBeVisible();
   await expect(upload.getByRole('button', { name: 'Upload CVs', exact: true })).toBeDisabled();
   await upload.getByRole('button', { name: 'Cancel' }).click();
   await page.getByText('Upload receipts', { exact: true }).click();
-  await expect(page.getByText(/1 accepted · 1 need a readable file/)).toBeVisible();
+  await expect(page.getByText(/2 accepted · 0 need a readable file/)).toBeVisible();
 });
 
 test('warns on duplicate CV in the same vacancy and allows explicit separate applicant upload', async ({ page }) => {
@@ -146,6 +148,7 @@ test('warns on duplicate CV in the same vacancy and allows explicit separate app
   await clearSettings(page);
   await activateLanguageModel(page);
   await createVacancy(page, 'Duplicate CV test role', 'Looking for SQL skills.');
+  await page.getByRole('tab', { name: 'Applicants' }).click();
   const { readFileSync } = await import('node:fs');
   const sqlBytes = readFileSync('tests/fixtures/synthetic-sql.pdf');
 
@@ -181,6 +184,7 @@ test('reuses one batch ID across duplicate override retries, blocks overlapping 
   await clearSettings(page);
   await activateLanguageModel(page);
   await createVacancy(page, 'Duplicate override retry role', 'Looking for SQL skills.');
+  await page.getByRole('tab', { name: 'Applicants' }).click();
   const { readFileSync } = await import('node:fs');
   const maraBytes = readFileSync('tests/fixtures/synthetic-sql.pdf');
   const distinctBytes = readFileSync('tests/fixtures/synthetic-sql-two-pages.pdf');

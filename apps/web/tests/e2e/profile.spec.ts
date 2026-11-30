@@ -41,7 +41,8 @@ test.describe('profile review and approval flow', () => {
     await page.getByLabel('Description (optional)').fill('Role for testing CV ingestion and review.');
     await page.getByRole('button', { name: 'Create vacancy' }).click();
     await page.getByRole('table', { name: 'Vacancy list' }).getByRole('link', { name: 'Staff Data Engineer', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Staff Data Engineer' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Staff Data Engineer', level: 1 })).toBeVisible();
+    await page.getByRole('tab', { name: 'Applicants' }).click();
 
     // 3. Upload synthetic PDF CV
     const pdfBuffer = Buffer.from(SYNTHETIC_PDF_B64, 'base64');
@@ -74,7 +75,9 @@ test.describe('profile review and approval flow', () => {
     await expect(statusBadge).toContainText('Draft v1');
     await expect(page.getByText('SQL').first()).toBeVisible();
     await expect(page.getByText(/“SQL”|‘SQL’|SQL/).first()).toBeVisible();
-    await expect(page.getByText(/\[.* \d+:\d+\]/).first()).toBeVisible();
+    await expect(page.getByText('Page 1').first()).toBeVisible();
+    await expect(page.getByText(/\[.* \d+:\d+\]/)).toHaveCount(0);
+    await expect(page.getByText(/: null/)).toHaveCount(0);
 
     // 7. Submit a draft correction with required reason
     await page.locator('#display-name-input').fill('Alice Verified Engineer');

@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import type { components } from '@api-types';
 import { AiProviderForm } from '@/components/ai-provider-form';
 import { EmbeddingStatus } from '@/components/embedding-status';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { WorkspacePage } from '@/components/workspace-page';
 import { WorkspaceStatus } from '@/components/workspace-ui';
 import { request } from '@/lib/api';
+import { formatDisplayDateTime } from '@/lib/format';
 
 type SettingsRead = components['schemas']['SettingsRead'];
 type HealthRead = components['schemas']['HealthRead'];
@@ -20,11 +21,6 @@ const settingsSections = [
   { id: 'embedding-model', label: 'Embedding model' },
   { id: 'system-health', label: 'System health' },
 ];
-
-function subscribeHash(onChange: () => void) {
-  window.addEventListener('hashchange', onChange);
-  return () => window.removeEventListener('hashchange', onChange);
-}
 
 export default function SettingsPage() {
   const settings = useQuery({
@@ -40,8 +36,42 @@ export default function SettingsPage() {
     queryFn: () => request<WorkerHealthRead>('/health/worker'),
   });
 
-  const activeSection = useSyncExternalStore(subscribeHash, () => window.location.hash.slice(1), () => '') || 'language-model';
+  const [activeSection, setActiveSection] = useState('language-model');
   const hasSyncedHash = useRef(false);
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const hash = window.location.hash.slice(1);
+      if (settingsSections.some((section) => section.id === hash)) {
+        setActiveSection(hash);
+      }
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
+  }, []);
+
+  useEffect(() => {
+    const updateActiveFromScroll = () => {
+      const threshold = 140;
+      let current = settingsSections[0].id;
+      for (const { id } of settingsSections) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= threshold) {
+          current = id;
+        }
+      }
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atBottom) {
+        current = settingsSections[settingsSections.length - 1].id;
+      }
+      setActiveSection(current);
+    };
+    window.addEventListener('scroll', updateActiveFromScroll, { passive: true });
+    return () => window.removeEventListener('scroll', updateActiveFromScroll);
+  }, []);
+
   useEffect(() => {
     if (hasSyncedHash.current || !settings.data) return;
     const hash = window.location.hash.slice(1);
@@ -55,6 +85,8 @@ export default function SettingsPage() {
 
   const healthChecking = health.isFetching || (!health.data && !health.isError);
   const healthError = health.isError && !health.isFetching;
+  const workerChecking = workerHealth.isFetching || (!workerHealth.data && !workerHealth.isError);
+  const workerError = workerHealth.isError || workerHealth.data?.worker === 'unavailable';
 
   return (
     <WorkspacePage section="AI settings">
@@ -70,7 +102,14 @@ export default function SettingsPage() {
       <div className="settings-layout">
         <nav aria-label="Settings sections" className="settings-nav">
           {settingsSections.map(({ id, label }) => (
-            <a key={id} href={`#${id}`} aria-current={activeSection === id ? 'location' : undefined}>{label}</a>
+            <a
+              key={id}
+              href={`#${id}`}
+              aria-current={activeSection === id ? 'location' : undefined}
+              onClick={() => setActiveSection(id)}
+            >
+              {label}
+            </a>
           ))}
         </nav>
 
@@ -148,30 +187,15 @@ export default function SettingsPage() {
             <div className="workspace-card workspace-section">
               <div className="workspace-kv">
                 <span>Database</span>
-                <p
-                  role="status"
-                  aria-label="Database status"
-                  className={`inline-flex items-center gap-1.5 text-xs ${
-                    healthError
-                      ? 'font-medium text-danger'
-                      : healthChecking
-                        ? 'font-medium text-secondary'
-                        : 'font-medium text-foreground'
-                  }`}
-                >
-                  {healthError ? (
-                    <AlertTriangle className="size-4 shrink-0" strokeWidth={1.65} aria-hidden="true" />
-                  ) : !healthChecking && health.data ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                  ) : null}
-                  <span>
+                <span role="status" aria-label="Database status">
+                  <WorkspaceStatus tone={healthError ? 'bad' : healthChecking ? undefined : 'good'}>
                     {healthChecking
                       ? 'Checking connection…'
                       : healthError
                         ? 'Connection unavailable'
                         : 'Database connected'}
-                  </span>
-                </p>
+                  </WorkspaceStatus>
+                </span>
               </div>
 
               {healthError && (
@@ -194,36 +218,21 @@ export default function SettingsPage() {
                   <p className="text-[13px] font-medium text-foreground">Background worker</p>
                   <p className="metadata mt-0.5">
                     {workerHealth.data?.last_seen_at
-                      ? `Last heartbeat: ${new Date(workerHealth.data.last_seen_at).toLocaleString()}`
+                      ? `Last heartbeat: ${formatDisplayDateTime(workerHealth.data.last_seen_at)}`
                       : 'No worker heartbeat recorded yet.'}
                   </p>
                 </div>
-                <p
-                  role="status"
-                  aria-label="Background worker status"
-                  className={`inline-flex items-center gap-1.5 text-xs ${
-                    workerHealth.isError || workerHealth.data?.worker === 'unavailable'
-                      ? 'font-medium text-danger'
-                      : workerHealth.isFetching || !workerHealth.data
-                        ? 'font-medium text-secondary'
-                        : 'font-medium text-foreground'
-                  }`}
-                >
-                  {workerHealth.data?.worker === 'unavailable' ? (
-                    <AlertTriangle className="size-4 shrink-0" strokeWidth={1.65} aria-hidden="true" />
-                  ) : workerHealth.data?.worker === 'ready' ? (
-                    <CheckCircle2 className="size-4 shrink-0 text-icon" strokeWidth={1.65} aria-hidden="true" />
-                  ) : null}
-                  <span>
-                    {workerHealth.isFetching || (!workerHealth.data && !workerHealth.isError)
+                <span role="status" aria-label="Background worker status">
+                  <WorkspaceStatus tone={workerChecking ? undefined : workerError ? 'bad' : 'good'}>
+                    {workerChecking
                       ? 'Checking worker…'
                       : workerHealth.isError
                         ? 'Worker status unavailable'
                         : workerHealth.data?.worker === 'ready'
                           ? 'Worker active'
                           : 'Worker unavailable'}
-                  </span>
-                </p>
+                  </WorkspaceStatus>
+                </span>
               </div>
 
               {workerHealth.data?.worker === 'unavailable' && (

@@ -8,7 +8,7 @@ test.describe('automatic recruiter ranking', () => {
     test.setTimeout(90_000);
     await page.goto('/');
     await page.getByRole('button', { name: 'Open Software Engineer demo' }).click();
-    await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Software Engineer', exact: true, level: 1 })).toBeVisible();
     await page.getByRole('tab', { name: 'Overview' }).click();
     await expect(page.getByRole('region', { name: 'Job description' })).toContainText('Alder Harbor');
     await page.getByRole('tab', { name: 'Criteria' }).click();
@@ -37,9 +37,10 @@ test.describe('automatic recruiter ranking', () => {
     await expect(ranking.locator('tbody').getByRole('row').first()).toContainText('100 out of 100');
     await expect(page.getByRole('button', { name: /approve profile|evaluate selected/i })).toHaveCount(0);
 
-    const launch = ranking.getByRole('button', { name: 'Mira Chen', exact: true });
+    const launch = ranking.getByRole('button', { name: 'Review Mira Chen', exact: true });
     await launch.focus();
     await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/tab=applicants&application=/);
     const dialog = page.getByRole('dialog', { name: 'Mira Chen' });
     await expect(dialog.getByRole('heading', { name: 'Match breakdown' })).toBeVisible();
     await expect(dialog.getByRole('heading', { name: 'Original CV' })).toBeVisible();
@@ -90,7 +91,7 @@ test.describe('automatic recruiter ranking', () => {
     await page.getByRole('button', { name: 'Top matches', exact: true }).click();
 
     await page.setViewportSize({ width: 390, height: 844 });
-    await expect(page.getByRole('button', { name: 'Mira Chen', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Review Mira Chen', exact: true })).toBeVisible();
     const miraRow = ranking.locator('tbody').getByRole('row').filter({ hasText: 'Mira Chen' });
     await miraRow.getByLabel('Applicant actions', { exact: true }).click();
     const profileLinkBox = await miraRow.getByRole('link', { name: 'Candidate profile' }).boundingBox();
@@ -131,7 +132,7 @@ test.describe('automatic recruiter ranking', () => {
     const historyPath = '**/api/v1/applications/*/reviews';
     await page.route(matchPath, (route) => route.fulfill({ status: 500 }));
     await page.route(historyPath, (route) => route.fulfill({ status: 500 }));
-    await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Review Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByRole('alert')).toContainText('This applicant match is unavailable.');
     await page.unroute(matchPath);
@@ -159,7 +160,7 @@ test.describe('automatic recruiter ranking', () => {
     if (!docx) {
       // Failed PDF preview still keeps Download CV usable
       await page.route('**/api/v1/documents/*/content', (route) => route.fulfill({ status: 500 }));
-      await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click();
+      await page.getByRole('button', { name: 'Review Synthetic Candidate', exact: true }).click();
       await expect(dialog.getByText('PDF preview is unavailable. Download the CV to view the original.')).toBeVisible({ timeout: 15_000 });
       await expect(dialog.getByRole('link', { name: 'Download CV' })).toHaveAttribute('href', downloadHref);
       await page.unroute('**/api/v1/documents/*/content');
@@ -183,7 +184,7 @@ test.describe('automatic recruiter ranking', () => {
         }];
         await route.fulfill({ response: res, json: data });
       });
-      await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click();
+      await page.getByRole('button', { name: 'Review Synthetic Candidate', exact: true }).click();
       await dialog.getByRole('button', { name: /Open CV passage.*Built SQL reports/ }).click();
       await expect(dialog.locator('mark')).toContainText('Built SQL reports.');
       await expect(dialog.getByRole('link', { name: 'Download CV' })).toHaveAttribute('href', downloadHref);
@@ -203,7 +204,7 @@ test.describe('automatic recruiter ranking', () => {
     await upload.getByLabel('CV files').setInputFiles('tests/fixtures/synthetic-sql-two-pages.pdf');
     await upload.getByRole('button', { name: 'Upload CVs', exact: true }).click();
     await expect(upload).toHaveCount(0);
-    await page.getByRole('button', { name: 'Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
+    await page.getByRole('button', { name: 'Review Synthetic Candidate', exact: true }).click({ timeout: 20_000 });
     const match = page.getByRole('dialog', { name: 'Synthetic Candidate' });
     await expect(match.getByText('100 / 100', { exact: true })).toBeVisible();
     await expect(match.getByText('Page 1 of 2')).toBeVisible({ timeout: 15_000 });
@@ -211,23 +212,30 @@ test.describe('automatic recruiter ranking', () => {
     await expect(match.getByText('Page 2 of 2')).toBeVisible();
     await expect(match.locator('[data-cited="true"]').first()).toBeVisible();
     await match.getByRole('button', { name: 'Shortlist', exact: true }).click();
-    await match.getByLabel('Reason for changing the shortlist').fill('Relevant SQL work');
-    await match.getByRole('button', { name: 'Confirm shortlist' }).click();
+    const shortlistDialog = page.getByRole('dialog', { name: 'Shortlist candidate' });
+    await shortlistDialog.getByLabel('Reason for changing the shortlist').fill('Relevant SQL work');
+    await shortlistDialog.getByRole('button', { name: 'Confirm shortlist' }).click();
     await expect(match.getByRole('button', { name: 'Shortlisted', exact: true })).toBeVisible();
     await match.getByRole('button', { name: 'Add note' }).click();
-    await match.getByLabel('Note', { exact: true }).fill('Ask about reporting scope');
-    await match.getByRole('button', { name: 'Save note' }).click();
+    const noteDialog = page.getByRole('dialog', { name: 'Add reviewer note' });
+    await noteDialog.getByLabel('Note', { exact: true }).fill('Ask about reporting scope');
+    await noteDialog.getByRole('button', { name: 'Save note' }).click();
     await expect(match.getByText('Ask about reporting scope')).toBeVisible();
 
     await match.getByRole('button', { name: 'Correct extracted detail' }).click();
-    await match.getByLabel('CV detail').selectOption({ label: 'skill · SQL' });
-    await match.getByLabel('Remove this extracted detail').check();
-    await match.getByLabel('Reason for correction').fill('Treat the work detail as unverified.');
-    await match.getByRole('button', { name: 'Save correction' }).click();
+    const correctionDialog = page.getByRole('dialog', { name: 'Correct extracted detail' });
+    await correctionDialog.getByLabel('CV detail').selectOption({ label: 'skill · SQL' });
+    await correctionDialog.getByLabel('Remove this extracted detail').check();
+    await correctionDialog.getByLabel('Reason for correction').fill('Treat the work detail as unverified.');
+    await correctionDialog.getByRole('button', { name: 'Save correction' }).click();
     await expect(match.getByRole('heading', { name: 'Insufficient CV evidence' })).toBeVisible({ timeout: 15_000 });
     await expect(match.getByText('Ask about reporting scope')).toBeVisible();
     await match.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('tab', { name: 'Shortlist' }).click();
     await expect(page.getByRole('table', { name: 'Shortlisted applicants' }).getByText('Synthetic Candidate')).toBeVisible();
+    await page.getByRole('table', { name: 'Shortlisted applicants' }).getByRole('button', { name: 'Review Synthetic Candidate', exact: true }).click();
+    await expect(page).toHaveURL(/tab=shortlist&application=/);
+    await expect(page.getByRole('dialog', { name: 'Synthetic Candidate' }).getByText('Back to shortlist')).toBeVisible();
+    await page.getByRole('dialog', { name: 'Synthetic Candidate' }).getByRole('button', { name: 'Close' }).click();
   });
 });

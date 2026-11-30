@@ -4,7 +4,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { WorkspaceDialog } from '@/components/workspace-dialog';
+import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { ApiError, requestVoid } from '@/lib/api';
 
 export interface DeleteVacancyDialogProps {
@@ -43,10 +43,11 @@ export function DeleteVacancyDialog({ vacancy, onClose, onDeleted }: DeleteVacan
       dismissible={!deletion.isPending}
       onClose={onClose}
     >
-      <div className="grid gap-3 p-5">
-        <Dialog.Title className="text-lg font-semibold [overflow-wrap:anywhere]">
-          Delete {vacancy.title}?
-        </Dialog.Title>
+      <WorkspaceDialogHeader title="Delete vacancy" disabled={deletion.isPending} />
+      <div className="grid gap-3 px-[22px] py-5">
+        <p className="font-semibold text-foreground [overflow-wrap:anywhere]">
+          Remove &ldquo;{vacancy.title}&rdquo;?
+        </p>
         <Dialog.Description className="text-sm text-secondary">
           This permanently removes the vacancy, its criteria, applications, rankings, and review history. Candidate profiles and CVs remain available.
         </Dialog.Description>
@@ -55,21 +56,21 @@ export function DeleteVacancyDialog({ vacancy, onClose, onDeleted }: DeleteVacan
             {deletion.error instanceof ApiError ? deletion.error.message : 'Deleting the vacancy failed.'}
           </p>
         )}
-        <div className="action-row justify-end pt-1">
-          <Dialog.Close render={<Button type="button" variant="outline" disabled={deletion.isPending} />}>
-            Cancel
-          </Dialog.Close>
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={deletion.isPending}
-            onClick={() => deletion.mutate()}
-          >
-            <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
-            {deletion.isPending ? 'Deleting…' : 'Delete vacancy'}
-          </Button>
-        </div>
       </div>
+      <WorkspaceDialogFooter>
+        <Dialog.Close render={<Button type="button" variant="outline" disabled={deletion.isPending} />}>
+          Cancel
+        </Dialog.Close>
+        <Button
+          type="button"
+          variant="destructive"
+          disabled={deletion.isPending}
+          onClick={() => deletion.mutate()}
+        >
+          <Trash2 className="size-4" strokeWidth={1.65} aria-hidden="true" />
+          {deletion.isPending ? 'Deleting…' : 'Delete vacancy'}
+        </Button>
+      </WorkspaceDialogFooter>
     </WorkspaceDialog>
   );
 }

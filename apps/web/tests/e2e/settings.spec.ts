@@ -55,8 +55,8 @@ test.describe('settings', () => {
     await expect(page.getByText(/sign in|log in|register/i)).toHaveCount(0);
     await expect(indexing.getByRole('region', { name: 'Indexing status' })).toBeVisible();
 
-    page.once('dialog', (dialog) => dialog.accept());
     await llm.getByRole('button', { name: 'Clear configuration' }).click();
+    await page.getByRole('dialog', { name: 'Clear configuration?' }).getByRole('button', { name: 'Confirm clear' }).click();
     await expect(llm.getByText('Configuration cleared.')).toBeVisible();
     await expect(language.getByText('Not configured')).toBeVisible();
     await expect(indexing.getByText(/Active · revision/)).toBeVisible();
