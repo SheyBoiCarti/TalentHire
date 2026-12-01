@@ -17,5 +17,14 @@ playwright-report/
 test-results/
 /data/
 /secrets/
+/backups/
+/restored-docs/
+/.playwright-mcp/
+/qa-artifacts/
 *.log
-/docs/
+!/docs/
+/docs/*
+!/docs/screenshots/
+/docs/screenshots/*
+!/docs/screenshots/*.png
+/docs/screenshots/*/

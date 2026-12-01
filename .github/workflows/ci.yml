@@ -6,6 +6,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Free runner disk space
         run: |
           df -h /
@@ -20,6 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Check docs paths
+        run: python3 scripts/check_docs_paths.py --history
       - name: Check Compose prerequisite and isolated merge
         run: |
           make check-compose
