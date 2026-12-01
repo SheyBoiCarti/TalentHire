@@ -125,6 +125,7 @@ export function MatchDialog({
   const shortlistButton = useRef<HTMLButtonElement>(null);
   const noteButton = useRef<HTMLButtonElement>(null);
   const correctButton = useRef<HTMLButtonElement>(null);
+  const backButton = useRef<HTMLButtonElement>(null);
   const [view, setView] = useState<'match' | 'cv'>('match');
   const [location, setLocation] = useState<{ documentId?: string; page: number; selectedCriterionId?: string; citation?: Citation }>();
   const [action, setAction] = useState<'shortlist' | 'note'>();
@@ -240,6 +241,7 @@ export function MatchDialog({
     <WorkspaceDialog
       label={match ? `Match for ${match.name}` : 'Applicant match'}
       placement="workspace"
+      initialFocus={backButton}
       dismissible={!action && !correcting}
       onClose={onClose}
     >
@@ -250,7 +252,7 @@ export function MatchDialog({
       ]} />
       <header className="match-header">
         <div className="workspace-toolbar">
-          <Dialog.Close render={<Button variant="link" aria-label="Close" />}>
+          <Dialog.Close render={<Button ref={backButton} variant="link" aria-label="Close" />}>
             <ArrowLeft className="size-[17px]" strokeWidth={1.6} aria-hidden="true" />
             {backLabel}
           </Dialog.Close>
@@ -281,7 +283,14 @@ export function MatchDialog({
         {match && (
           <div className="workspace-summary">
             {match.score !== null && <span><strong className="tabular-nums" aria-label={scoreText(match.score)}>{match.score} / 100</strong> match score</span>}
-            {match.criteria.length > 0 && <span>{match.criteria.filter(({ state }) => state === 'supported').length} / {match.criteria.length} criteria met</span>}
+            {(() => {
+              const scorable = match.criteria.filter(
+                (criterion) => criterion.priority !== 'optional' || criterion.maximum_points > 0,
+              );
+              return scorable.length > 0 ? (
+                <span>{scorable.filter(({ state }) => state === 'supported').length} / {scorable.length} criteria met</span>
+              ) : null;
+            })()}
             <WorkspaceStatus tone={match.shortlisted ? 'good' : undefined}>
               {match.shortlisted ? 'Shortlisted' : 'Ready for review'}
             </WorkspaceStatus>
@@ -383,7 +392,11 @@ export function MatchDialog({
                     >
                       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
                         <h4 className="min-w-0">{criterion.name}</h4>
-                        <strong className="tabular-nums">{criterion.earned_points} / {criterion.maximum_points} points</strong>
+                        <strong className="tabular-nums">
+                          {criterion.priority === 'optional' && criterion.maximum_points === 0
+                            ? 'Optional (0 pts)'
+                            : `${criterion.earned_points} / ${criterion.maximum_points} points`}
+                        </strong>
                       </div>
                       <p className="text-secondary">{criterion.priority === 'mandatory' ? 'Required' : criterion.priority === 'preferred' ? 'Preferred' : 'Optional'} · {assessmentStates[criterion.state]}</p>
                       <p>{criterion.reason}</p>

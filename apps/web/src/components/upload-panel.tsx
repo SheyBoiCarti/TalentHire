@@ -478,7 +478,7 @@ export function UploadPanel({
 
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-[22px] py-[15px]">
               <Dialog.Close render={<Button type="button" variant="outline" disabled={uploading} />}>
-                Cancel
+                {hasCommittedBatches ? 'Close' : 'Cancel'}
               </Dialog.Close>
               <Button type="submit" disabled={inputDisabled || !selected.length}>
                 <Upload className="size-4" strokeWidth={1.65} aria-hidden="true" />

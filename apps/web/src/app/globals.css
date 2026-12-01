@@ -416,12 +416,13 @@ input[type="checkbox"]:disabled {
 }
 .applicant-table th:first-child { width: 43px; }
 .applicant-table .rank-column { width: 61px; white-space: nowrap; }
-.applicant-table .score-column { width: 14%; }
-.applicant-table .criteria-column { width: 12%; white-space: nowrap; }
-.applicant-table .gaps-column { width: 17%; }
-.applicant-table .review-column { width: 17%; }
+.applicant-table .score-column { width: 12%; }
+.applicant-table .criteria-column { width: 10%; white-space: nowrap; }
+.applicant-table .gaps-column { width: 18%; }
+.applicant-table .review-column { width: 15%; }
 .applicant-table .rationale-column { width: 37%; }
-.applicant-table .actions-column { width: 138px; }
+.applicant-table .actions-column { width: 120px; }
+.applicant-table th:nth-child(3), .applicant-table .applicant-name { min-width: 180px; }
 .applicant-table tbody td:first-child { padding-inline: 9px; }
 .applicant-table summary { min-height: 20px; }
 .applicant-table .applicant-actions .workspace-action { padding-left: 0; }
@@ -451,7 +452,7 @@ input[type="checkbox"]:disabled {
 @media (min-width: 1200px) {
   .applicant-table:not(.shortlist-table) th:first-child { width: 56px; }
   .applicant-table .rank-column { width: 64px; }
-  .applicant-table:not(.shortlist-table) .score-column { width: 17%; }
+  .applicant-table:not(.shortlist-table) .score-column { width: 13%; }
 }
 @media (min-width: 921px) {
   .applicant-name .row-action { min-height: 0; }

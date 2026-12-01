@@ -61,9 +61,13 @@ function formatFactValue(value: unknown): string | null {
     return items.length > 0 ? items.join(', ') : null;
   }
   if (typeof value === 'object') {
-    if ('value' in value && (typeof value.value === 'string' || typeof value.value === 'number')) {
-      const text = String(value.value).trim();
-      return text === '' ? null : text;
+    if ('value' in value) {
+      const inner = (value as { value?: unknown }).value;
+      if (inner === null || inner === undefined) return 'Unknown';
+      if (typeof inner === 'string' || typeof inner === 'number') {
+        const text = String(inner).trim();
+        return text === '' ? 'Unknown' : text;
+      }
     }
     const serialized = JSON.stringify(value);
     return serialized && serialized !== '{}' ? serialized : null;

@@ -86,7 +86,8 @@ test.describe('automatic recruiter ranking', () => {
     const fourth = ranking.getByRole('checkbox', { name: 'Compare Comparison limit candidate', exact: true });
     await expect(fourth).toBeDisabled();
     await page.getByRole('button', { name: 'Clear selection' }).click();
-    await expect(fourth).toBeEnabled();
+    await expect(fourth).toBeDisabled();
+    await expect(ranking.getByRole('checkbox', { name: 'Compare Mira Chen' })).toBeEnabled();
     await expect(ranking.getByRole('checkbox', { name: 'Compare Mira Chen' })).not.toBeChecked();
     await page.getByRole('button', { name: 'Top matches', exact: true }).click();
 

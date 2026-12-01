@@ -143,7 +143,7 @@ export default function DashboardClient({ isDemo = false }: DashboardClientProps
   const metrics = [
     { label: 'Open vacancies', value: projection?.openVacancies, loading: vacancies.isPending, detail: `${closedCount} closed ${closedCount === 1 ? 'vacancy' : 'vacancies'}` },
     { label: 'Applicants', value: totalApplicants, loading: vacancies.isPending || (openVacancyIds.length > 0 && applicantCounts.isPending), detail: 'Across open vacancies' },
-    { label: 'Ready for review', value: projection && !projection.partialTopData ? projection.ready.length : null, loading: rankingLoading, detail: 'Among current top matches' },
+    { label: 'Ready for review', value: projection && !projection.partialTopData ? projection.readyTotal : null, loading: rankingLoading, detail: 'Unshortlisted top matches' },
     { label: 'Shortlisted', value: projection?.shortlisted, loading: rankingLoading, detail: 'Across open vacancies' },
   ];
 

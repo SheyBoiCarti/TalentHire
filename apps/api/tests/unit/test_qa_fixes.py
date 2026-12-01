@@ -1432,3 +1432,148 @@ def test_th_l01_field_in_source_agreement_between_extraction_gaps_and_ranking_sc
     assert total == Decimal(100)
     assert gaps == []
     assert bd[0]["earned_points"] == 100
+
+
+def test_qa001_deterministic_date_fallback_populates_null_llm_dates():
+    """QA-001: Deterministic date-range fallback fills null/unknown dates from cited evidence."""
+    from app.modules.documents.evidence import ungrounded_fact_fields
+    elena_line = "Senior Backend Engineer, DataForge Inc. (Full-time), July 2021 - September 2024"
+    marcus_line = "Backend Engineer, Velocity Payments (Full-time), January 2020 - June 2024"
+    present_line = "Software Engineer, Acme Corp (Full-time), 03/2021 - Present"
+    blocks = [
+        {"anchor": "b1", "text": elena_line},
+        {"anchor": "b2", "text": marcus_line},
+        {"anchor": "b3", "text": present_line},
+    ]
+
+    profile = extract_profile(
+        blocks,
+        _StubLLM({
+            "suggested_display_name": "Elena Vance",
+            "attributes": [
+                {
+                    "kind": "employment",
+                    "facts": {
+                        "title": "Senior Backend Engineer",
+                        "employer": "DataForge Inc.",
+                        "work_type": "full_time",
+                        "start_date": {"value": None, "precision": "unknown"},
+                        "end_date": {"value": None, "precision": "unknown"},
+                        "skills": [],
+                    },
+                    "evidence": [{"block_id": "b1", "start": 0, "end": len(elena_line), "excerpt": elena_line}],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
+                },
+                {
+                    "kind": "employment",
+                    "facts": {
+                        "title": "Backend Engineer",
+                        "employer": "Velocity Payments",
+                        "work_type": "full_time",
+                        "start_date": {"value": None, "precision": "unknown"},
+                        "end_date": {"value": None, "precision": "unknown"},
+                        "skills": [],
+                    },
+                    "evidence": [{"block_id": "b2", "start": 0, "end": len(marcus_line), "excerpt": marcus_line}],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
+                },
+                {
+                    "kind": "employment",
+                    "facts": {
+                        "title": "Software Engineer",
+                        "employer": "Acme Corp",
+                        "work_type": "full_time",
+                        "start_date": None,
+                        "end_date": None,
+                        "skills": [],
+                    },
+                    "evidence": [{"block_id": "b3", "start": 0, "end": len(present_line), "excerpt": present_line}],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
+                },
+            ],
+        }),
+    )
+
+    assert len(profile.attributes) == 3
+    elena, marcus, present = profile.attributes
+    assert elena.facts.start_date.value == "2021-07"
+    assert elena.facts.end_date.value == "2024-09"
+    assert elena.scoreable is True
+    assert ungrounded_fact_fields(elena) == []
+
+    assert marcus.facts.start_date.value == "2020-01"
+    assert marcus.facts.end_date.value == "2024-06"
+    assert marcus.scoreable is True
+
+    assert present.facts.start_date.value == "2021-03"
+    assert present.facts.ongoing is True
+    assert present.facts.end_date is None
+
+
+def test_qa005_skill_evidence_supports_morphological_variants():
+    """QA-005: Explicit test/testing phrasing supports unit/integration/automated testing skills."""
+    excerpt = "Authored over 400 automated unit and integration tests using pytest and Testcontainers."
+    blocks = [{"anchor": "b1", "text": excerpt}]
+    profile = extract_profile(
+        blocks,
+        _StubLLM({
+            "attributes": [
+                {
+                    "kind": "skill",
+                    "facts": {"name": skill},
+                    "evidence": [{"block_id": "b1", "start": 0, "end": len(excerpt), "excerpt": excerpt}],
+                    "claim_context": {"claim_type": "contextual_evidence", "responsibility": "individual", "negated": False},
+                }
+                for skill in ("unit testing", "integration testing", "automated testing")
+            ],
+        }),
+    )
+    assert [a.scoreable for a in profile.attributes] == [True, True, True]
+
+
+def test_qa008_optional_weight_zero_criteria_included_in_breakdown():
+    """QA-008: Optional (weight=0) criteria appear in breakdown without altering weighted score."""
+    excerpt = "Skills: Python, Docker"
+    attrs = [
+        ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "Python"},
+            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(excerpt), excerpt=excerpt)],
+            scoreable=True,
+        ),
+        ReviewedAttributeRead(
+            id=uuid4(),
+            kind="skill",
+            facts={"name": "Docker"},
+            evidence=[EvidenceSpan(block_id="b1", start=0, end=len(excerpt), excerpt=excerpt)],
+            scoreable=True,
+        ),
+    ]
+    criteria = parse_stored_criteria([
+        {
+            "id": str(uuid4()),
+            "name": "Python",
+            "priority": "mandatory",
+            "weight": 100,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {"skill": "Python", "alternative_skills": []},
+        },
+        {
+            "id": str(uuid4()),
+            "name": "Docker",
+            "priority": "optional",
+            "weight": 0,
+            "evaluation_strategy": "skill_presence",
+            "evaluation_config": {"skill": "Docker", "alternative_skills": []},
+        },
+    ])
+    bd, gaps, total = evaluate_cv(criteria, attrs, {"b1": excerpt}, date(2026, 12, 1))
+    assert total == Decimal(100)
+    assert gaps == []
+    assert len(bd) == 2
+    assert bd[1]["name"] == "Docker"
+    assert bd[1]["priority"] == "optional"
+    assert bd[1]["maximum_points"] == 0
+    assert bd[1]["earned_points"] == 0
+    assert bd[1]["state"] == "supported"

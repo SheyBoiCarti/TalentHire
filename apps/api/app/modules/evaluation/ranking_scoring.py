@@ -331,8 +331,6 @@ def evaluate_cv(
     required_gaps: list[str] = []
     weighted: list[WeightedResult] = []
     for criterion in criteria:
-        if criterion.weight == 0:
-            continue
         if isinstance(criterion, RequirementEvidenceCriterion):
             evidence = work_evidence.get(str(criterion.id)) if work_evidence is not None else None
             assessment, citations = assess_work_evidence(evidence, blocks)

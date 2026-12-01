@@ -350,15 +350,19 @@ export function CriteriaEditor({
   }, [editingState, fieldError]);
 
   const [localError, setLocalError] = useState<string | null>(null);
+  const committedRows = useMemo(
+    () => (editingState?.isNew ? rows.filter((r) => r.id !== editingState.id) : rows),
+    [editingState, rows],
+  );
   const activeTotal = useMemo(
-    () => rows.filter((r) => r.priority !== 'optional' || r.weight > 0).reduce((sum, r) => sum + r.weight, 0),
-    [rows],
+    () => committedRows.filter((r) => r.priority !== 'optional' || r.weight > 0).reduce((sum, r) => sum + r.weight, 0),
+    [committedRows],
   );
   const isOutdatedCopy = (row: Row) =>
     row.sourceDescriptionRevision !== undefined && row.sourceDescriptionRevision !== descriptionRevision;
   const staleCopy = rows.some(isOutdatedCopy);
-  const integerWeights = rows.every((row) => Number.isInteger(row.weight));
-  const weightsValid = integerWeights && activeTotal === 100 && rows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
+  const integerWeights = committedRows.every((row) => Number.isInteger(row.weight));
+  const weightsValid = integerWeights && activeTotal === 100 && committedRows.every((row) => row.priority === 'optional' ? row.weight === 0 : row.weight > 0);
 
   const openEditModal = (row: Row) => {
     setFieldError(null);
@@ -542,10 +546,10 @@ export function CriteriaEditor({
       </div>
       {hasActiveCriteria && <p className="feedback">The active version remains in use until a new draft is approved.</p>}
       <div className="workspace-card">
-        {rows.length === 0 && <p className="workspace-section text-secondary">Add a criterion and assign weights before activating the draft.</p>}
-        {rows.length > 0 && (
+        {committedRows.length === 0 && <p className="workspace-section text-secondary">Add a criterion and assign weights before activating the draft.</p>}
+        {committedRows.length > 0 && (
         <ul className="divide-y divide-border" aria-label="Criteria draft list">
-          {rows.map((row, index) => {
+          {committedRows.map((row, index) => {
             const strategyLabel = STRATEGIES.find((item) => item.value === row.strategy)?.label ?? row.strategy;
             const priorityLabel =
               row.priority === 'mandatory' ? 'Required' : row.priority === 'preferred' ? 'Preferred' : 'Optional';
@@ -618,7 +622,7 @@ export function CriteriaEditor({
         {actionsContainer ? createPortal(approveAction, actionsContainer) : approveAction}
         <span className="metadata tabular-nums">Draft weight total <strong>{activeTotal} / 100</strong></span>
       </div>
-      {rows.length > 0 && !weightsValid && (
+      {committedRows.length > 0 && !weightsValid && (
         <p className="text-sm text-secondary">Give each required or preferred criterion a positive weight and bring their total to 100 points.</p>
       )}
 

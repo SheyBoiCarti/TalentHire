@@ -30,6 +30,34 @@ def _attr_value(obj: Any, key: str, default: Any = None) -> Any:
     return getattr(obj, key, default)
 
 
+def _token_variants(token: str) -> list[str]:
+    variants = [token]
+    if token.endswith("ization") and len(token) > 9:
+        stem = token[:-7]
+        variants.extend([f"{stem}ize", f"{stem}ized", f"{stem}izing", f"{stem}er", f"{stem}ers"])
+    elif token.endswith("ment") and len(token) > 6:
+        stem = token[:-4]
+        variants.extend([stem, f"{stem}s", f"{stem}ing", f"{stem}ed"])
+    elif token.endswith("ing") and len(token) > 5:
+        stem = token[:-3]
+        variants.extend([stem, f"{stem}s", f"{stem}ed", f"{stem}er", f"{stem}ers", f"{stem}e"])
+    elif token.endswith("ed") and len(token) > 4:
+        variants.extend([token[:-2], token[:-1]])
+    elif token.endswith("s") and not token.endswith("ss") and len(token) > 3:
+        variants.append(token[:-1])
+    return variants
+
+
+def _skill_supported_by_text(raw_name: str, text: str) -> bool:
+    terms = skill_search_terms(raw_name)
+    if terms and any(_term_in_text(term, text) for term in terms):
+        return True
+    tokens = [tok for tok in re.findall(r"[A-Za-z0-9]+", raw_name.casefold()) if len(tok) >= 2]
+    if len(tokens) < 2:
+        return False
+    return all(any(_term_in_text(variant, text) for variant in _token_variants(tok)) for tok in tokens)
+
+
 def evidence_supports_claim(attribute: ExtractedAttribute | Any) -> bool:
     """Verify that cited excerpts lexically support the extracted claim facts."""
     kind = str(_attr_value(attribute, "kind", "") or "")
@@ -49,8 +77,7 @@ def evidence_supports_claim(attribute: ExtractedAttribute | Any) -> bool:
         if bool(_attr_value(facts, "semantic_only", False)):
             return True
         raw_name = _attr_value(facts, "name") or _attr_value(facts, "canonical_name") or ""
-        terms = skill_search_terms(str(raw_name))
-        return bool(terms) and any(_term_in_text(term, combined) for term in terms)
+        return _skill_supported_by_text(str(raw_name), combined)
 
     if kind == "employment":
         candidates: list[str] = []
@@ -353,7 +380,7 @@ def ungrounded_fact_fields(attribute: ExtractedAttribute | Any) -> list[str]:
     if isinstance(skills, list) and any(
         isinstance(s, str)
         and s.strip()
-        and not any(_term_in_text(term, source) for term in skill_search_terms(s))
+        and not _skill_supported_by_text(s, source)
         for s in skills
     ):
         gaps.append("skills")

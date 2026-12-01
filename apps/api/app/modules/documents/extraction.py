@@ -28,6 +28,7 @@ from app.modules.documents.models import Document
 from app.modules.documents.models import SourceBlock as SourceBlockModel
 from app.modules.documents.schema import (
     DateSpec,
+    EducationFacts,
     EmploymentFacts,
     ExtractedAttribute,
     ExtractedProfile,
@@ -549,6 +550,105 @@ def _run_evidence_repair_pass(
     return updated
 
 
+_MONTH_NUMBERS: dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+_MONTH_NAMES_RE = (
+    r"(?:January|Jan|February|Feb|March|Mar|April|Apr|May|June|Jun|"
+    r"July|Jul|August|Aug|September|Sept?|October|Oct|November|Nov|December|Dec)"
+)
+_DATE_ENDPOINT_RE = (
+    rf"(?:{_MONTH_NAMES_RE}\.?\s*,?\s*(?:19|20)\d{{2}}"
+    r"|(?:19|20)\d{2}-(?:0?[1-9]|1[0-2])"
+    r"|(?:0?[1-9]|1[0-2])/(?:19|20)\d{2}"
+    r"|(?:19|20)\d{2})"
+)
+_ONGOING_ENDPOINT_RE = r"(?:present|current|now|ongoing|to\s+date)"
+_DATE_RANGE_RE = re.compile(
+    rf"(?<!\d)({_DATE_ENDPOINT_RE})\s*(?:-|–|—|\bto\b|\buntil\b|\bthrough\b)\s*({_DATE_ENDPOINT_RE}|{_ONGOING_ENDPOINT_RE})\b",
+    re.IGNORECASE,
+)
+
+
+def _parse_date_endpoint(token: str) -> DateSpec | None:
+    cleaned = token.strip()
+    m_month_year = re.fullmatch(rf"({_MONTH_NAMES_RE})\.?\s*,?\s*((?:19|20)\d{{2}})", cleaned, re.IGNORECASE)
+    if m_month_year:
+        month = _MONTH_NUMBERS.get(m_month_year.group(1).casefold())
+        year = m_month_year.group(2)
+        if month:
+            return DateSpec(value=f"{year}-{month:02d}", precision="month")
+    m_iso_month = re.fullmatch(r"((?:19|20)\d{2})-(0?[1-9]|1[0-2])", cleaned)
+    if m_iso_month:
+        return DateSpec(value=f"{m_iso_month.group(1)}-{int(m_iso_month.group(2)):02d}", precision="month")
+    m_slash_month = re.fullmatch(r"(0?[1-9]|1[0-2])/((?:19|20)\d{2})", cleaned)
+    if m_slash_month:
+        return DateSpec(value=f"{m_slash_month.group(2)}-{int(m_slash_month.group(1)):02d}", precision="month")
+    if re.fullmatch(r"(?:19|20)\d{2}", cleaned):
+        return DateSpec(value=cleaned, precision="year")
+    return None
+
+
+def _date_unset(spec: DateSpec | None) -> bool:
+    return spec is None or spec.precision == "unknown" or spec.value is None
+
+
+def _apply_deterministic_date_fallback(attr: ExtractedAttribute) -> ExtractedAttribute:
+    """Populate missing/unknown start_date and end_date from verbatim date ranges in evidence."""
+    if not isinstance(attr.facts, (EmploymentFacts, EducationFacts, ProjectFacts)):
+        return attr
+    if not attr.evidence:
+        return attr
+    need_start = _date_unset(attr.facts.start_date)
+    is_ongoing = isinstance(attr.facts, EmploymentFacts) and attr.facts.ongoing
+    need_end = _date_unset(attr.facts.end_date) and not is_ongoing
+    if not need_start and not need_end:
+        return attr
+
+    source = "\n".join(span.excerpt for span in attr.evidence if span.excerpt)
+    match = _DATE_RANGE_RE.search(source)
+    if not match:
+        return attr
+
+    parsed_start = _parse_date_endpoint(match.group(1))
+    end_raw = match.group(2).strip()
+    end_is_ongoing = bool(re.fullmatch(_ONGOING_ENDPOINT_RE, end_raw, re.IGNORECASE))
+    parsed_end = None if end_is_ongoing else _parse_date_endpoint(end_raw)
+
+    if (
+        parsed_start is not None
+        and parsed_end is not None
+        and parsed_start.value
+        and parsed_end.value
+        and parsed_start.value[:4] > parsed_end.value[:4]
+    ):
+        return attr
+
+    updates: dict[str, Any] = {}
+    if need_start and parsed_start is not None and ground_date_in_source(parsed_start, source) is not None:
+        updates["start_date"] = parsed_start
+    if need_end:
+        if end_is_ongoing and isinstance(attr.facts, EmploymentFacts):
+            updates["ongoing"] = True
+        elif parsed_end is not None and ground_date_in_source(parsed_end, source) is not None:
+            updates["end_date"] = parsed_end
+
+    if not updates:
+        return attr
+    return attr.model_copy(update={"facts": attr.facts.model_copy(update=updates)})
+
+
 def extract_profile(
     blocks: list[Any],
     llm_provider: LLMProvider,
@@ -605,12 +705,17 @@ def extract_profile(
         raise AppError("invalid_output", 422, "Extraction output is missing")
 
     resolved_attributes = [
-        attr.model_copy(update={"evidence": resolve_attribute_evidence(block_dict, attr)})
+        _apply_deterministic_date_fallback(
+            attr.model_copy(update={"evidence": resolve_attribute_evidence(block_dict, attr)})
+        )
         for attr in raw_profile.attributes
     ]
-    repaired_attributes = _run_evidence_repair_pass(
-        resolved_attributes, input_blocks, block_dict, llm_provider
-    )
+    repaired_attributes = [
+        _apply_deterministic_date_fallback(attr)
+        for attr in _run_evidence_repair_pass(
+            resolved_attributes, input_blocks, block_dict, llm_provider
+        )
+    ]
 
     # Derive scoreable server-side and enforce confirmed=False
     validated_attributes: list[ExtractedAttribute] = []

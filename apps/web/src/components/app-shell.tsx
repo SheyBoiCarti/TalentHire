@@ -4,8 +4,13 @@ import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { BriefcaseBusiness, FileText, House, Layers, Settings, Star, Users } from 'lucide-react';
 import { Suspense, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import type { components } from '@api-types';
 import { WorkspaceStatus } from '@/components/workspace-ui';
+import { request } from '@/lib/api';
 import { readVacancyLocation, vacancyHref } from '@/lib/vacancy-location';
+
+type VacancyRead = components['schemas']['VacancyRead'];
 
 const vacancyNavigation = [
   { tab: 'overview', label: 'Overview', icon: FileText },
@@ -33,7 +38,14 @@ function VacancyNavigation({ pathname }: { pathname: string }) {
   const detail = /^\/vacancies\/([^/]+)$/.exec(pathname);
   const candidate = pathname.startsWith('/candidates/');
   const vacancyId = detail?.[1] ?? (candidate ? params.get('vacancy_id') : null);
-  if (!vacancyId || !/^[\da-f-]{36}$/i.test(vacancyId)) return null;
+  const validVacancyId = Boolean(vacancyId && /^[\da-f-]{36}$/i.test(vacancyId));
+  const vacancyQuery = useQuery({
+    queryKey: ['vacancy', vacancyId],
+    queryFn: () => request<VacancyRead>(`/vacancies/${vacancyId}`),
+    enabled: validVacancyId,
+    retry: false,
+  });
+  if (!vacancyId || !validVacancyId || vacancyQuery.isError) return null;
   const activeTab = candidate
     ? (params.get('from') === 'shortlist' ? 'shortlist' : 'applicants')
     : readVacancyLocation(params).tab;

@@ -18,6 +18,7 @@ export type DashboardProjection = {
   shortlisted: number | null;
   attention: { vacancy: VacancyRead; kind: 'criteria' | 'needs_file' | 'extraction_failed' | 'no_cv'; count?: number }[];
   ready: { vacancy: VacancyRead; applicant: RankedApplicant }[];
+  readyTotal: number;
   activity: { vacancy: VacancyRead; kind: 'created' | 'criteria_approved'; at: string }[];
   partialTopData: boolean;
 };
@@ -239,6 +240,8 @@ export function projectDashboard(
     return a.vacancy.id < b.vacancy.id ? -1 : a.vacancy.id > b.vacancy.id ? 1 : 0;
   });
 
+  const readyTotal = queues.reduce((sum, queue) => sum + queue.applicants.length, 0);
+
   return {
     openVacancies: openList.length,
     ranked: allTopPresent ? rankedSum : null,
@@ -246,6 +249,7 @@ export function projectDashboard(
     shortlisted: allShortlistPresent ? shortlistSum : null,
     attention,
     ready,
+    readyTotal,
     activity: events.slice(0, 5),
     partialTopData: openList.length > 0 && !allTopPresent,
   };

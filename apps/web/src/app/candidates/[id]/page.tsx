@@ -57,23 +57,7 @@ function CandidateDetailContent() {
     retry: 1,
   });
 
-  const profileQuery = useQuery({
-    queryKey: ['profile', candidateId],
-    queryFn: async () => {
-      try {
-        return await request<ProfileRead>(`/profiles/${candidateId}`);
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          return null;
-        }
-        throw err;
-      }
-    },
-    retry: 1,
-  });
-
   const candidate = candidateQuery.data;
-  const profile = profileQuery.data ?? null;
   const links = useQuery({
     queryKey: ['candidate-links', candidateId],
     queryFn: () => request<CandidateLinks>(`/candidates/${candidateId}/links`),
@@ -100,6 +84,37 @@ function CandidateDetailContent() {
       enabled: Boolean(candidate?.display_name) && links.isSuccess,
     })),
   });
+
+  const definitelyUnparsed = Boolean(
+    candidate &&
+      candidate.approved_profile_version_id == null &&
+      links.isSuccess &&
+      (links.data.documents.length === 0 ||
+        (linkedVacancies.length > 0 &&
+          linkedRankings.every((query) => query.isSuccess) &&
+          linkedRankings.every((query) => {
+            const entry = query.data?.applicants.find((applicant) => applicant.candidate_id === candidateId);
+            return entry && (entry.state === 'needs_file' || entry.state === 'no_cv' || entry.state === 'extraction_failed');
+          }))),
+  );
+
+  const profileQuery = useQuery({
+    queryKey: ['profile', candidateId],
+    queryFn: async () => {
+      try {
+        return await request<ProfileRead>(`/profiles/${candidateId}`);
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          return null;
+        }
+        throw err;
+      }
+    },
+    enabled: candidate?.status === 'active' && links.isSuccess && !definitelyUnparsed,
+    retry: 1,
+  });
+
+  const profile = definitelyUnparsed ? null : (profileQuery.data ?? null);
 
   const deletion = useMutation({
     mutationFn: () => request<JobRead>(`/candidates/${candidateId}`, { method: 'DELETE' }),
@@ -155,7 +170,9 @@ function CandidateDetailContent() {
       )}
       <header className="page-header">
         <div>
-          <h1 data-testid="candidate-display-name" className="min-w-0 [overflow-wrap:anywhere]">{candidate?.display_name ?? 'Candidate'}</h1>
+          <h1 data-testid="candidate-display-name" className="min-w-0 [overflow-wrap:anywhere]">
+            {profile?.pending_display_name || candidate?.display_name || 'Candidate'}
+          </h1>
           <p>Candidate profile · Extracted CV data</p>
         </div>
         <div className="action-row" ref={setApprovalContainer}>
@@ -173,6 +190,7 @@ function CandidateDetailContent() {
             {missing ? 'This candidate is unavailable.' : 'The candidate could not be loaded.'}
           </p>
           {!missing && <Button variant="outline" disabled={candidateQuery.isFetching} onClick={() => candidateQuery.refetch()}>Retry candidate</Button>}
+          <Link href="/vacancies" className="text-link inline-flex items-center max-md:min-h-11">Return to vacancies</Link>
         </div>
       )}
 
@@ -181,14 +199,14 @@ function CandidateDetailContent() {
           <section aria-labelledby="profile-review-title">
             <h2 id="profile-review-title" className="section-header">Profile review</h2>
             <div className="workspace-card workspace-section">
-            {profileQuery.isError && (
+            {!definitelyUnparsed && profileQuery.isError && (
               <div className="action-row">
                 <p role="alert" className="feedback feedback-error">Could not load the candidate profile.</p>
                 <Button variant="outline" disabled={profileQuery.isFetching} onClick={() => profileQuery.refetch()}>Retry loading profile</Button>
               </div>
             )}
-            {profileQuery.isPending && <p role="status">Loading profile…</p>}
-            {profileQuery.data !== undefined && (
+            {!definitelyUnparsed && (links.isPending || profileQuery.isPending) && <p role="status">Loading profile…</p>}
+            {(definitelyUnparsed || profileQuery.data !== undefined) && (
               <ProfileReview
                 candidate={candidate}
                 initialProfile={profile}

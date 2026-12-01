@@ -11,14 +11,14 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { WorkspacePage } from '@/components/workspace-page';
 import { WorkspaceDialog, WorkspaceDialogFooter, WorkspaceDialogHeader } from '@/components/workspace-dialog';
 import { WorkspaceStatus } from '@/components/workspace-ui';
-import { CriteriaEditor } from '@/components/criteria-editor';
+import { CriteriaEditor, WORK_TYPES } from '@/components/criteria-editor';
 import { CriteriaSuggestions } from '@/components/criteria-suggestions';
 import { DeleteVacancyDialog } from '@/components/delete-vacancy-dialog';
 import { UploadPanel } from '@/components/upload-panel';
 import { RankingWorkspace, RankingProgress, useRanking } from '@/components/ranking-workspace';
 import { ApiError, request, requestAll } from '@/lib/api';
 import { requestAllRanking } from '@/lib/dashboard';
-import { formatDisplayDate } from '@/lib/format';
+import { formatDisplayDate, formatShortDisplayDate } from '@/lib/format';
 import { notifyWorkspaceSync } from '@/lib/polling';
 import { readVacancyLocation, vacancyHref, type VacancyTab } from '@/lib/vacancy-location';
 
@@ -209,11 +209,72 @@ function criterionSummary(criterion: Criterion): string {
         parts.push(criterion.evaluation_config.scope_description);
       }
       if (criterion.evaluation_config.accepted_work_types?.length) {
-        parts.push(criterion.evaluation_config.accepted_work_types.join(', '));
+        const labels = criterion.evaluation_config.accepted_work_types.map(
+          (wt) => WORK_TYPES.find((item) => item.value === wt)?.label ?? wt.replaceAll('_', ' '),
+        );
+        parts.push(labels.join(', '));
       }
       return parts.join(' · ');
     }
   }
+}
+
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) =>
+    part.startsWith('**') && part.endsWith('**') && part.length > 4 ? (
+      <strong key={idx} className="font-semibold text-foreground">{part.slice(2, -2)}</strong>
+    ) : (
+      part
+    ),
+  );
+}
+
+function FormattedJobDescription({ text }: { text: string }) {
+  const lines = text.split(/\r?\n/);
+  const blocks: React.ReactNode[] = [];
+  let bullets: string[] = [];
+
+  const flushBullets = (keyPrefix: number) => {
+    if (bullets.length === 0) return;
+    blocks.push(
+      <ul key={`list-${keyPrefix}`} className="list-disc space-y-1 pl-5 text-secondary">
+        {bullets.map((item, idx) => (
+          <li key={idx}>{renderInlineBold(item)}</li>
+        ))}
+      </ul>,
+    );
+    bullets = [];
+  };
+
+  lines.forEach((rawLine, index) => {
+    const trimmed = rawLine.trim();
+    const bulletMatch = /^(?:[-*•])\s+(.+)$/.exec(trimmed);
+    if (bulletMatch) {
+      bullets.push(bulletMatch[1]);
+      return;
+    }
+    flushBullets(index);
+    if (!trimmed) return;
+    const headingMatch = /^#{1,4}\s+(.+)$/.exec(trimmed);
+    if (headingMatch) {
+      const headingText = headingMatch[1].replace(/^\*\*(.+)\*\*$/, '$1');
+      blocks.push(
+        <h4 key={`h-${index}`} className="font-semibold text-foreground">
+          {headingText}
+        </h4>,
+      );
+      return;
+    }
+    blocks.push(
+      <p key={`p-${index}`} className="text-secondary">
+        {renderInlineBold(trimmed)}
+      </p>,
+    );
+  });
+  flushBullets(lines.length);
+
+  return <div className="grid gap-2.5">{blocks}</div>;
 }
 
 function skillSummary(config: { skill: string; alternative_skills?: string[] }): string {
@@ -444,6 +505,7 @@ function VacancyWorkspaceContent() {
             <>
               <p role="alert" className="feedback feedback-error">The vacancy could not be loaded.</p>
               <Button variant="outline" disabled={vacancy.isFetching} onClick={() => vacancy.refetch()}>Retry vacancy</Button>
+              <Link href="/vacancies" className="text-link inline-flex items-center max-md:min-h-11">Return to vacancies</Link>
             </>
           )}
         </div>
@@ -477,7 +539,11 @@ function VacancyWorkspaceContent() {
                   <h2 id="description-title" className="section-header">Job description</h2>
                   <div className="workspace-card workspace-section">
                     <h3 className="mb-3">{data.title}</h3>
-                    <p className="whitespace-pre-wrap text-secondary">{data.description || 'No job description has been added.'}</p>
+                    {data.description ? (
+                      <FormattedJobDescription text={data.description} />
+                    ) : (
+                      <p className="text-secondary">No job description has been added.</p>
+                    )}
                   </div>
                   <VacancyDescriptionForm
                     key={JSON.stringify([data.id, data.title, data.description_revision])}
@@ -644,9 +710,19 @@ function VacancyWorkspaceContent() {
                               {allCandidates.length > 0 ? 'All existing candidates are attached' : 'No existing candidates'}
                             </option>
                           ) : (
-                            availableCandidates.map((candidate) => (
-                              <option key={candidate.id} value={candidate.id}>{candidate.display_name}</option>
-                            ))
+                            (() => {
+                              const nameCounts = new Map<string, number>();
+                              for (const c of availableCandidates) {
+                                nameCounts.set(c.display_name, (nameCounts.get(c.display_name) ?? 0) + 1);
+                              }
+                              return availableCandidates.map((candidate) => {
+                                const duplicate = (nameCounts.get(candidate.display_name) ?? 0) > 1;
+                                const label = duplicate
+                                  ? `${candidate.display_name} · ${formatShortDisplayDate(candidate.created_at)} · ${candidate.id.slice(0, 8)}`
+                                  : candidate.display_name;
+                                return <option key={candidate.id} value={candidate.id}>{label}</option>;
+                              });
+                            })()
                           )}
                         </select>
                         {candidates.isPending && <p role="status">Loading candidates…</p>}

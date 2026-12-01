@@ -12,7 +12,7 @@ from pathlib import Path
 from tempfile import SpooledTemporaryFile
 from typing import Annotated, BinaryIO, cast
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select
@@ -378,11 +378,7 @@ def _stage_and_upload(
                     pass
 
 
-@router.get("/documents/{document_id}/content")
-def get_document_content(
-    document_id: uuid.UUID,
-    session: Annotated[Session, Depends(get_session)],
-) -> StreamingResponse:
+def _load_active_document(document_id: uuid.UUID, session: Session) -> tuple[Document, dict[str, str]]:
     stmt = (
         select(Document, Candidate)
         .join(Candidate, Document.candidate_id == Candidate.id)
@@ -394,15 +390,32 @@ def get_document_content(
     doc, candidate = row
     if candidate.status != "active":
         raise AppError("not_found", 404, "Document not found")
-
-    store = DocumentStore(config.settings.documents_root)
-    file_obj = store.open(doc.storage_key)
     headers = {
         "Content-Disposition": format_rfc5987_content_disposition(doc.safe_filename),
         "Content-Length": str(doc.size_bytes),
     }
+    return doc, headers
+
+
+@router.get("/documents/{document_id}/content")
+def get_document_content(
+    document_id: uuid.UUID,
+    session: Annotated[Session, Depends(get_session)],
+) -> StreamingResponse:
+    doc, headers = _load_active_document(document_id, session)
+    store = DocumentStore(config.settings.documents_root)
+    file_obj = store.open(doc.storage_key)
     return StreamingResponse(
         file_obj,
         media_type=doc.media_type,
         headers=headers,
     )
+
+
+@router.head("/documents/{document_id}/content", include_in_schema=False)
+def head_document_content(
+    document_id: uuid.UUID,
+    session: Annotated[Session, Depends(get_session)],
+) -> Response:
+    doc, headers = _load_active_document(document_id, session)
+    return Response(media_type=doc.media_type, headers=headers)

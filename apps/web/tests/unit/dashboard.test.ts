@@ -85,6 +85,7 @@ describe('projectDashboard', () => {
       shortlisted: 0,
       attention: [],
       ready: [],
+      readyTotal: 0,
       activity: [],
       partialTopData: false,
     });
@@ -249,6 +250,7 @@ describe('projectDashboard', () => {
       'v2:a22',
       'v1:a14',
     ]);
+    expect(result.readyTotal).toBe(6);
   });
 
   it('orders activity by real instant descending with kind and vacancy ID tie-breakers', () => {

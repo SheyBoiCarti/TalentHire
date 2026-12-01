@@ -249,13 +249,14 @@ function ComparisonAssessment({ criterion }: { criterion: RankedCriterion }) {
   );
 }
 
-function CompareDialog({ vacancyId, applicants, onClose }: {
+function CompareDialog({ vacancyId, criteriaVersion, applicants, onClose }: {
   vacancyId: string;
+  criteriaVersion?: number | null;
   applicants: CompareApplicant[];
   onClose: () => void;
 }) {
   const matches = useQueries({ queries: applicants.map(({ application_id }) => ({
-    queryKey: ['match', vacancyId, application_id],
+    queryKey: ['match', vacancyId, application_id, criteriaVersion ?? 'latest'],
     queryFn: () => request<MatchDetail>(`/vacancies/${vacancyId}/applications/${application_id}/match`),
   })) });
   const versions = new Set<string>();
@@ -443,7 +444,7 @@ export function RankingWorkspace({
       ? visibleApplicants.map((applicant) => {
           const hasMatch = applicant.score !== null || applicant.state === 'ranked' || applicant.state === 'insufficient';
           return {
-            queryKey: ['match', vacancyId, applicant.application_id],
+            queryKey: ['match', vacancyId, applicant.application_id, result?.displayed_criteria ?? 'latest'],
             queryFn: ({ signal }: { signal: AbortSignal }) =>
               request<MatchDetail>(`/vacancies/${vacancyId}/applications/${applicant.application_id}/match`, { signal }),
             enabled: hasMatch,
@@ -475,6 +476,13 @@ export function RankingWorkspace({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [openMenuId]);
+
+  const displayedCriteria = result?.displayed_criteria;
+  useEffect(() => {
+    if (displayedCriteria != null) {
+      void queryClient.invalidateQueries({ queryKey: ['match', vacancyId] });
+    }
+  }, [displayedCriteria, queryClient, vacancyId]);
 
   const activeMatchId = directApplicationId ?? openMatch;
   const applicantCount = result
@@ -632,16 +640,26 @@ export function RankingWorkspace({
                 const profileHref = `/candidates/${applicant.candidate_id}?vacancy_id=${vacancyId}&application=${applicant.application_id}${shortlist ? '&from=shortlist' : ''}`;
                 const menuOpen = openMenuId === applicant.application_id;
                 const matchData = !shortlist ? matchQueries[rowIndex]?.data : undefined;
-                const totalCriteria = matchData?.criteria.length ?? 0;
-                const metCriteria = matchData?.criteria.filter(({ state }) => state === 'supported').length ?? 0;
+                const scorableCriteria = matchData?.criteria.filter(
+                  (criterion) => criterion.priority !== 'optional' || criterion.maximum_points > 0,
+                ) ?? [];
+                const totalCriteria = scorableCriteria.length;
+                const metCriteria = scorableCriteria.filter(({ state }) => state === 'supported').length;
                 const needsCvUpload = !shortlist && !closed && (applicant.state === 'no_cv' || applicant.state === 'needs_file');
+                const uncompareable = applicant.state === 'no_cv' || applicant.state === 'needs_file' || applicant.state === 'extraction_failed';
 
                 return (
                   <tr role="row" key={applicant.application_id}>
                     <td role="cell" className="applicant-select">
                       <label className="row-check">
-                        <input type="checkbox" aria-label={`Compare ${applicant.name}`} checked={chosen} disabled={!chosen && selected.length >= 3}
-                          onChange={() => setSelected((previous) => chosen ? previous.filter(({ application_id }) => application_id !== applicant.application_id) : [...previous, { application_id: applicant.application_id, name: applicant.name }])} />
+                        <input
+                          type="checkbox"
+                          aria-label={`Compare ${applicant.name}`}
+                          title={uncompareable ? 'Upload a readable CV before comparing' : undefined}
+                          checked={chosen}
+                          disabled={uncompareable || (!chosen && selected.length >= 3)}
+                          onChange={() => setSelected((previous) => chosen ? previous.filter(({ application_id }) => application_id !== applicant.application_id) : [...previous, { application_id: applicant.application_id, name: applicant.name }])}
+                        />
                       </label>
                     </td>
                     {!shortlist && (
@@ -654,10 +672,10 @@ export function RankingWorkspace({
                       <div className="flex items-center gap-[9px]">
                         <WorkspaceAvatar name={applicant.name} />
                         <div className="min-w-0">
-                          <Link href={profileHref} className="row-action text-link text-left font-semibold">
+                          <Link href={profileHref} className="row-action text-link text-left font-semibold break-normal [overflow-wrap:break-word]">
                             {applicant.name}
                           </Link>
-                          {applicant.filename && <p className="text-[11px] text-secondary">{applicant.filename}</p>}
+                          {applicant.filename && <p className="text-[11px] text-secondary truncate" title={applicant.filename}>{applicant.filename}</p>}
                         </div>
                       </div>
                     </td>
@@ -855,7 +873,7 @@ export function RankingWorkspace({
           }}
         />
       )}
-      {comparing && <CompareDialog vacancyId={vacancyId} applicants={selected} onClose={() => setComparing(false)} />}
+      {comparing && <CompareDialog vacancyId={vacancyId} criteriaVersion={result?.displayed_criteria} applicants={selected} onClose={() => setComparing(false)} />}
       {cvUploadApplicant && (
         <ApplicantCvDialog
           vacancyId={vacancyId}
